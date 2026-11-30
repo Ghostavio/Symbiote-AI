@@ -138,6 +138,10 @@ RELATION_OLDER = "mais_antigo_ou_outro_ramo"
 RELATION_UNKNOWN = "desconhecido"
 
 REMOVED_REASON = "o registro diz que o kit já instalou este arquivo, e o projeto o tirou; o instalador não o traz de volta"
+REMOVED_ADAPTER_REASON = (
+    "o registro diz que o kit já instalou este arquivo do adaptador, e o projeto o tirou; o instalador não o traz "
+    "de volta enquanto o adaptador estiver no registro"
+)
 CUSTOMIZED_REASON = "o projeto mexeu, e o kit não mudou este arquivo desde a instalação; fica como está"
 CONFLICT_REASON = (
     "existe com conteúdo diferente e fica como está; compare com o arquivo do kit e decida no plano do integrar"
@@ -299,7 +303,10 @@ Como funciona:
   aprovação. AGENTS.md, CLAUDE.md, GEMINI.md, as instruções do Copilot, as
   configurações das ferramentas e o .gitignore do projeto nunca são
   trocados. Um arquivo que o registro diz que o kit instalou e que o
-  projeto tirou não volta.
+  projeto tirou não volta, mesmo que o caminho saia do kit e volte depois.
+  No arquivo de um adaptador, essa marca vale enquanto o adaptador está no
+  registro: ao tirá-lo com --trocar-adaptadores, as marcas dos arquivos
+  dele saem junto, e uma nova escolha do adaptador os traz como novos.
 
   Com registro, os adaptadores são os dele. Para mudar, liste com
   --adaptador todos os que o projeto deve ter e acrescente
@@ -416,6 +423,8 @@ class Plan:
     project_adapters: list[str] = field(default_factory=list)
     record_written: bool = False
     record_error: str = ""
+    # Os arquivos que o projeto tirou e cuja marca sai do registro, porque o adaptador deles saiu da escolha.
+    dropped_marks: list[str] = field(default_factory=list)
     update: bool = False
     trust_record: bool = False
     history: str = HISTORY_UNUSED
@@ -1355,7 +1364,8 @@ def _plan_file(kit_root: Path, dest_root: Path, rel: str, manifest: Manifest, re
     is_merge = rel in manifest.merge
     if kind == "absent":
         if recorded is not None:
-            return Entry(rel, STATUS_REMOVED, REMOVED_REASON, kit_hash=kit_hash)
+            reason = REMOVED_REASON if adapter_of(rel) is None else REMOVED_ADAPTER_REASON
+            return Entry(rel, STATUS_REMOVED, reason, kit_hash=kit_hash)
         return Entry(rel, STATUS_NEW, kit_hash=kit_hash)
     if kind == "blocked":
         return Entry(rel, STATUS_BLOCKED, reason)
@@ -1669,6 +1679,8 @@ def build_plan(
         _plan_update(plan)
     if plan.kit_behind:
         _hold_back(plan)
+    else:
+        _, plan.dropped_marks = _absent_marks(plan)
     return plan
 
 
@@ -1819,11 +1831,42 @@ def _replace_atomically(data: bytes, target: Path, mode: int) -> None:
             os.unlink(temporary)
 
 
+def _keeps_mark(rel: str, adapters: list[str]) -> bool:
+    """Diz se o registro ainda acompanha o caminho: no núcleo do kit, sempre; num adaptador, enquanto ele está no registro."""
+    adapter = adapter_of(rel)
+    return adapter is None or adapter in adapters
+
+
+def _absent_marks(plan: Plan) -> tuple[list[str], list[str]]:
+    """Os caminhos do registro que faltam no kit e no projeto: os que ficam como marca e os que saem.
+
+    A marca do arquivo que o projeto tirou fica, para ele não voltar se o
+    caminho voltar ao kit. Ela sai só com o adaptador do arquivo, quando ele
+    sai do registro: uma nova escolha explícita do adaptador traz os arquivos
+    como novos. O caminho numa pasta do kit que é link também fica.
+    """
+    if plan.record is None:
+        return [], []
+    planned = {entry.path for entry in plan.entries}
+    blocked_dirs = tuple(entry.path for entry in plan.entries if entry.path.endswith("/"))
+    kept: list[str] = []
+    dropped: list[str] = []
+    for rel in sorted(plan.record.files):
+        if rel in planned:
+            continue
+        if (blocked_dirs and rel.startswith(blocked_dirs)) or _keeps_mark(rel, plan.record_adapters):
+            kept.append(rel)
+        else:
+            dropped.append(rel)
+    return kept, dropped
+
+
 def _record_files(plan: Plan) -> dict[str, str]:
     """Os arquivos do registro novo: o que o kit instalou e o projeto ainda tem como o kit o deixou.
 
     Copiados e iguais entram com o hash do kit. Os demais guardam o hash do
-    registro anterior, inclusive os que o projeto tirou, para não voltarem.
+    registro anterior, inclusive os que o projeto tirou, para não voltarem,
+    mesmo quando o caminho saiu do kit.
     """
     old = plan.record.files if plan.record is not None else {}
     files: dict[str, str] = {}
@@ -1834,10 +1877,9 @@ def _record_files(plan: Plan) -> dict[str, str]:
             files[entry.path] = entry.kit_hash
         elif entry.path in old:
             files[entry.path] = old[entry.path]
-    blocked_dirs = tuple(entry.path for entry in plan.entries if entry.path.endswith("/"))
-    for rel, digest in old.items():
-        if rel not in files and blocked_dirs and rel.startswith(blocked_dirs):
-            files[rel] = digest
+    kept, _ = _absent_marks(plan)
+    for rel in kept:
+        files[rel] = old[rel]
     return dict(sorted(files.items()))
 
 
@@ -2292,6 +2334,20 @@ def _conflict_section(plan: Plan, lines: list[str], conflicts: list[Entry]) -> N
         lines.append("  o plano com --atualizar mostra quais o projeto não mexeu e podem ser trocados.")
 
 
+def _dropped_mark_lines(plan: Plan) -> list[str]:
+    """Os arquivos que o projeto tirou e cuja marca sai do registro com o adaptador deles."""
+    dropped = plan.dropped_marks
+    if not dropped or (plan.applied and not plan.record_written):
+        return []
+    if plan.applied:
+        title = f"Saíram do registro ({len(dropped)}): o projeto os tirou, e o adaptador deles saiu da escolha;"
+    else:
+        title = f"Saem do registro no --aplicar ({len(dropped)}): o projeto os tirou, e o adaptador deles sai da escolha;"
+    lines = ["", title, "  se o adaptador voltar com --adaptador e --trocar-adaptadores, eles voltam como novos:"]
+    lines.extend(f"  - {rel}" for rel in dropped)
+    return lines
+
+
 def _body(plan: Plan) -> list[str]:
     lines: list[str] = []
 
@@ -2326,6 +2382,10 @@ def _body(plan: Plan) -> list[str]:
         removed,
         reasons=False,
     )
+    if any(adapter_of(entry.path) is not None for entry in removed):
+        lines.append("  O arquivo de um adaptador volta como novo só depois que o adaptador sai do registro, com")
+        lines.append("  --trocar-adaptadores, e é escolhido de novo.")
+    lines.extend(_dropped_mark_lines(plan))
     left = group(STATUS_LEFT)
     _section(lines, f"Saíram do kit ({len(left)}), ficam como estão; o instalador nunca apaga:", "?", left, reasons=True)
     blocked = group(STATUS_BLOCKED)
@@ -2454,6 +2514,7 @@ def render_json(plan: Plan) -> dict:
         "adaptadores_fora_do_kit": list(plan.missing_adapters),
         "adaptadores_no_projeto": list(plan.project_adapters),
         "adaptadores_disponiveis": list(plan.available_adapters),
+        "removidos_que_saem_do_registro": list(plan.dropped_marks),
         "lista_do_kit": plan.listing,
         "arquivos": [
             {

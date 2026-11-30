@@ -424,12 +424,18 @@ class RecordInInstallModeTests(TempCase):
         _, _, files = run_json(str(self.dest), kit_root=self.kit.root)
         self.assertIn("o projeto mexeu", files["docs/extra.md"]["motivo"])
 
-        # Sem o arquivo no kit e no projeto, não há o que informar, e ele sai do registro.
+        # Sem o arquivo no kit e no projeto, não há o que informar, mas ele fica no registro, para não voltar.
         (self.dest / "docs" / "extra.md").unlink()
         _, _, files = run_json(str(self.dest), kit_root=self.kit.root)
         self.assertNotIn("docs/extra.md", files)
         self.install()
-        self.assertNotIn("docs/extra.md", read_record(self.dest)["arquivos"])
+        self.assertIn("docs/extra.md", read_record(self.dest)["arquivos"])
+        self.kit.write("docs/extra.md", b"extra de volta\n")
+        self.kit.commit("o extra volta")
+        _, _, files = run_json(str(self.dest), kit_root=self.kit.root)
+        self.assertEqual(files["docs/extra.md"]["situacao"], installer.STATUS_REMOVED)
+        self.install()
+        self.assertFalse(os.path.lexists(self.dest / "docs" / "extra.md"))
 
     def test_a_renamed_file_is_one_that_left_and_one_new(self):
         git(self.kit.root, "mv", "docs/extra.md", "docs/outro.md")
@@ -536,6 +542,92 @@ class RecordAdapterTests(TempCase):
         self.assertIn("não existe mais no kit", files["adapters/stacks/demo/regras.md"]["motivo"])
         self.install()
         self.assertEqual(read_record(self.dest)["adaptadores"], ["stacks/demo"])
+
+
+class RemovedMarkTests(TempCase):
+    """A marca do arquivo que o projeto tirou vale enquanto o registro acompanha o caminho.
+
+    Para um arquivo do núcleo do kit, sempre. Para um arquivo de adaptador,
+    enquanto o adaptador está no registro.
+    """
+
+    DEMO = "adapters/stacks/demo/regras.md"
+
+    def setUp(self):
+        super().setUp()
+        self.install("--adaptador", "stacks/demo")
+
+    def remove_from_kit_then_bring_back(self, rel, *, back=b"de volta\n"):
+        self.kit.remove(rel)
+        self.kit.commit(f"tira {rel}")
+        for extra in (("--aplicar",), ("--atualizar", "--aplicar")):
+            with self.subTest(saida=extra):
+                code, out, _ = run_cli(str(self.dest), *extra, kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_OK, out)
+                self.assertIn(rel, read_record(self.dest)["arquivos"])
+        self.kit.write(rel, back)
+        self.kit.commit(f"traz {rel} de volta")
+
+    def assert_does_not_come_back(self, rel):
+        for extra in ((), ("--atualizar",), ("--aplicar",), ("--atualizar", "--aplicar")):
+            with self.subTest(volta=extra):
+                code, data, files = run_json(str(self.dest), *extra, kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_OK)
+                self.assertEqual(files[rel]["situacao"], installer.STATUS_REMOVED)
+                self.assertIn("não o traz de volta", files[rel]["motivo"])
+                self.assertFalse(os.path.lexists(self.dest / rel))
+                self.assertIn(rel, read_record(self.dest)["arquivos"])
+
+    def test_a_core_file_the_project_removed_does_not_come_back_when_its_path_returns(self):
+        (self.dest / "docs" / "extra.md").unlink()
+        self.remove_from_kit_then_bring_back("docs/extra.md")
+        self.assert_does_not_come_back("docs/extra.md")
+        _, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertIn("Removidos pelo projeto (1)", out)
+
+    def test_an_adapter_file_mark_lasts_while_the_adapter_is_in_the_record(self):
+        (self.dest / self.DEMO).unlink()
+        self.remove_from_kit_then_bring_back(self.DEMO)
+        self.assert_does_not_come_back(self.DEMO)
+        _, data, files = run_json(str(self.dest), kit_root=self.kit.root)
+        self.assertIn("enquanto o adaptador", files[self.DEMO]["motivo"])
+        _, out, _ = run_cli(str(self.dest), kit_root=self.kit.root)
+        self.assertIn("--trocar-adaptadores", out.split("Removidos pelo projeto", 1)[1])
+
+    def test_the_marks_of_an_adapter_leave_the_record_with_it(self):
+        # A pessoa tira o adaptador e apaga os arquivos dele; depois, escolhe o adaptador de novo.
+        files_of_demo = ["adapters/stacks/demo/adapter.json", self.DEMO]
+        for rel in files_of_demo:
+            (self.dest / rel).unlink()
+        code, data, _ = run_json(str(self.dest), "--trocar-adaptadores", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(data["removidos_que_saem_do_registro"], files_of_demo)
+        _, out, _ = run_cli(str(self.dest), "--trocar-adaptadores", kit_root=self.kit.root)
+        self.assertIn("Saem do registro no --aplicar (2)", out)
+        self.assertIn("voltam como novos", out)
+        out = self.install("--trocar-adaptadores")
+        self.assertIn("Saíram do registro (2)", out)
+        record = read_record(self.dest)
+        self.assertEqual(record["adaptadores"], [])
+        for rel in files_of_demo:
+            self.assertNotIn(rel, record["arquivos"])
+        # Sem nada a esquecer, a lista fica vazia.
+        _, data, _ = run_json(str(self.dest), kit_root=self.kit.root)
+        self.assertEqual(data["removidos_que_saem_do_registro"], [])
+        args = ("--adaptador", "stacks/demo", "--trocar-adaptadores")
+        _, _, files = run_json(str(self.dest), *args, kit_root=self.kit.root)
+        for rel in files_of_demo:
+            self.assertEqual(files[rel]["situacao"], installer.STATUS_NEW)
+        self.install(*args)
+        for rel in files_of_demo:
+            self.assertEqual((self.dest / rel).read_bytes(), MINI_FILES[rel])
+
+    def test_a_core_mark_stays_when_the_adapters_change(self):
+        (self.dest / "docs" / "extra.md").unlink()
+        self.kit.remove("docs/extra.md")
+        self.kit.commit("tira o extra")
+        self.install("--trocar-adaptadores")
+        self.assertIn("docs/extra.md", read_record(self.dest)["arquivos"])
 
 
 def valid_record(**overrides):
