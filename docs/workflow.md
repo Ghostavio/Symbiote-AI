@@ -30,7 +30,7 @@ Antes de qualquer produção de documentos, o orquestrador faz uma varredura do 
 1. Explorar arquitetura, padrões e convenções existentes (ver `docs/discovery.md`, modelo a preencher pelo projeto, como referência viva do codebase)
 2. Produzir `docs/discovery.md` específico da feature contendo:
    - Lista de arquivos essenciais com caminhos completos
-   - Trechos relevantes extraídos (rotas, sidebar, guards, services, componentes de referência)
+   - Trechos relevantes extraídos (ex.: pontos de entrada, rotas, serviços e um módulo de referência)
    - Padrões e convenções que devem ser seguidos
 3. Este documento é passado como referência para todos os subagentes subsequentes
 
@@ -40,7 +40,7 @@ Perguntas de clarificação uma a uma, propostas de abordagem com trade-offs, de
 
 ### 3.3 Design Técnico (subagente)
 
-Documento detalhado delegado a um subagente que lê spec + discovery + brainstorm. Cobre: estrutura de arquivos, entities, DTOs, mappers, gateways, use cases, facades, componentes, rotas, sidebar, mock server, testes.
+Documento detalhado delegado a um subagente que lê spec + discovery + brainstorm. Cobre o que se aplica ao projeto: estrutura de arquivos, modelos e contratos, camadas da arquitetura, pontos de entrada (rotas, telas, endpoints ou comandos), dados de exemplo e testes.
 
 ### 3.4 Plano de Implementação (subagente)
 

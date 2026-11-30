@@ -17,28 +17,40 @@ Guia o usuário na criação de um documento de especificação completo para no
 ## Hard Gate
 
 <HARD-GATE>
-NÃO gere o spec final até ter passado por TODAS as etapas do checklist abaixo.
-NÃO pule etapas mesmo que o usuário diga que a feature é "simples".
+NÃO gere o spec final antes de passar por todas as etapas que se aplicam ao tipo de projeto e à feature (ver a tabela abaixo).
+Pule uma etapa só quando ela não se aplicar ou quando o usuário a dispensar, e registre no spec a seção omitida e o motivo.
+Para uma mudança pequena e de baixo risco, sugira o Fluxo Express do `start-workflow` em vez de um spec completo.
 NÃO faça mais de uma pergunta por mensagem.
-NÃO comece a implementar nada — esta skill produz APENAS o documento de especificação.
+NÃO comece a implementar nada. Esta skill produz APENAS o documento de especificação.
 </HARD-GATE>
 
 ## Checklist
 
-Use os passos abaixo como checklist local e complete-os em ordem:
+Use os passos abaixo como checklist local e complete-os em ordem, pulando os que não se aplicam:
 
-1. **Preparar contexto** — ler o template, a referência técnica e o spec de exemplo (quando houver)
-2. **Entender o escopo** — qual feature, quantas telas, público-alvo, escopo (frontend-only?) e vínculo com um item do board, quando aplicável
-3. **Definir navegação** — onde no menu lateral, fluxo entre telas, rotas, breadcrumbs
-4. **Detalhar cada tela** — layout, formulários, campos, botões, regras, estados, modais
-5. **Definir componentes reutilizáveis** — componentes compartilhados entre telas
-6. **Definir regras transversais** — logging, cores, responsividade, acessibilidade, teclado
-7. **Definir permissões** — roles em 3 níveis, grupos do provedor de identidade (IdP), perfis sugeridos
-8. **Definir dados mock** — JSONs para cada endpoint, comportamento de carregamento
-9. **Definir tratamento de erros** — status codes e comportamento no frontend
-10. **Definir testes** — unitários e E2E esperados
-11. **Revisar spec completo** — apresentar resumo e validar com o usuário
-12. **Salvar** — gerar o arquivo .md na pasta docs do módulo
+1. **Preparar contexto**: ler o template, a referência técnica e o spec de exemplo (quando houver)
+2. **Entender o escopo**: tipo de projeto, partes da feature, público, camadas incluídas e vínculo com um item do board, quando aplicável
+3. **Definir navegação** *(interface com navegação)*: onde a feature aparece, fluxo entre telas, rotas, breadcrumbs
+4. **Detalhar cada parte**: telas, endpoints, comandos ou funções públicas, conforme o tipo de projeto
+5. **Definir componentes reutilizáveis** *(interface)*: componentes compartilhados entre telas
+6. **Definir regras transversais**: logging e, em interface, cores, responsividade, acessibilidade e teclado
+7. **Definir permissões** *(quando houver controle de acesso)*: modelo de permissões do projeto
+8. **Definir dados de exemplo** *(quando o projeto usa mocks, fixtures ou exemplos de contrato)*: JSONs por endpoint, comportamento de carregamento
+9. **Definir tratamento de erros**: códigos de erro e comportamento para quem consome a feature
+10. **Definir testes**: unitários, de integração e E2E esperados
+11. **Revisar spec completo**: apresentar resumo e validar com o usuário
+12. **Salvar**: gerar o arquivo .md na pasta docs do módulo
+
+### Etapas por tipo de projeto
+
+| Tipo de projeto | Etapas que costumam se aplicar | Etapas que costumam ficar de fora |
+| --- | --- | --- |
+| Interface (web, mobile ou desktop) | Todas | Nenhuma |
+| API ou serviço | 1, 2, 4 (endpoints), 6 (logging), 7, 8, 9, 10, 11, 12 | 3 e 5 |
+| CLI | 1, 2, 4 (comandos), 6 (logging), 9, 10, 11, 12 | 3, 5, 7 e 8, salvo se o CLI tiver controle de acesso ou fixtures |
+| Biblioteca | 1, 2, 4 (funções e tipos públicos), 9, 10, 11, 12 | 3, 5, 6, 7 e 8 |
+
+Confirme com o usuário as etapas que serão puladas antes de seguir.
 
 ## Fluxo do Processo
 
@@ -46,32 +58,32 @@ Use os passos abaixo como checklist local e complete-os em ordem:
 Preparar contexto
        |
        v
-Entender o escopo (perguntas gerais)
+Entender o escopo (tipo de projeto, partes, camadas)
        |
        v
-Definir navegacao (sidebar, rotas, fluxo)
+Definir navegação (interface com navegação)
        |
        v
-Detalhar Tela 1 --> Detalhar Tela 2 --> ... Tela N
-(para cada tela: layout, campos, botoes, regras, estados, modais)
+Detalhar Parte 1 --> Detalhar Parte 2 --> ... Parte N
+(tela, endpoint, comando ou função pública)
        |
        v
-Componentes reutilizáveis
+Componentes reutilizáveis (interface)
        |
        v
-Regras transversais (logging, cores, responsividade, teclado)
+Regras transversais (logging; em interface, cores, responsividade, teclado)
        |
        v
-Permissões (roles, grupos, perfis)
+Permissões (quando houver controle de acesso)
        |
        v
-Dados mock (JSONs, carregamento, paginação)
+Dados de exemplo (quando houver mocks ou fixtures)
        |
        v
 Tratamento de erros
        |
        v
-Testes (unitários, E2E)
+Testes
        |
        v
 Revisão final com usuário
@@ -100,12 +112,19 @@ Faça UMA pergunta por vez. Comece com:
 
 Depois, continue com perguntas individuais:
 
-- **Quantas telas** compõem a feature? Liste o nome de cada uma.
-- **Qual o público-alvo?** (ex: operadores de atendimento, supervisores, administradores)
-- **O escopo é apenas frontend?** Ou inclui backend/API?
-  - (a) Apenas frontend — endpoints servem como referência para mocks
-  - (b) Full-stack — inclui implementação de backend
-  - (c) Outro — descreva
+- **Qual o tipo de projeto?** Use o tipo registrado na referência do projeto, quando houver, e confirme.
+  - (a) Interface (web, mobile ou desktop)
+  - (b) API ou serviço
+  - (c) CLI
+  - (d) Biblioteca
+  - (e) Outro: descreva
+- **Quais partes compõem a feature?** Liste as telas, endpoints, comandos ou funções públicas, conforme o tipo.
+- **Qual o público-alvo?** (ex.: pessoas usuárias finais, equipe interna, outros sistemas que consomem a API)
+- **Quais camadas a entrega inclui?**
+  - (a) Só a interface, com dados de exemplo e endpoints como referência
+  - (b) Interface e backend
+  - (c) Só backend ou API
+  - (d) Outro: descreva
 - **Existe algum módulo existente** no projeto que serve de referência ou que será integrado?
 - **Existem documentos de referência** (reuniões, protótipos, layouts)? Se sim, compartilhe os links.
 - **Vínculo com o board, quando aplicável:** consulte a referência do projeto. Se o board estiver indefinido, confirme qual usar antes de propor um vínculo. Quando o projeto trabalhar sem board, siga com a documentação local sem pedir um ID.
@@ -116,7 +135,9 @@ Depois, continue com perguntas individuais:
 
 ### Etapa 3 — Definir Navegação
 
-- **Onde a feature aparece no menu lateral?**
+Aplica-se a interfaces com navegação. Para API, CLI ou biblioteca, pule esta etapa e registre a omissão.
+
+- **Onde a feature aparece na navegação do app (menu, abas ou links)?**
   - (a) Nova seção no menu — qual o nome?
   - (b) Dentro de uma seção existente — qual?
   - (c) Não aparece no menu (acessada de outro lugar)
@@ -125,9 +146,15 @@ Depois, continue com perguntas individuais:
 - **Qual o fluxo entre as telas?** Vou montar um diagrama ASCII para você validar.
 - **Quais telas possuem breadcrumb?** Qual o texto de cada nível?
 
-### Etapa 4 — Detalhar Cada Tela
+### Etapa 4 — Detalhar Cada Parte
 
-Para CADA tela, passe por estas subperguntas (uma por vez):
+Para API ou serviço, detalhe cada endpoint: método e rota, entrada (parâmetros e corpo, com tipo, obrigatoriedade e validação), saída (formato e exemplo), códigos de status, regras de negócio e compatibilidade com versões anteriores.
+
+Para CLI, detalhe cada comando: sintaxe, argumentos e flags, saída (texto ou formato estruturado), códigos de saída e efeitos em arquivos ou serviços.
+
+Para biblioteca, detalhe cada função ou tipo público: assinatura, comportamento, erros lançados e compatibilidade com versões anteriores.
+
+Para interface, passe por estas subperguntas em CADA tela (uma por vez):
 
 **Layout:**
 - Qual o título e subtítulo da tela?
@@ -155,11 +182,11 @@ Para CADA tela, passe por estas subperguntas (uma por vez):
 
 **Exibição de dados:**
 - Como os dados são exibidos?
-  - (a) Tabela com paginação server-side
-  - (b) Carrossel de cards com paginação local
-  - (c) Lista simples
-  - (d) Cards estáticos
-  - (e) Outro — descreva
+  - (a) Tabela
+  - (b) Lista
+  - (c) Cards
+  - (d) Outro: descreva
+- A paginação é local ou no servidor?
 - Quais campos/colunas são exibidos em cada item?
 - Existe ordenação? Qual o padrão?
 
@@ -175,6 +202,8 @@ Para CADA tela, passe por estas subperguntas (uma por vez):
 
 ### Etapa 5 — Componentes Reutilizáveis
 
+Aplica-se a interfaces.
+
 - **Existe algum componente usado em múltiplos contextos?** (ex: carrossel, card de status)
 - Para cada componente reutilizável:
   - Onde é usado (listar contextos)
@@ -183,13 +212,16 @@ Para CADA tela, passe por estas subperguntas (uma por vez):
 
 ### Etapa 6 — Regras Transversais
 
-- **Logging:** Quais ações geram log? O log é automático pelo backend ou precisa de implementação no frontend?
+- **Logging:** Quais ações geram log? O log é automático pelo backend ou precisa de implementação na interface ou no cliente?
+
+As perguntas abaixo se aplicam a interfaces:
+
 - **Cores:**
   - Quais status/estados usam cores diferenciadas? (montar tabela de mapeamento)
   - Existe regra de fallback para status não mapeados?
   - Considerar dark mode?
 - **Responsividade:**
-  - (a) Desktop-first (ferramenta interna)
+  - (a) Desktop-first
   - (b) Mobile-first
   - (c) Ambos
   - Qual o breakpoint mínimo? (ex: 960px para tela dividida)
@@ -200,36 +232,32 @@ Para CADA tela, passe por estas subperguntas (uma por vez):
 
 ### Etapa 7 — Permissões
 
-- **Qual a role básica de acesso à feature?** (nível 1)
-- **Quais abas/seções precisam de role própria?** (nível 2) — listar
-- **Quais ações precisam de role própria?** (nível 3) — listar
-- Vou propor a estrutura de roles seguindo o padrão `[módulo]-[contexto]-[ação]`. Validar.
-- **Grupos do provedor de identidade (IdP):**
-  - Acesso total por aba
-  - Acesso limitado
-  - Somente leitura
-  - Admin
-- **Perfis sugeridos:** Vou propor 3-4 perfis típicos com os grupos correspondentes. Validar.
+Aplica-se quando a feature tem controle de acesso. Siga o modelo de permissões registrado na referência do projeto. Sem modelo registrado, proponha um e valide com o usuário.
 
-### Etapa 8 — Dados Mock
+- **Quem acessa a feature?** Qual a permissão básica de acesso?
+- **Quais partes ou ações exigem permissão própria?** (ex.: uma aba, um endpoint de escrita, um comando destrutivo) Listar.
+- **Como o projeto nomeia papéis ou escopos?** Proponha nomes seguindo o padrão registrado (ex.: `[módulo]-[contexto]-[ação]`). Validar.
+- **O projeto agrupa permissões?** (ex.: grupos do provedor de identidade, perfis) Se sim, proponha os grupos e perfis típicos. Validar.
 
-Para cada endpoint/contexto:
+### Etapa 8 — Dados de Exemplo
+
+Aplica-se quando o projeto usa mocks, fixtures ou exemplos de contrato. Para cada endpoint/contexto:
 - **Qual a rota e método HTTP?**
 - **Qual o formato do JSON de resposta?** (vou propor um exemplo baseado nos campos já definidos)
-- **Quando os dados são carregados?** (ao abrir tela, ao clicar em aba, sob demanda)
-- **Qual o tipo de paginação?** (local no frontend com page_size=100, ou server-side com page_size=10)
+- **Quando os dados são carregados?** (ex.: ao abrir a tela, sob demanda) *(interface)*
+- **Qual o tipo de paginação?** (local ou no servidor, e o tamanho da página)
 
 ### Etapa 9 — Tratamento de Erros
 
-- **As ações da feature usam respostas síncronas (200) ou assíncronas (202)?**
+- **Para API ou interface: as ações da feature usam respostas síncronas (200) ou assíncronas (202)?** Para CLI, quais códigos de saída cada falha usa?
   - Para cada ação, definir o status esperado e o motivo
 - **Existe algum tratamento de erro específico** além do padrão? (ex: dialog especial para 404)
 - Confirmar uso dos handlers de erro e de mensagens que o projeto já tem (se houver)
 
 ### Etapa 10 — Testes
 
-- **Testes unitários:** Confirmar cobertura de todos os componentes, services, guards, pipes
-- **Testes E2E:** Quais fluxos devem ser cobertos?
+- **Testes unitários:** Confirmar a cobertura esperada (ex.: componentes, serviços, regras de negócio, handlers e validações)
+- **Testes de integração ou E2E:** Quais fluxos devem ser cobertos?
   - Listar os fluxos principais
   - Definir prioridade (crítico, importante, nice-to-have)
 
@@ -240,13 +268,15 @@ Apresentar um **resumo estruturado** do spec completo (não o documento final, m
 > Aqui está o resumo do spec que vamos gerar:
 >
 > **Feature:** [nome]
+> **Tipo de projeto:** [interface, API, CLI, biblioteca ou outro]
 > **Item no board:** [tracker, ID/chave ou URL, "vínculo adiado" ou "sem vínculo"]
-> **Telas:** [lista]
-> **Navegação:** [fluxo resumido]
-> **Roles:** [quantidade total]
-> **Endpoints:** [quantidade total]
-> **Modais:** [lista]
-> **Componentes reutilizáveis:** [lista]
+> **Partes:** [telas, endpoints, comandos ou funções]
+> **Navegação:** [fluxo resumido, quando houver]
+> **Permissões:** [quantidade total, quando houver]
+> **Endpoints:** [quantidade total, quando houver]
+> **Modais:** [lista, quando houver]
+> **Componentes reutilizáveis:** [lista, quando houver]
+> **Seções omitidas:** [lista e motivo, ou "nenhuma"]
 >
 > Posso gerar o documento completo? Ou quer ajustar algo?
 
@@ -255,7 +285,7 @@ Se o usuário pedir ajustes, voltar para a etapa relevante e refazer.
 ### Etapa 12 — Salvar
 
 1. Gerar o spec completo preenchendo o template com TODAS as informações coletadas
-2. Salvar em: `<src>/modules/[nome-do-modulo]/docs/spec-tela-[nome-da-feature].md` (ou caminho de módulos definido em `.claude/PROJECT_REFERENCE.md`)
+2. Salvar em: `<src>/modules/[nome-do-modulo]/docs/spec-[nome-da-feature].md` (ou caminho de módulos definido em `.claude/PROJECT_REFERENCE.md`)
    - Se o diretório `docs/` não existir no módulo, criar
    - Se o módulo ainda não existir, salvar em `docs/specs/spec-[nome-da-feature].md`
 3. Commitar com mensagem no idioma configurado para o projeto (padrão `pt-BR`, ex.: `docs: adicionar especificação da feature [nome]`)
@@ -279,8 +309,8 @@ Opcional: quem preferir um fluxo de spec com subagentes dedicados (requisitos, d
 ## Dicas para o Facilitador
 
 - Se o usuário fornecer um documento de requisitos/protótipo, leia-o antes de começar as perguntas e adapte o fluxo (pule perguntas já respondidas, foque nas lacunas)
-- Se a feature for muito grande (5+ telas), sugira decompor em sub-features com specs separados
+- Se a feature for muito grande (muitas telas, endpoints ou comandos), sugira decompor em sub-features com specs separados
 - Se o usuário não souber responder algo (ex: "não sei quais permissões"), proponha uma estrutura padrão baseada no spec de referência (quando houver) ou em `templates/spec-template.md` e pergunte se faz sentido
 - Ao detalhar campos de formulário, pergunte sobre máscaras (ex.: CPF, CNPJ, celular, CEP, moeda) quando o projeto lidar com esses dados
-- Para cores de status, sempre inclua um fallback (laranja para status não mapeados)
-- Para paginação, sempre clarifique: local no frontend (carrossel) vs. server-side (tabela)
+- Para cores de status, sempre inclua uma cor de fallback para status não mapeados
+- Para paginação, sempre clarifique se ela é local ou no servidor
