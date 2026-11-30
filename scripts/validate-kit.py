@@ -977,6 +977,9 @@ def validate_install_manifest(root: Path, tracked: list[str] | None = None) -> l
             )
         elif classes == ["install"] and installer.is_env_file(rel.rsplit("/", 1)[-1]):
             errors.append(f"{rel}: .env file cannot be installed")
+        elif classes in (["install"], ["adapters"]) and (problem := installer.record_path_problem(rel)):
+            # The installer blocks this file: the project's install record would refuse its path.
+            errors.append(f"{rel}: the install record refuses this path ({problem}); rename the file")
     for pattern in manifest.install:
         if not any(installer.match(pattern, rel) for rel in files):
             errors.append(f"{INSTALL_MANIFEST_REL}: install entry '{pattern}' matches no tracked file")
