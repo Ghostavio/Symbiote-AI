@@ -89,7 +89,7 @@ Quando o fluxo usar o tracker do projeto, invocar a skill **`create-work-item`**
 
 ## Passo 3 — Registrar start time da sessão
 
-Registrar a data e hora atual como start time da sessão no diário de implementação. O timetracking detalhado (7pace/tracker) é feito **incrementalmente** durante as entregas — não acumule para o fim (Princípio 12 e 13). A cada entrega: registrar start/end no diário, criar/atualizar a task no tracker via MCP e sincronizar com 7pace via `scripts/sync-7pace.sh`.
+Registrar a data e hora atual como start time da sessão no diário de implementação. O registro de horas e o board são atualizados **incrementalmente** durante as entregas, sem acumular para o fim (Princípios 12 e 13). A cada entrega: registrar start/end no diário, atualizar o item no board pelo conector configurado e, quando o projeto registrar horas, lançá-las nos provedores declarados na referência do projeto pelo [`timesync`](timesync.md). Sem provedor de horas, o diário basta.
 
 ## Passo 4 — Executar fluxo selecionado
 
@@ -120,7 +120,7 @@ Seguir as etapas do `docs/workflow.md`:
 4. **Plano de implementação** via subagente → `docs/plano-implementacao.md` — **marque explicitamente quais tasks são "integração" e quais são "implementação pura"** (Princípio 8). Para cada task, use [`templates/story.template.md`](../templates/story.template.md) (contexto embutido — Princípio 7)
 5. **Implementação** em fases com subagentes — agrupe tasks relacionadas num subagente grande e **cole o texto da task no prompt** (Princípios 6 e 7)
 6. **Code review** ao concluir cada fase (skill `phase-code-review`), com profundidade e correções conforme risco e escopo (Princípio 4)
-7. **Timetracking** incremental no diário + 7pace; **tracker** sincronizado via MCP a cada fase (Princípios 12 e 13)
+7. **Horas** incrementais no diário e, quando houver provedor configurado, pelo `timesync`; **board** sincronizado pelo conector configurado a cada fase (Princípios 12 e 13)
 
 ### A.4 — Conclusão
 
@@ -320,8 +320,8 @@ Resuma a mudança, as verificações executadas e eventuais limitações. Atuali
 > **Sessão Freestyle iniciada.** Integrações disponíveis:
 >
 > **Skills:** `/spec-builder`, `/phase-code-review`, `/figma-requirements`, `/create-work-item`, `/integrar`
-> **MCP Servers:** Azure DevOps (`mcp__azure-devops__*`) ou Jira, SonarQube quando configurado (`mcp__sonarqube__*`), Playwright (`mcp__plugin_playwright_playwright__*`)
-> **Scripts:** `scripts/sync-7pace.sh`
+> **Integrações:** as declaradas na referência do projeto (board, análise estática, horas e documentação), além do Playwright (`mcp__plugin_playwright_playwright__*`) para validação visual
+> **Horas:** `/timesync`, com os provedores configurados no projeto
 > **Referências:** [`templates/project-reference.template.md`](../templates/project-reference.template.md), [`docs/workflow.md`](../docs/workflow.md), [`docs/aprendizados.md`](../docs/aprendizados.md)
 >
 > O que você gostaria de fazer?
@@ -362,5 +362,5 @@ Confirmar: exit codes 0; `git status` mostra só o esperado (sem órfãos como `
 Para encerrar o Express, siga o passo G.5. Nos demais fluxos, use os passos abaixo conforme as integrações da sessão.
 
 1. **Registrar end time da sessão** — `git log -1 --format=%aI` para obter ISO 8601 com offset e marcar o final no diário
-2. **Verificar entregas pendentes** — se alguma entrega não foi sincronizada com 7pace/tracker durante a sessão, sincronizar agora
+2. **Verificar entregas pendentes**: se alguma entrega não foi sincronizada com o board ou com os provedores de horas configurados, sincronizar agora
 3. **Atualizar diário** com resumo (total de entregas, duração, observações)

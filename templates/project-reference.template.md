@@ -215,7 +215,13 @@ AUTH_CLIENT_ID=<client id público>
 
 ## Registro de Horas
 
+> O [`timesync`](../processes/timesync.md) lê esta seção. O kit não presume jornada, rituais nem tipos de atividade: deixe "não se aplica" quando o projeto não registrar horas.
+
 - **Provedores:** (preencha: 7pace, Clockify, outro adaptador, mais de um ou nenhum)
+- **Jornada e intervalos:** (preencha: horas por dia útil e intervalos que não entram no registro, ou "não se aplica")
+- **Rituais recorrentes:** (preencha: nome do lançamento, ex.: `Daily`, duração e item container `<DAILY_WI>`, quando houver)
+- **Tipos de atividade:** (preencha: tipos aceitos pelo provedor e o nome usado em `--activity-type`)
+- **Horas faturáveis:** (preencha: se os lançamentos são faturáveis e em qual provedor)
 
 ---
 
