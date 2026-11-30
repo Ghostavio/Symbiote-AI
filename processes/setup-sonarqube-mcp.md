@@ -239,8 +239,8 @@ Apresente ao usuário:
 
 Após reiniciar, validar com duas operações de leitura:
 
-1. **Listar projetos acessíveis** — deve retornar `<PROJECT_KEY>`
-2. **Analisar arquivo conhecido** (ex: `<APP_DIR>/src/app/app.config.ts`) — deve retornar análise (mesmo que sem issues)
+1. **Listar projetos acessíveis**: deve retornar `<PROJECT_KEY>`
+2. **Analisar arquivo conhecido** (ex.: um arquivo de código do projeto, como `<caminho/do/arquivo>`): deve retornar análise, mesmo sem issues
 
 ## Passo 7 — Confirmar
 

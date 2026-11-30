@@ -185,9 +185,9 @@ Se usar o MCP, analise os arquivos modificados:
 ```
 mcp__sonarqube__analyze_code_snippet({
   projectKey: "<PROJECT_KEY>",
-  filePath: "<APP_DIR>/src/app/modules/...",   // path relativo à raiz do repo
-  language: ["ts"],                             // ou ["html"], ["css"]
-  scope: ["MAIN"]                               // ou ["TEST"] para .spec.ts
+  filePath: "<caminho/do/arquivo>",   // path relativo à raiz do repo
+  language: ["<linguagem>"],          // ex.: ["ts"], ["html"], ["css"]
+  scope: ["MAIN"]                     // ou ["TEST"] para arquivos de teste
 })
 ```
 
