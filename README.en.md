@@ -4,9 +4,69 @@
 
 ![Symbiote-AI visual identity. Black ferrofluid wraps around a faceted core, and the negative space between them suggests an S in the flat mark.](docs/brand/symbiote-ai.png)
 
-Symbiote-AI integrates into new or existing projects and amplifies what your team already does with AI-assisted development. The kit provides portable procedures to start work, gather requirements, write specifications, review code, sync time entries, and track tasks on your board. It works natively with **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor**, and **VSCode + Copilot**.
+Symbiote-AI is a kit for teams that build software with AI agents. It makes the agent follow your team's process on every task, from request to pull request: it asks what you want to do, works out the requirements with you, writes the specification, design, and plan, runs the implementation in phases with review and tests, and keeps the board, time entries, and documentation up to date, within the automation rules your team sets. It fits new or existing projects, builds on [Superpowers](https://github.com/obra/superpowers), and works natively with **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor**, and **VSCode + Copilot**.
 
 > The kit is a set of Markdown procedures that the agent reads and follows, with thin wrappers for each AI tool, a consistency validator, and helper scripts. The core is **stack-neutral**, project-specific values use **placeholders** (`<...>`), technology specializations live as **optional adapters** under [`adapters/`](i18n/en/adapters.md), and **`pt-BR`** is kept as the single canonical language in `processes/` while `simbiose` configures your project's target language (`en`, `pt-BR`, `es`, etc.) for UI, docs, and commits.
+
+## From request to pull request
+
+On each task, the kit walks the agent through the steps below. The full path is the one for a new feature. A small change takes the Express Flow shortcut.
+
+```mermaid
+flowchart TD
+    request["Request"] --> flow{"What kind of work?"}
+    flow -->|"small change"| express["Express Flow<br/>build and check in the session"]
+    flow -->|"full flow"| board["Board item<br/>link, create, or skip"]
+    board -->|"new feature"| spec["Spec built from questions<br/>plus a cold review"]
+    spec --> brainstorm["Discovery and brainstorm"]
+    brainstorm --> design["Technical design and<br/>phased plan"]
+    design --> impl["Implement the phase"]
+    board -->|"bug, refactor, or tests"| impl
+    impl --> review["Review and fix"]
+    review --> tests["Test<br/>unit, E2E, and browser"]
+    tests --> journal["Journal, board, and hours<br/>up to date"]
+    journal --> more{"Any phases left?"}
+    more -->|"yes"| impl
+    more -->|"no"| pr["Pull request and board item<br/>per team policy"]
+    more -.->|"optional"| polish["Polish<br/>gaps and technical debt"]
+    polish --> pr
+    express --> pr
+```
+
+1. **Pick the flow.** [`start-workflow`](processes/start-workflow.md) asks what kind of work this is: new feature, bug, follow-up, refactor, tests, Express, or a free-form session. If the request already makes that clear, it goes straight ahead.
+2. **Link the task to the board.** [`create-work-item`](processes/create-work-item.md) asks whether an item already exists, whether to create one following your team's conventions, or whether to work with the local journal only.
+3. **Specify with you.** For a new feature, [`spec-builder`](processes/spec-builder.md) asks one question at a time and fills in the [spec template](templates/spec-template.md). In the cold review, a reader without the conversation history reads only the spec and points out gaps before planning. If there is a Figma design, [`figma-requirements`](processes/figma-requirements.md) extracts the requirements first.
+4. **Plan.** The agent studies the codebase (discovery), talks through the decisions with you (brainstorm), and writes the technical design and a phased implementation plan. Each task in the plan follows the [story template](templates/story.template.md), ready to hand to a subagent, a helper agent with its own context. Details in [`docs/workflow.md`](docs/workflow.md) (in Portuguese).
+5. **Build in phases.** Subagents implement the tasks, in parallel when they touch separate files. After each phase, the agent writes the decisions, start, and end in the implementation journal, and updates the board item and time entries during delivery, not at the end.
+6. **Review and test each phase.** [`phase-code-review`](processes/phase-code-review.md) compares the delivery with the spec and the plan, checks that the change stayed within the files the task listed, and runs lint, type checks, and tests. It fixes what falls within the authorized scope and brings the rest to you. On web projects, the agent uses Playwright to open the page in a browser, reproduce a bug, and check the result on screen, and writes end-to-end (E2E) tests following [`docs/e2e.md`](docs/e2e.md).
+7. **Polish, if you want.** In the Follow-up / Polish flow, the agent picks up what the final report left open, such as gaps, bugs, improvements, and technical debt, before the pull request.
+8. **Open the pull request.** The agent opens it with the item link, follows the review flow your team recorded, and logs hours through [`timesync`](processes/timesync.md), which ships with 7pace and Clockify support.
+
+Commits, pushes, pull requests, merges, board state changes, and time entries follow the project's [automation policy](templates/project-reference.template.md#política-de-automação). For each action, it says who does it: only the person, the agent after confirmation, or the agent on its own. By default, the agent asks for your yes before a commit, push, pull request, or time entry, and leaves merges and item state changes to you. Your team can change each row.
+
+In the Express Flow, for a small, low-risk change, the agent skips the spec, design, and plan: it works in the current session, runs the checks, and sums up what it did and what it could not verify. For a bug, instead of a spec and design, the agent gathers details, reproduces the problem, fixes it with a test that covers the case, and writes a post-mortem.
+
+## What your team gets
+
+- **Requirements before code.** The spec, design, and plan are written down, in the repository or in your team's documentation platform, through [`docs-target`](processes/docs-target.md). The cold review catches gaps before implementation.
+- **"Done" with evidence.** Every phase goes through review and tests, and the agent says which checks it ran and which it could not run. On web projects, it checks the result in the browser instead of only writing the code.
+- **A record of the work.** The implementation journal, each bug's post-mortem, the final report, and the lessons learned keep what was decided and why.
+- **No rebuilding the board and timesheets.** The agent updates items and hours during delivery, from the journal's timestamps, instead of piecing them together from memory at the end.
+- **The same process in any tool.** The procedures are Markdown files that every supported AI tool reads, so switching tools does not change the flow. See [Philosophy](#philosophy-why-this-is-portable).
+
+## What it costs in tokens
+
+Symbiote-AI uses far more tokens than asking the agent for the code directly. Before the first line of code, the agent reads the project and writes the discovery notes, brainstorm, spec, technical design, and plan. Each subagent rereads the reference documents, and every phase goes through review and tests. The kit does not measure this usage or log it per task.
+
+To keep the cost in check:
+
+- **Express Flow for small changes.** No formal spec, design, or plan, and no subagents. Choose by risk, scope, and how easy the change is to undo, not only by file count ([`start-workflow`](processes/start-workflow.md#express-vs-completo--como-escolher)).
+- **Effort and model per task.** The kit uses four effort levels (`low`, `medium`, `high`, `max`), with `medium` as the default, and suggests going higher only when the risk calls for it. A cheaper model can do the first pass, and a more capable one reviews and refines ([Step 1.5](processes/start-workflow.md#passo-15--esforço-e-seleção-de-modelo)).
+- **Review sized to the risk.** A small, reversible change is reviewed in the same session. Independent review is for high-impact work ([`phase-code-review`](processes/phase-code-review.md)).
+- **Less rereading.** Group related tasks into one subagent, paste the task text into the prompt instead of pointing to the whole plan, and keep the discovery notes current ([`docs/workflow.md`](docs/workflow.md#92-trade-off-de-tokens)).
+- **Fast checks first.** Lint and type checks before the long test suite cut down a subagent's back-and-forth.
+
+For a clear change that is easy to verify and undo, the Express Flow is enough. The full flow is for ambiguous scope, dependencies between phases, high impact, or open design decisions. More on these choices in [Principles](#principles).
 
 ## Philosophy (why this is portable)
 
