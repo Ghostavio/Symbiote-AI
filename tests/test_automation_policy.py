@@ -196,7 +196,6 @@ POLICY_RULES = (
             "Ele explica que a política é gravada quando o `simbiose` gera a referência e oferece rodá-lo;",
             "lá, o valor pedido entra como resposta na pergunta da política.",
             "O agente já segue na conversa um pedido que deixa a linha mais restrita.",
-            "No repositório do próprio kit, o modelo nunca é gerado, e vale a nota do topo dele.",
         ),
         (
             "While the project's reference has not been generated, the project has no `.claude/PROJECT_REFERENCE.md`, or has only the kit's model in it, with the note at the top saying the file is generated per project.",
@@ -204,10 +203,15 @@ POLICY_RULES = (
             "It explains that the policy is recorded when `simbiose` generates the reference, and offers to run it;",
             "there, the requested value becomes the answer to the policy question.",
             "The agent follows a request that makes a row stricter right away, in the conversation.",
-            "In the kit's own repository, the model is never generated, and the note at its top applies.",
         ),
     ),
 )
+
+# A única diferença entre as duas línguas: o modelo fecha a regra da referência não gerada, a
+# última da lista, com esta frase, que só serve no repositório do kit. O template vai para os
+# projetos e não a tem.
+NOT_GENERATED = POLICY_RULES[-1]
+MODEL_ONLY_SENTENCE = "In the kit's own repository, the model is never generated, and the note at its top applies."
 
 # Frases da regra antiga, em que só a edição à mão da tabela mudava um valor.
 OLD_RULE = (
@@ -536,10 +540,18 @@ class AdjustingTests(RuleAssertions):
     def test_rules_are_whole_in_both_languages(self):
         template, model = policy_sections()
         for pt, en in POLICY_RULES:
+            extra = (MODEL_ONLY_SENTENCE,) if (pt, en) == NOT_GENERATED else ()
             with self.subTest(regra=pt[0]):
                 self.assertEqual(len(pt), len(en), "as duas línguas dizem a regra com o mesmo número de frases")
                 self.assert_unit(pt, template, "template")
-                self.assert_unit(en, model, "modelo")
+                self.assert_unit(en + extra, model, "modelo")
+
+    def test_template_says_nothing_about_the_kit_repository(self):
+        # O template vai para cada projeto, onde uma frase sobre o repositório do kit não serve.
+        template = TEMPLATE.read_text(encoding="utf-8")
+        for phrase in ("repositório do próprio kit", "repositório do kit"):
+            with self.subTest(frase=phrase):
+                self.assertNotIn(phrase, template)
 
     def test_old_rule_is_gone(self):
         # A regra antiga dizia que só a edição à mão mudava um valor.
