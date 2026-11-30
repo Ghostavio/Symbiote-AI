@@ -434,6 +434,13 @@ class ErrorTests(unittest.TestCase):
             self.assertIn("git", data["erro"])
             self.assertIn("Erro:", err)
 
+    def test_missing_repository_folder_is_a_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, story = repo_with_branch(tmp)
+            code, _, err = run_cli(str(story), "--base", "main", "--repo", str(Path(tmp) / "nao-existe"))
+            self.assertEqual(code, checker.EXIT_ERROR)
+            self.assertIn("nao-existe", err)
+
     def test_base_is_required(self):
         with tempfile.TemporaryDirectory() as tmp:
             _, story = repo_with_branch(tmp)

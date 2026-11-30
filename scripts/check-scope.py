@@ -249,7 +249,7 @@ def _names(data: bytes) -> list[str]:
 
 def _toplevel(git: str, repo: Path) -> Path:
     if not repo.is_dir():
-        raise UsageError(f"a pasta do repositório não existe: {repo}")
+        raise UsageError(f"a pasta do repositório não existe ou não é uma pasta: {repo}")
     result = _git(git, repo, "rev-parse", "--show-toplevel")
     if result.returncode != 0:
         raise UsageError(f"a pasta {repo} não fica num repositório git ({_first_line(result.stderr)})")
