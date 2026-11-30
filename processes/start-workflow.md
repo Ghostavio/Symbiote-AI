@@ -109,7 +109,7 @@ Se novo, criar a estrutura conforme a convenção de módulos registrada em `.cl
 
 ### A.2 — Spec
 
-Invocar a skill **`spec-builder`** para construir a especificação da feature interativamente. Se houver protótipo no Figma, invocar antes a skill **`figma-requirements`** para extrair requisitos do design.
+Invocar a skill **`spec-builder`** para construir a especificação da feature interativamente. Ela termina com a revisão fria da spec, antes do plano. Se houver protótipo no Figma, invocar antes a skill **`figma-requirements`** para extrair requisitos do design.
 
 ### A.3 — Discovery → Brainstorm → Design → Plano → Implementação
 
