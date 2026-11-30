@@ -655,6 +655,19 @@ class UntrustedRecordTests(TempCase):
         for value in ({"versao": "v1\x1b[2J", "commit": None}, {"versao": None, "commit": "zz"}, {"versao": 1, "commit": None}, [], {"versao": None}, {"versao": None, "commit": None, "x": 1}):
             with self.subTest(kit=value):
                 self.assert_refused(valid_record(kit=value))
+        # O kit de uma aplicação que não pôde ser conferida tem a mesma forma e é opcional.
+        for value in ({"versao": "v1\x1b[2J", "commit": None}, {"versao": None, "commit": "zz"}, {"versao": None}, None, "v2", []):
+            with self.subTest(kit_nao_conferido=value):
+                self.assert_refused(valid_record(kit_nao_conferido=value))
+
+    def test_the_mark_of_a_kit_without_history_is_read(self):
+        commit = "a" * 40
+        write(self.dest, RECORD, valid_record(kit={"versao": "v3", "commit": commit}, kit_nao_conferido={"versao": None, "commit": None}))
+        record = installer.read_record(self.dest, self.kit.root)
+        self.assertEqual(record.kit, installer.KitVersion("v3", commit))
+        self.assertEqual(record.unchecked, installer.KitVersion(None, None))
+        write(self.dest, RECORD, valid_record())
+        self.assertIsNone(installer.read_record(self.dest, self.kit.root).unchecked)
 
     def test_a_huge_record_is_refused(self):
         raw = valid_record() + b" " * installer.RECORD_MAX_BYTES
@@ -1763,11 +1776,13 @@ class KitAgainstRecordTests(TempCase):
                 code, out, _ = run_cli(str(self.dest), *extra, kit_root=same)
                 self.assertEqual(code, installer.EXIT_OK, out)
                 self.assertEqual(read_record(self.dest)["kit"], self.v3)
-        # Um kit sem versão que copia um arquivo grava que a versão é desconhecida.
+        # Um kit sem versão que copia um arquivo mantém o commit do registro e se anota à parte.
         write(same, "docs/novo.md", b"novo\n")
         code, out, _ = run_cli(str(self.dest), "--aplicar", kit_root=same)
         self.assertEqual(code, installer.EXIT_OK, out)
-        self.assertEqual(read_record(self.dest)["kit"], {"versao": None, "commit": None})
+        record = read_record(self.dest)
+        self.assertEqual(record["kit"], self.v3)
+        self.assertEqual(record["kit_nao_conferido"], {"versao": None, "commit": None})
 
 
 class OlderKitWritesNothingTests(TempCase):
@@ -1873,6 +1888,73 @@ class OlderKitWritesNothingTests(TempCase):
                 self.assertIn("o --aplicar também não grava nada", out)
         _, out, _ = run_cli("--help")
         self.assertIn("nada é gravado, com ou sem --atualizar", out)
+
+    def test_a_kit_without_history_keeps_the_reference_against_an_older_kit(self):
+        # Sem histórico, a relação com o registro não pode ser calculada. A aplicação a partir desse kit
+        # não pode apagar o commit do registro, que protege contra a volta a uma versão antiga.
+        full_v2 = self.clone_at("v2")
+        zip_v2 = copy_without_git(full_v2, self.tmp / "zip-v2")
+        shallow_v2 = self.tmp / "raso-v2"
+        subprocess.run(
+            [GIT, "clone", "-q", "--depth", "1", "--branch", "v2", self.kit.root.as_uri(), str(shallow_v2)],
+            check=True,
+            capture_output=True,
+            env=git_env(),
+        )
+        v2_commit = git(self.kit.root, "rev-parse", "v2^{commit}")
+        for name, kit, extra, unchecked in (
+            ("zip", zip_v2, ("--aplicar",), {"versao": None, "commit": None}),
+            ("raso", shallow_v2, ("--atualizar", "--aplicar"), v2_commit),
+        ):
+            with self.subTest(kit=name):
+                dest = self.tmp / f"projeto-{name}"
+                dest.mkdir()
+                code, out, _ = run_cli(str(dest), "--aplicar", kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_OK, out)
+                code, data, files = run_json(str(dest), *extra, kit_root=kit)
+                self.assertEqual(data["kit_frente_ao_registro"], "desconhecido")
+                self.assertTrue(files["docs/antigo.md"]["copiado"])
+                record = read_record(dest)
+                self.assertEqual(record["kit"], self.v3)
+                if isinstance(unchecked, dict):
+                    self.assertEqual(record["kit_nao_conferido"], unchecked)
+                else:
+                    self.assertEqual(record["kit_nao_conferido"]["commit"], unchecked)
+                _, data, _ = run_json(str(dest), kit_root=self.kit.root)
+                self.assertEqual(data["registro"]["kit"], self.v3)
+                self.assertEqual(data["registro"]["kit_nao_conferido"], record["kit_nao_conferido"])
+                _, out, _ = run_cli(str(dest), kit_root=self.kit.root)
+                self.assertIn("A última aplicação veio de um kit que não pôde ser conferido", out)
+                # O kit antigo com histórico continua reconhecido como antigo e não grava nada.
+                for run in (1, 2):
+                    code, data, _ = run_json(str(dest), "--atualizar", "--aplicar", kit_root=full_v2)
+                    self.assertEqual(code, installer.EXIT_PENDING)
+                    self.assertEqual(data["kit_frente_ao_registro"], "mais_antigo_ou_outro_ramo")
+                    self.assertEqual((dest / "docs" / "guia.md").read_bytes(), MINI_FILES["docs/guia.md"])
+                self.assertEqual(read_record(dest)["kit"], self.v3)
+
+    def test_the_plan_says_the_kit_without_history_keeps_the_reference(self):
+        zip_v2 = copy_without_git(self.clone_at("v2"), self.tmp / "zip-v2")
+        for extra in ((), ("--atualizar",)):
+            with self.subTest(modo=extra):
+                _, out, _ = run_cli(str(self.dest), *extra, kit_root=zip_v2)
+                self.assertIn("não há como saber se ele é mais novo", out)
+                self.assertIn("mantém no registro o commit do kit que o gravou", out)
+
+    def test_a_newer_kit_with_history_clears_the_unchecked_mark(self):
+        zip_v2 = copy_without_git(self.clone_at("v2"), self.tmp / "zip-v2")
+        run_cli(str(self.dest), "--aplicar", kit_root=zip_v2)
+        self.assertIn("kit_nao_conferido", read_record(self.dest))
+        # Um kit sem histórico que não grava nada mantém a marca.
+        run_cli(str(self.dest), "--aplicar", kit_root=zip_v2)
+        self.assertIn("kit_nao_conferido", read_record(self.dest))
+        self.kit.write("docs/v4.md", b"v4\n")
+        self.kit.commit("v4")
+        code, out, _ = run_cli(str(self.dest), "--atualizar", "--aplicar", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_OK, out)
+        record = read_record(self.dest)
+        self.assertEqual(record["kit"]["commit"], self.kit.head())
+        self.assertNotIn("kit_nao_conferido", record)
 
 
 class KitLocalChangesTests(TempCase):

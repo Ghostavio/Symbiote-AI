@@ -54,7 +54,10 @@ RECORD_NAME = "instalacao.json"
 RECORD_REL = f"{RECORD_DIR}/{RECORD_NAME}"
 RECORD_FORMAT = 1
 RECORD_MAX_BYTES = 4 * 1024 * 1024
-RECORD_KEYS = ("formato", "descricao", "kit", "adaptadores", "arquivos")
+# O kit de uma aplicação que não pôde ser conferida com o commit do registro, como
+# um kit sem histórico. Opcional: o registro sem ela continua valendo.
+RECORD_UNCHECKED_KEY = "kit_nao_conferido"
+RECORD_KEYS = ("formato", "descricao", "kit", RECORD_UNCHECKED_KEY, "adaptadores", "arquivos")
 RECORD_REQUIRED = ("formato", "kit", "adaptadores", "arquivos")
 RECORD_KIT_KEYS = ("versao", "commit")
 RECORD_DESCRIPTION = (
@@ -390,6 +393,8 @@ class Record:
     files: dict[str, str]
     adapters: list[str]
     kit: KitVersion
+    # O kit da última aplicação, quando ele não pôde ser conferido com o commit de kit.
+    unchecked: KitVersion | None = None
 
 
 @dataclass
@@ -1184,16 +1189,16 @@ def _adapter_problem(value: object) -> str | None:
     return None
 
 
-def _kit_problems(kit: object) -> list[str]:
+def _kit_problems(kit: object, key: str = "kit") -> list[str]:
     if not isinstance(kit, dict):
-        return ["'kit' precisa ser um objeto com versao e commit"]
+        return [f"'{key}' precisa ser um objeto com versao e commit"]
     if sorted(kit) != sorted(RECORD_KIT_KEYS):
-        return ["'kit' precisa ter só as chaves versao e commit"]
+        return [f"'{key}' precisa ter só as chaves versao e commit"]
     problems = []
     if _label_problem(kit["versao"]):
-        problems.append("'kit.versao' precisa ser um texto UTF-8 curto, sem caractere de controle, ou null")
+        problems.append(f"'{key}.versao' precisa ser um texto UTF-8 curto, sem caractere de controle, ou null")
     if _label_problem(kit["commit"], COMMIT_RE):
-        problems.append("'kit.commit' precisa ser um commit em hexadecimal, ou null")
+        problems.append(f"'{key}.commit' precisa ser um commit em hexadecimal, ou null")
     return problems
 
 
@@ -1244,6 +1249,8 @@ def record_problems(data: object) -> list[str]:
         problems.append("'descricao' precisa ser um texto")
     if "kit" in data:
         problems.extend(_kit_problems(data["kit"]))
+    if RECORD_UNCHECKED_KEY in data:
+        problems.extend(_kit_problems(data[RECORD_UNCHECKED_KEY], RECORD_UNCHECKED_KEY))
     if "adaptadores" in data:
         problems.extend(_record_adapter_problems(data["adaptadores"]))
     if "arquivos" in data:
@@ -1290,7 +1297,13 @@ def parse_record(raw: bytes) -> Record:
             shown.append(f"e mais {len(problems) - len(shown)}")
         raise RecordError(f"é inválido: {'; '.join(shown)}")
     kit = data["kit"]
-    return Record(dict(data["arquivos"]), list(data["adaptadores"]), KitVersion(kit["versao"], kit["commit"]))
+    unchecked = data.get(RECORD_UNCHECKED_KEY)
+    return Record(
+        dict(data["arquivos"]),
+        list(data["adaptadores"]),
+        KitVersion(kit["versao"], kit["commit"]),
+        KitVersion(unchecked["versao"], unchecked["commit"]) if unchecked is not None else None,
+    )
 
 
 def read_record(dest_root: Path, kit_root: Path) -> Record | None:
@@ -1828,25 +1841,34 @@ def _record_files(plan: Plan) -> dict[str, str]:
     return dict(sorted(files.items()))
 
 
-def _record_kit(plan: Plan) -> KitVersion:
-    """A versão do kit no registro: a do kit que copiou ou trocou um arquivo por último.
+def _record_kit(plan: Plan) -> tuple[KitVersion, KitVersion | None]:
+    """O kit do registro e, à parte, o kit não conferido da última aplicação.
 
-    Uma execução que não grava nenhum arquivo, como a de um kit em zip sem
-    versão que só confere, mantém a versão do registro.
+    O commit do registro só avança: ele passa a ser o do kit que copiou ou
+    trocou um arquivo quando esse kit contém o commit do registro, ou quando o
+    registro ainda não tem commit. Um kit cuja relação com o registro não pôde
+    ser calculada, como um kit sem histórico, mantém o commit do registro, que
+    protege contra a volta a uma versão antiga, e fica anotado à parte até que
+    um kit conferido copie ou troque um arquivo. Uma execução que não grava
+    nenhum arquivo mantém os dois como estavam.
     """
-    if plan.record is not None and not any(entry.copied for entry in plan.entries):
-        return plan.record.kit
-    return plan.kit_version
+    record = plan.record
+    if record is None:
+        return plan.kit_version, None
+    if not any(entry.copied for entry in plan.entries):
+        return record.kit, record.unchecked
+    if record.kit.commit is None or plan.kit_relation in (RELATION_SAME, RELATION_NEWER):
+        return plan.kit_version, None
+    return record.kit, plan.kit_version
 
 
 def _record_payload(plan: Plan, files: dict[str, str]) -> bytes:
-    data = {
-        "formato": RECORD_FORMAT,
-        "descricao": RECORD_DESCRIPTION,
-        "kit": _record_kit(plan).as_json(),
-        "adaptadores": sorted(plan.record_adapters),
-        "arquivos": files,
-    }
+    kit, unchecked = _record_kit(plan)
+    data: dict[str, object] = {"formato": RECORD_FORMAT, "descricao": RECORD_DESCRIPTION, "kit": kit.as_json()}
+    if unchecked is not None:
+        data[RECORD_UNCHECKED_KEY] = unchecked.as_json()
+    data["adaptadores"] = sorted(plan.record_adapters)
+    data["arquivos"] = files
     return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
@@ -2038,6 +2060,16 @@ def _record_line(plan: Plan) -> str:
     return f"  Registro: {RECORD_REL}, com {count} arquivo{'s' if count != 1 else ''}, do kit {plan.record.kit.label()}"
 
 
+def _unchecked_lines(plan: Plan) -> list[str]:
+    """A marca de que a última aplicação veio de um kit que não pôde ser conferido com o commit do registro."""
+    if plan.record is None or plan.record.unchecked is None:
+        return []
+    return [
+        f"    A última aplicação veio de um kit que não pôde ser conferido com esse commit: {plan.record.unchecked.label()}.",
+        "    O registro mantém o commit acima como a referência contra a volta a uma versão antiga.",
+    ]
+
+
 def _adapter_lines(plan: Plan) -> list[str]:
     chosen = ", ".join(plan.adapters) or "nenhum"
     if plan.adapter_source == ADAPTERS_FROM_RECORD:
@@ -2144,15 +2176,20 @@ def _relation_lines(plan: Plan) -> list[str]:
             "  difere do kit fica como conflito, e o --aplicar não grava nenhum arquivo nem o registro. Para",
             f"  instalar ou atualizar, use um kit que tenha esse commit. O registro foi gravado {where}.",
         ]
+    if plan.kit_relation != RELATION_UNKNOWN:
+        return []
     # Sem o histórico, só o registro aceito com --confiar-no-registro torna um arquivo atualizável.
-    if plan.kit_relation == RELATION_UNKNOWN and plan.trusts_record_alone:
-        return [
-            "",
-            "Aviso: sem o histórico deste kit, não há como saber se ele é mais novo que o kit que gravou",
-            "  o registro. Confira a versão do kit antes de aplicar: um kit mais antigo voltaria os",
-            f"  atualizáveis para a versão dele. O registro foi gravado {where}.",
-        ]
-    return []
+    keeps = recorded.commit is not None and any(e.status in (STATUS_NEW, STATUS_UPDATABLE) for e in plan.entries)
+    if not keeps and not plan.trusts_record_alone:
+        return []
+    lines = ["", "Aviso: sem o histórico deste kit, não há como saber se ele é mais novo que o kit que gravou o registro."]
+    if plan.trusts_record_alone:
+        lines.append("  Confira a versão do kit antes de aplicar: um kit mais antigo voltaria os atualizáveis para a versão dele.")
+    if keeps:
+        lines.append("  O --aplicar mantém no registro o commit do kit que o gravou, como a referência contra a volta a")
+        lines.append("  uma versão antiga, e anota à parte o kit desta aplicação, que não pôde ser conferido.")
+    lines.append(f"  O registro foi gravado {where}.")
+    return lines
 
 
 def _local_change_lines(plan: Plan) -> list[str]:
@@ -2177,6 +2214,7 @@ def _header(plan: Plan) -> list[str]:
         title = "Instalação do Symbiote-AI" if plan.applied else "Plano de instalação do Symbiote-AI"
     lines = [title, f"  Kit: {plan.kit_root}", _version_line(plan), f"  Destino: {plan.dest_root}"]
     lines.append(_record_line(plan))
+    lines.extend(_unchecked_lines(plan))
     lines.extend(_adapter_lines(plan))
     lines.extend(_history_lines(plan))
     lines.extend(_relation_lines(plan))
@@ -2391,6 +2429,7 @@ def _record_json(plan: Plan) -> dict:
         "encontrado": record is not None,
         "arquivos": len(record.files) if record is not None else 0,
         "kit": record.kit.as_json() if record is not None else None,
+        RECORD_UNCHECKED_KEY: record.unchecked.as_json() if record is not None and record.unchecked else None,
         "adaptadores": list(record.adapters) if record is not None else None,
         "gravado": plan.record_written,
         "erro": plan.record_error,
