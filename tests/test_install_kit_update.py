@@ -935,7 +935,9 @@ class PathsTheRecordRefusesTests(TempCase):
 
     def test_an_adapter_whose_name_the_record_refuses_cannot_be_chosen(self):
         kit, created = self.kit_with(("adapters/stacks/nul/adapter.json", "adapters/stacks/nul/regras.md"), history=False)
-        self.assertEqual(len(created), 2)
+        stacks = kit.root / "adapters" / "stacks"
+        if len(created) != 2 or "nul" not in os.listdir(stacks):
+            self.skipTest("o disco não grava uma pasta chamada nul, como no Windows")
         code, out, err = run_cli(str(self.dest), "--adaptador", "stacks/nul", kit_root=kit.root)
         self.assertEqual(code, installer.EXIT_ERROR, out)
         self.assertIn("stacks/nul", err)
