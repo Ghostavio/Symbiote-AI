@@ -25,9 +25,7 @@ Todos os testes devem seguir o padrão **Page Object Model** (https://playwright
     <feature>-list.page.ts            # Tela de listagem da feature
     <feature>-details.page.ts         # Tela de detalhes da feature
     components/                       # Page Objects de componentes reutilizáveis
-      carousel.component.ts           # Componente de carrossel
-      header.component.ts             # Header do app
-      qa-helper.component.ts          # QA Helper (se aplicável)
+      <componente>.page.ts            # Um Page Object por componente (ex.: carousel.page.ts)
   <feature>/                          # Spec files agrupados por feature
     <feature>-list.spec.ts
     <feature>-details.spec.ts
@@ -138,7 +136,7 @@ test.describe('Feature List', () => {
 Componentes usados em múltiplas páginas (carrossel, dialogs) devem ter seus próprios Page Objects:
 
 ```typescript
-// pages/components/carousel.component.ts
+// pages/components/carousel.page.ts
 import { Page, Locator } from '@playwright/test';
 
 export class CarouselComponent {
