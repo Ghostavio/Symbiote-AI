@@ -2119,6 +2119,15 @@ class UpdateDocsTests(unittest.TestCase):
         for half in (portuguese, english):
             self.assertIn(option, half)
 
+    def test_the_readmes_name_the_partial_clone_too(self):
+        # O clone parcial também não tem histórico, como o zip e o clone raso.
+        for path, heading, word in (
+            ("README.md", "### Atualizar um projeto que já tem o kit", "clone raso ou parcial"),
+            ("README.en.md", "### Update a project that already has the kit", "shallow or partial clone"),
+        ):
+            with self.subTest(path=path):
+                self.assertIn(word, self.section(path, heading))
+
     def test_the_texts_say_the_option_never_covers_a_kit_with_git_that_fails(self):
         # Com a pasta .git e o git falhando, o histórico pode existir, e a opção não vale.
         portuguese, english = self.text("SECURITY.md").split("\n# Security policy", 1)
