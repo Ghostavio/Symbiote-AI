@@ -210,7 +210,7 @@ O script lê o campo **Arquivos a criar/editar:** do [modelo de story](../templa
 - Só os itens do primeiro nível abaixo do campo trazem caminhos. Um subitem com crases fica de fora e aparece nos avisos.
 - Linhas em branco, linhas que continuam um item e blocos de código dentro da lista não a interrompem. A lista acaba no campo seguinte, num título ou num texto na indentação do campo. Se ainda houver itens indentados depois desse texto, o script avisa.
 - Um campo dentro de um bloco de código, como um exemplo, não é lido.
-- Num plano com várias listas, vale a união delas. Com `--secao <título>`, só valem as listas da seção cujo título começa com esse texto, até o título seguinte do mesmo nível ou acima. O título é a linha que começa com `#`; maiúsculas, espaços repetidos e os `#` do fim não contam, e `Task 1` não pega `Task 10`. Repita a opção para mais de uma seção. Uma seção que não existe é erro de uso.
+- Num plano com várias listas, vale a união delas. Com `--secao <título>`, só valem as listas da seção cujo título começa com esse texto, até o título seguinte do mesmo nível ou acima. O título é a linha que começa com `#`; maiúsculas, espaços repetidos e os `#` do fim não contam, e `Task 1` não pega `Task 10`. Se o texto é o começo de mais de um título, como `Task 1` diante de `Task 1: API` e `Task 1: UI`, é erro de uso, e o script lista esses títulos com a linha de cada um; passe um começo que só um deles tenha. O título inteiro vale mesmo quando é o começo de outro, como `Task 3` diante de `Task 3.1`. Repita a opção para mais de uma seção. Uma seção que não existe é erro de uso.
 - Maiúsculas e minúsculas contam. Os acentos valem nas duas formas do Unicode, compostos (NFC) ou decompostos (NFD), como alguns editores gravam.
 
 Se o arquivo não tem o campo, ou o campo não tem nenhum caminho entre crases, o script diz qual dos dois aconteceu e sai com o código 3.
@@ -239,7 +239,7 @@ Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista. Que
 | --- | --- |
 | 0 | nenhum arquivo mudado fora da lista; pode haver item da lista não tocado |
 | 1 | há arquivo mudado fora da lista |
-| 2 | erro de uso: story, pasta, base ou seção que não existe, pasta fora de um repositório git ou git indisponível |
+| 2 | erro de uso: story, pasta, base ou seção que não existe, seção que casa com mais de um título, pasta fora de um repositório git ou git indisponível |
 | 3 | a story (ou a seção pedida) não tem o campo, ou o campo não tem nenhum caminho entre crases |
 | 130 | interrompido com Ctrl-C |
 

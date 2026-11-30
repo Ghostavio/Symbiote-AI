@@ -70,14 +70,17 @@ Formato da lista:
   Os colchetes valem como texto, como em app/[slug]/page.tsx.
   Só os itens do primeiro nível contam; subitens e blocos de código não.
   Num plano com várias listas, vale a união delas. Com --secao, só as
-  listas da seção cujo título começa com o texto dado.
+  listas da seção cujo título começa com o texto dado. Um texto que é o
+  começo de mais de um título é erro de uso; o título inteiro vale mesmo
+  quando é o começo de outro.
 
 Só informa: não desfaz nem muda nada, nem nos arquivos nem no git.
 
 Códigos de saída:
   0  nenhum arquivo mudado fora da lista (pode haver item da lista não tocado)
   1  há arquivo mudado fora da lista
-  2  erro de uso: story, pasta, base ou seção que não existe, ou git indisponível
+  2  erro de uso: story, pasta, base ou seção que não existe, seção que
+     casa com mais de um título, ou git indisponível
   3  a story (ou a seção) não tem a lista, ou a lista não tem nenhum caminho
   130  interrompido com Ctrl-C
 """
@@ -310,15 +313,23 @@ def select_sections(text: str, titles: list[str], story: str) -> str:
     for wanted in titles:
         if not _title_key(wanted):
             raise UsageError("--secao vazia; passe o começo do título da task ou da fase")
-        matched = False
-        for position, (start, level, title) in enumerate(headings):
-            if not _title_matches(title, wanted):
-                continue
-            matched = True
-            end = next((line for line, other, _ in headings[position + 1 :] if other <= level), len(lines))
-            keep[start:end] = [True] * (end - start)
+        matched = [position for position, (_, _, title) in enumerate(headings) if _title_matches(title, wanted)]
+        # O título inteiro vale mesmo quando é o começo de outro, como 'Task 3' e 'Task 3.1'.
+        exact = [position for position in matched if _title_key(headings[position][2]) == _title_key(wanted)]
+        if len(exact) == 1:
+            matched = exact
         if not matched:
             raise UsageError(f"nenhum título de {story} começa com '{wanted}'; o título é a linha que começa com #")
+        if len(matched) > 1:
+            found = ", ".join(f"'{headings[position][2]}' (linha {headings[position][0] + 1})" for position in matched)
+            raise UsageError(
+                f"'{wanted}' é o começo de mais de um título de {story}: {found}; "
+                "passe um começo que só um deles tenha, e repita --secao para juntar seções"
+            )
+        position = matched[0]
+        start, level, _ = headings[position]
+        end = next((line for line, other, _ in headings[position + 1 :] if other <= level), len(lines))
+        keep[start:end] = [True] * (end - start)
     return "\n".join(line if kept else "" for line, kept in zip(lines, keep))
 
 
@@ -615,7 +626,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="TÍTULO",
-        help="lê só as listas da seção cujo título começa com este texto, até o título seguinte do mesmo nível ou acima; repita a opção para mais de uma seção",
+        help="lê só as listas da seção cujo título começa com este texto, até o título seguinte do mesmo nível ou acima; o texto precisa ser o começo de um título só, ou um título inteiro; repita a opção para mais de uma seção",
     )
     parser.add_argument("--repo", default=".", metavar="PASTA", help="pasta do repositório; o padrão é a pasta atual")
     parser.add_argument("--json", action="store_true", help="saída estruturada, para scripts e agentes")
