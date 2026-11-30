@@ -253,6 +253,25 @@ Ao final da implementação, consolidar:
 
 ---
 
+### 7.4 Registro de tokens
+
+A medição é opcional e independente do registro de horas. Ative **Registro de tokens por tarefa** na referência do projeto ou peça a medição só para a tarefa atual. Sem essa escolha, siga com o diário e o relatório habituais. Use a fonte declarada no projeto ou o [guia de fontes por ferramenta](../ai-tools-matrix.md#fontes-de-consumo-de-tokens).
+
+1. **Antes de começar a tarefa e cada fase**, identifique os turnos ou sessões que pertencem ao trabalho. Para um contador acumulado, anote o valor inicial e use a diferença para o valor final da mesma série, com a mesma unidade e cobertura. Uma sessão dedicada pode começar em zero somente quando a fonte confirmar isso ou devolver o total exclusivo da sessão. Ao trocar ou reiniciar uma sessão, abra uma medição separada. Se a interface só expõe os números à pessoa, ela pode fornecer os valores.
+2. **Ao fechar a fase**, registre no diário a tarefa (ID, link ou título), fase, ferramenta, fonte e tokens ao lado do tempo. Use o total informado pela fonte, ou some as categorias que ela documenta como independentes. Inclua subagentes e reexecuções que pertençam à fase quando forem mensuráveis. Se o total da sessão já inclui subagentes, não os some de novo. Quando faltar um número ou o contador misturar tarefas sem separação verificável, registre `não medido`. Uma contagem de janela de contexto, um percentual de cota ou um valor em dinheiro não é consumo em tokens.
+3. **No relatório final**, some as fases sem sobreposição. Se alguma fase ou contribuição de subagente ficou sem medida, registre o total como `não medido`; pode informar o subtotal conhecido, identificado como parcial. Ao retomar a tarefa em outra sessão, use o mesmo identificador no diário e atualize o resumo da tarefa com as novas fases. No Fluxo Express, uma única linha no resumo da entrega basta quando o projeto não usa diário ou relatório.
+
+| Tarefa | Fase | Fonte | Tempo | Tokens |
+| --- | --- | --- | --- | --- |
+| ABC-12 | Implementação | Contador da mesma sessão, 3.000 → 4.200 | 25 min | 1.200 |
+| ABC-12 | Revisão | A ferramenta não informou o consumo da revisão | 10 min | não medido |
+
+Nesse exemplo, o relatório registra **Total de tokens: não medido (subtotal conhecido: 1.200)**. Um zero informado pela fonte continua zero.
+
+Grave apenas os números e a identificação da fonte no destino de documentação do projeto. Preserve a separação entre medição e sincronização: nesta versão, o total fica no diário e no relatório (ou no resumo Express), pois os campos do board e do provedor de horas dependem da configuração do time. A atividade do `timesync` segue com o mesmo cálculo e envio de horas.
+
+---
+
 ## 8. Edições em Documentos
 
 **Sempre solicitar que o agente orquestrador realize as edições** ao invés de editar manualmente. Se a edição manual for inevitável, informar explicitamente o orquestrador sobre o que foi alterado e por quê.

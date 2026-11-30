@@ -93,6 +93,8 @@ Quando o fluxo usar o tracker do projeto, invocar a skill **`create-work-item`**
 
 Registrar a data e hora atual como start time da sessão no diário de implementação. O registro de horas e o board são atualizados **incrementalmente** durante as entregas, sem acumular para o fim (Princípios 12 e 13). A cada entrega: registrar start/end no diário, atualizar o item no board pelo conector configurado e, quando o projeto registrar horas, lançá-las nos provedores declarados na referência do projeto pelo [`timesync`](timesync.md). Mudar o estado do item e lançar horas seguem a política de automação. No padrão do kit, mostre o resultado do `--dry-run` e confirme com o usuário antes do envio real das horas, e deixe a mudança de estado com ele. Sem provedor de horas, o diário basta.
 
+Se a referência do projeto ou o usuário ativar a medição de tokens, prepare a fonte antes da primeira fase ou delegação. Registre o consumo ao concluir cada fase, ao lado das horas no diário, conforme o [registro de tokens](../docs/workflow.md#74-registro-de-tokens).
+
 ## Passo 4 — Executar fluxo selecionado
 
 ---
@@ -298,6 +300,8 @@ Reavalie o fluxo se a descoberta revelar risco alto, dependências entre fases o
 
 ### G.3 — Implementar inline
 
+Se a medição de tokens estiver ativada para o projeto ou pedida para esta tarefa, prepare a fonte antes de implementar ([registro de tokens](../docs/workflow.md#74-registro-de-tokens)).
+
 1. Para uma correção de comportamento, reproduza o problema. Use o framework de testes do projeto quando couber um teste de regressão.
 2. Mantenha o diff focado no pedido.
 3. Para ajuste visual, use o navegador ou a ferramenta visual disponível. Se a validação visual estiver indisponível, informe essa limitação.
@@ -309,6 +313,8 @@ Identifique os comandos disponíveis na documentação, configuração ou CI do 
 ### G.5 — Concluir
 
 Resuma a mudança, as verificações executadas e eventuais limitações. Atualize o tracker ou registre horas quando a integração estiver configurada e a entrega pedir isso, dentro da política de automação. Para horas, siga a política como no Passo 3. Se a entrega incluir um PR, rode a [validação pré-PR](#validação-pré-pr).
+
+Se a medição de tokens estiver ativada, inclua as verificações no intervalo medido e registre o consumo no diário ou no resumo da entrega, conforme o [registro de tokens](../docs/workflow.md#74-registro-de-tokens).
 
 ---
 
@@ -367,3 +373,4 @@ Para encerrar o Express, siga o passo G.5. Nos demais fluxos, use os passos abai
 1. **Registrar end time da sessão** — `git log -1 --format=%aI` para obter ISO 8601 com offset e marcar o final no diário
 2. **Verificar entregas pendentes**: se alguma entrega não foi sincronizada com o board ou com os provedores de horas configurados, sincronizar agora, dentro da política de automação. Para horas, siga a política como no Passo 3
 3. **Atualizar diário** com resumo (total de entregas, duração, observações)
+4. **Consolidar os tokens**, se a medição estiver ativada. Complete a última fase no diário e registre o total no relatório da tarefa, ou no resumo da entrega quando o fluxo não gerar um relatório ([registro de tokens](../docs/workflow.md#74-registro-de-tokens)).

@@ -276,6 +276,15 @@ AUTH_CLIENT_ID=<client id público>
 
 ---
 
+## Registro de Tokens
+
+- **Registro de tokens por tarefa:** desativado (troque por `ativado` se quiser registrar o consumo).
+- **Fonte de uso:** (quando ativado, indique a superfície da ferramenta e o contador disponível, ou `não medido`).
+
+A ausência desta seção equivale a desativado. Também é possível pedir a medição só para uma tarefa. Veja [como registrar por fase e fechar o total](../docs/workflow.md#74-registro-de-tokens).
+
+---
+
 ## Integrações por Capacidade
 
 Registre as operações do projeto seguindo o [contrato de integração](../docs/integracoes.md). Use uma linha por operação quando o destino, a permissão ou o caminho de execução mudar. Registre a evidência apenas para o ambiente em que a operação foi exercitada.

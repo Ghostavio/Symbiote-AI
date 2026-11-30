@@ -57,6 +57,21 @@
 
 ---
 
+## Fontes de consumo de tokens
+
+Use apenas valores que a ferramenta fornece e que podem ser atribuídos à tarefa. A disponibilidade varia por interface e configuração. O [workflow de registro](docs/workflow.md#74-registro-de-tokens) define as regras de cobertura e o valor `não medido`.
+
+| Ferramenta | Fonte para uso por tarefa |
+| --- | --- |
+| Claude Code | Quando o projeto já tiver telemetria disponível, use `claude_code.token.usage` da sessão e do intervalo da tarefa. Confira a cobertura e as categorias que o coletor retorna. [Métricas do Claude Code](https://code.claude.com/docs/en/monitoring-usage#metrics) |
+| Antigravity | Use um contador de consumo por tarefa ou sessão quando a interface o informar. Percentuais de cota ficam como `não medido`. |
+| Gemini CLI | Capture `/stats model` antes e depois da fase na mesma sessão, com o mesmo escopo, ou use a sessão dedicada à fase. [Quotas e uso](https://geminicli.com/docs/resources/quota-and-pricing/#check-usage-and-limits) |
+| Codex | Em uma execução que já usa `codex exec --json`, use `usage.input_tokens` e `usage.output_tokens` dos eventos `turn.completed` atribuíveis à fase. Some entrada e saída uma vez por turno; breakdowns de cache ou raciocínio não se somam de novo. Em outras interfaces, use valores de consumo apenas se estiverem expostos para essa tarefa. [Eventos de uso no Codex](https://developers.openai.com/blog/eval-skills) |
+| Cursor | Use números exibidos pela ferramenta apenas se ela identificar as requisições da tarefa ou a sessão dedicada. Totais da conta sem essa separação ficam como `não medido`. |
+| VSCode + Copilot | Quando disponível, abra o controle de contexto na caixa de chat e use o detalhamento **cumulativo** de tokens da sessão, com início e fim comparáveis. O percentual da janela fica como `não medido`. [Uso em uma sessão](https://code.visualstudio.com/docs/agents/guides/optimize-usage) |
+
+---
+
 ## Mapeamento de tool calls — Azure DevOps MCP
 
 Os processos canonicais usam exemplos com nomes do MCP do Claude Code. Equivalentes em outras ferramentas:

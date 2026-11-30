@@ -60,7 +60,7 @@ By default, the agent checks with you before commits, pushes, PRs, and time entr
 
 ## What it costs in tokens
 
-Specs, designs, plans, and per-phase reviews and tests use considerably more tokens than asking for the code directly. The kit does not measure or log it.
+Specs, designs, plans, and per-phase reviews and tests use considerably more tokens than asking for the code directly. You can opt in to logging the tokens your tool reports for each phase and task. When no count can be attributed to the task, the entry is marked `not measured`. See [how to enable and record token usage](docs/workflow.md#74-registro-de-tokens).
 
 To manage the cost:
 
