@@ -299,4 +299,4 @@ Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista. Que
 | 3 | a story (ou a seção pedida) não tem o campo, ou o campo não tem nenhum caminho entre crases |
 | 130 | interrompido com Ctrl-C |
 
-Com `--json`, a saída traz `secoes`, `lista`, `mudados`, `na_lista`, `fora_da_lista`, `nao_tocados`, `avisos`, `lista_encontrada`, `motivo` e `codigo_saida`. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
+Com `--json`, a saída traz `secoes`, `lista`, `mudados`, `na_lista`, `fora_da_lista`, `nao_tocados`, `avisos`, `lista_encontrada`, `motivo` e `codigo_saida`. Um erro de uso com `--json` também sai em JSON, com o campo `erro`. O JSON sai em UTF-8, com os acentos como estão, qualquer que seja a codificação do terminal, como a cp1252 de um console do Windows.

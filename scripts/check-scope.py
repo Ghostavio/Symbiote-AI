@@ -43,6 +43,8 @@ CODE_RE = re.compile(r"`([^`\n]*)`")
 FENCE_RE = re.compile(r"^[ \t]*(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
 HEADING_RE = re.compile(r"^[ \t]{0,3}(?P<level>#{1,6})(?:[ \t]+(?P<title>.*?))?(?:[ \t]+#+)?[ \t]*$")
 DRIVE_RE = re.compile(r"^[A-Za-z]:")
+# Os substitutos que o Python usa para os bytes de um nome que não é UTF-8.
+LONE_SURROGATE_RE = re.compile(f"[{chr(0xD800)}-{chr(0xDFFF)}]")
 EXTENSION_RE = re.compile(r"\.[A-Za-z0-9]+$")
 # Os colchetes valem como texto: muitos frameworks usam rotas como app/[slug]/page.tsx.
 WILDCARD_CHARS = frozenset("*?")
@@ -653,9 +655,34 @@ def _prepare_output() -> None:
             reconfigure(errors="replace")
 
 
+def _json_text(data: object, indent: int | None = 2) -> str:
+    """O JSON com os acentos como estão.
+
+    Um nome que não é UTF-8 válido chega do git com um substituto solto, que o
+    UTF-8 não grava: ele sai escapado, como num JSON em ASCII.
+    """
+    text = json.dumps(data, indent=indent, ensure_ascii=False)
+    return LONE_SURROGATE_RE.sub(lambda found: f"\\u{ord(found.group()):04x}", text) + "\n"
+
+
+def _print_json(data: object, indent: int | None = 2) -> None:
+    """Escreve o JSON em UTF-8, qualquer que seja a codificação do terminal, como a cp1252 de um console do Windows."""
+    stream = sys.stdout
+    if stream is None:
+        return
+    text = _json_text(data, indent)
+    buffer = getattr(stream, "buffer", None)
+    if buffer is None:
+        stream.write(text)
+        return
+    stream.flush()
+    buffer.write(text.encode("utf-8"))
+    buffer.flush()
+
+
 def _fail(message: str, as_json: bool, code: int = EXIT_ERROR) -> int:
     if as_json:
-        print(json.dumps({"versao": 1, "erro": message, "codigo_saida": code}, ensure_ascii=False))
+        _print_json({"versao": 1, "erro": message, "codigo_saida": code}, indent=None)
     print(f"Erro: {message}", file=sys.stderr)
     return code
 
@@ -676,7 +703,7 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         return _fail("interrompido com Ctrl-C; nada foi mudado", args.json, EXIT_INTERRUPTED)
     if args.json:
-        print(json.dumps(render_json(result), indent=2, ensure_ascii=False))
+        _print_json(render_json(result))
     else:
         sys.stdout.write(render_text(result))
     return result.exit_code
