@@ -15,7 +15,7 @@ It works with new or existing projects, natively with **Claude Code**, **Antigra
 - **"Done" backed by evidence.** Ever had an agent call it done, only to watch it fail in testing? Here every phase is reviewed and tested, and the agent shows what it checked and what it couldn't.
 - **Requirements before code.** Spec, design, and plan are written down, and a reader without the conversation history reviews the spec.
 - **A record of the work.** Journal, bug-flow post-mortems, final report, and lessons learned capture why things were decided.
-- **Board and hours kept current.** When the project uses them, the agent updates both at each phase.
+- **Board and hours kept current.** When the project uses them, the agent looks after both at each phase, under your team's automation policy.
 
 ## From request to pull request
 
@@ -52,7 +52,7 @@ flowchart TD
 3. **Specify with you.** For a new feature, [`spec-builder`](processes/spec-builder.md) builds the spec question by question. For a bug, the agent reproduces it, fixes it with a test, and writes a post-mortem.
 4. **Plan.** The agent studies the codebase (discovery), talks through decisions with you (brainstorm), and writes the technical design and a [phased plan](docs/workflow.md#3-etapas-do-processo).
 5. **Build in phases.** [Subagents](docs/workflow.md#4-implementação-com-subagentes), when the tool has them, implement the tasks, in parallel where possible. The agent updates the journal at each phase.
-6. **Review each phase.** [`phase-code-review`](processes/phase-code-review.md) runs lint and tests, fixes what is in scope, and brings you the rest. On web projects with the Playwright MCP, the agent checks in the browser.
+6. **Review each phase.** [`phase-code-review`](processes/phase-code-review.md) runs lint and tests, fixes what is in scope, and brings you the rest. On web projects with the Playwright MCP, the agent checks changes that show on screen in the browser.
 7. **Polish, if you want.** In a new session, the agent picks up what the final report left open ([Follow-up / Polish](processes/start-workflow.md#fluxo-c-follow-up--polimento)).
 8. **Open the PR.** The agent opens it with the item link. If the project tracks time, [`timesync`](processes/timesync.md) logs any missing hours.
 
@@ -75,9 +75,9 @@ The procedures also steer the agent to save tokens ([`docs/workflow.md`](docs/wo
 ## Try it
 
 1. Clone the kit: `git clone https://github.com/Ghostavio/Symbiote-AI.git`.
-2. Install Superpowers in your AI tool, since the full flows use its skills. In Claude Code, run `/plugin install superpowers@claude-plugins-official`. For other tools, see [`full-setup`](processes/full-setup.md).
-3. Open the tool in the kit folder and call the `simbiose` skill (`/simbiose` in Claude Code) with your project's path. It shows the plan and writes only after you approve it.
-4. Open the tool in your project and start with a small change: "Use `start-workflow` in the Express Flow to [change]".
+2. Open the tool in the kit folder and call the `simbiose` skill (`/simbiose` in Claude Code) with your project's path. It shows the plan and writes only after you approve it.
+3. Open the tool in your project and start with a small change: "Use `start-workflow` in the Express Flow to [change]". The Express Flow runs without credentials, MCPs, or global setup.
+4. For the full flows, install Superpowers in your AI tool, since they use its skills. In Claude Code, run `/plugin install superpowers@claude-plugins-official`. For other tools, see [`full-setup`](processes/full-setup.md).
 
 The full walkthrough, with the installer and the integrations, is in [Getting started](#getting-started).
 
