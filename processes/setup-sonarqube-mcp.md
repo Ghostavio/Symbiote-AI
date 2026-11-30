@@ -116,7 +116,7 @@ Aguardar resposta e prosseguir apenas com a opção escolhida.
 
 > 1. No app ou no cofre web do Bitwarden, crie um item do tipo **Login** com o nome `SonarQube` e cole o token no campo de senha. Use um nome que nenhum outro item tenha: o `bw get` dá erro quando mais de um item bate com a busca.
 >
-> 2. No terminal, entre na conta (só na primeira vez):
+> 2. No seu terminal, e não no terminal da ferramenta de IA, entre na conta (só na primeira vez) e trave o cofre em seguida. O `bw login` mostra uma chave de sessão, que vale até um `bw lock` ou `bw logout`:
 >
 > ```bash
 > bw login
@@ -124,23 +124,29 @@ Aguardar resposta e prosseguir apenas com a opção escolhida.
 >
 > 3. Adicione ao `~/.zshrc` a função abaixo. Ela não lê nada ao abrir o shell: você a chama quando precisar do token.
 >
+> bw lock
 > ```bash
 > # SonarQube MCP: token via Bitwarden, carregado sob demanda
 > carregar_sonarqube() {
->   local sessao
+>   local sessao token
 >   sessao="$(bw unlock --raw)" || return 1
 >   BW_SESSION="$sessao" bw sync >/dev/null
->   export SONARQUBE_TOKEN="$(BW_SESSION="$sessao" bw get password 'SonarQube')"
+>   if ! token="$(BW_SESSION="$sessao" bw get password 'SonarQube')" || [ -z "$token" ]; then
+>     echo "carregar_sonarqube: não consegui ler o item 'SonarQube'" >&2
+>     bw lock >/dev/null
+>     return 1
+>   fi
+>   export SONARQUBE_TOKEN="$token"
 >   export SONARQUBE_URL='https://<SONARQUBE_URL>'
 >   bw lock >/dev/null
 > }
 > ```
 >
-> 4. Recarregue (`source ~/.zshrc`) e, antes de abrir a ferramenta de IA, rode `carregar_sonarqube` no mesmo terminal. Ela pede a senha mestra, traz o cofre (`bw sync`), lê o item e trava o cofre de novo (`bw lock`). A chave de sessão do cofre fica só numa variável local da função e não é exportada. Assim, a ferramenta de IA herda o token do SonarQube, mas não uma sessão que abre o cofre inteiro.
+> 4. Recarregue (`source ~/.zshrc`) e, antes de abrir a ferramenta de IA, rode `carregar_sonarqube` no mesmo terminal. Ela pede a senha mestra, traz o cofre (`bw sync`), lê o item e trava o cofre de novo (`bw lock`). Se o item não existir, se mais de um item bater com o nome ou se a senha vier vazia, ela avisa, trava o cofre, não exporta nada e termina com erro. A chave de sessão do cofre fica só numa variável local da função e não é exportada. Assim, a ferramenta de IA herda o token do SonarQube, mas não uma sessão que abre o cofre inteiro.
 >
 > Não ponha `export BW_SESSION=...` no rc: todo processo aberto daquele shell, inclusive a ferramenta de IA, herdaria uma sessão que lê qualquer item do cofre.
 >
-> Os comandos seguem a [documentação do Bitwarden CLI](https://bitwarden.com/help/cli/) (`unlock --raw`, `BW_SESSION`, `sync`, `get password`, `lock`). O kit não os executou contra um cofre real.
+> Os comandos seguem a [documentação do Bitwarden CLI](https://bitwarden.com/help/cli/) (`login`, `unlock --raw`, `BW_SESSION`, `sync`, `get password`, `lock`). O kit não os executou contra um cofre real.
 
 ### Opção 4: Direto em `~/.zshrc`
 
