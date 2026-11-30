@@ -1314,6 +1314,10 @@ class UpdateTests(TempCase):
             self.assertEqual(set(item), {"caminho", "situacao", "copiado", "kit_traz", "motivo"})
         _, install_data, _ = run_json(str(self.dest), kit_root=self.kit.root)
         self.assertEqual(install_data["operacao"], "instalar")
+        # Com registro, o histórico é consultado também sem --atualizar, para comparar o kit com o registro.
+        self.assertEqual(install_data["historico_do_kit"], "disponivel")
+        self.forget_record()
+        _, install_data, _ = run_json(str(self.dest), kit_root=self.kit.root)
         self.assertEqual(install_data["historico_do_kit"], "nao_consultado")
 
     def test_the_install_plan_points_to_the_update_mode(self):
@@ -1685,6 +1689,10 @@ class KitAgainstRecordTests(TempCase):
         _, data, files = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root)
         self.assertEqual(data["kit_frente_ao_registro"], "mais_novo")
         self.assertIn("versão nova", files["docs/extra.md"]["motivo"])
+        # Com registro, o modo de instalar também compara o kit com o commit do registro.
+        _, install, _ = run_json(str(self.dest), kit_root=self.kit.root)
+        self.assertEqual(install["kit_frente_ao_registro"], "mais_novo")
+        (self.dest / RECORD).unlink()
         _, install, _ = run_json(str(self.dest), kit_root=self.kit.root)
         self.assertEqual(install["kit_frente_ao_registro"], "nao_consultado")
 
@@ -1760,6 +1768,111 @@ class KitAgainstRecordTests(TempCase):
         code, out, _ = run_cli(str(self.dest), "--aplicar", kit_root=same)
         self.assertEqual(code, installer.EXIT_OK, out)
         self.assertEqual(read_record(self.dest)["kit"], {"versao": None, "commit": None})
+
+
+class OlderKitWritesNothingTests(TempCase):
+    """Um kit mais antigo ou de outro ramo que o do registro não grava nada no projeto.
+
+    O v2 traz o antigo.md e muda o guia; o v3 tira o antigo.md, volta o guia
+    ao conteúdo do v1 e muda o fluxo. O projeto foi instalado com o v3.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.kit.write("docs/antigo.md", b"antigo v2\n")
+        self.kit.write("docs/guia.md", GUIA_V2)
+        self.kit.commit("v2")
+        git(self.kit.root, *COMMITTER, "tag", "v2")
+        self.kit.remove("docs/antigo.md")
+        self.kit.write("docs/guia.md", MINI_FILES["docs/guia.md"])
+        self.kit.write("processes/fluxo.md", b"fluxo v3\n")
+        self.kit.commit("v3")
+        git(self.kit.root, *COMMITTER, "tag", "v3")
+        self.install()
+        self.v3 = read_record(self.dest)["kit"]
+        self.assertEqual(self.v3["commit"], self.kit.head())
+
+    def clone_at(self, tag):
+        clone = self.tmp / f"clone-{tag}"
+        subprocess.run(
+            [GIT, "clone", "-q", self.kit.root.as_uri(), str(clone)], check=True, capture_output=True, env=git_env()
+        )
+        git(clone, "checkout", "-q", tag)
+        return clone
+
+    def assert_nothing_written(self, kit, modes):
+        before = snapshot(self.dest)
+        for extra in modes:
+            # Duas vezes: a segunda execução não pode se achar no mesmo commit do registro.
+            for run in (1, 2):
+                with self.subTest(modo=extra, execucao=run):
+                    code, data, files = run_json(str(self.dest), *extra, kit_root=kit)
+                    self.assertEqual(code, installer.EXIT_PENDING)
+                    self.assertEqual(data["kit_frente_ao_registro"], "mais_antigo_ou_outro_ramo")
+                    self.assertEqual(data["contagem"]["copiado"], 0)
+                    self.assertEqual(data["contagem"]["trocado"], 0)
+                    self.assertFalse(data["registro"]["gravado"])
+                    self.assertEqual(snapshot(self.dest), before)
+        self.assertEqual(read_record(self.dest)["kit"], self.v3)
+        return files
+
+    def test_an_older_kit_copies_and_replaces_nothing_in_either_mode(self):
+        old = self.clone_at("v2")
+        files = self.assert_nothing_written(old, (("--atualizar", "--aplicar"), ("--aplicar",)))
+        item = files["docs/antigo.md"]
+        self.assertEqual(item["situacao"], installer.STATUS_BLOCKED)
+        self.assertIn("mais antigo ou de outro ramo", item["motivo"])
+        self.assertIn("use um kit que tenha", item["motivo"])
+        self.assertEqual((self.dest / "docs" / "guia.md").read_bytes(), MINI_FILES["docs/guia.md"])
+        self.assertFalse(os.path.lexists(self.dest / "docs" / "antigo.md"))
+        # O kit do registro segue valendo.
+        code, data, _ = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(data["kit_frente_ao_registro"], "mesmo_commit")
+
+    def test_a_kit_of_another_branch_copies_and_replaces_nothing(self):
+        git(self.kit.root, "checkout", "-q", "-b", "lado", "v1")
+        self.kit.write("docs/lado.md", b"so no ramo\n")
+        self.kit.write("docs/extra.md", b"extra do ramo\n")
+        self.kit.commit("ramo com um arquivo novo e o extra mudado")
+        git(self.kit.root, "checkout", "-q", "main")
+        files = self.assert_nothing_written(self.clone_at("lado"), (("--atualizar", "--aplicar"), ("--aplicar",)))
+        self.assertEqual(files["docs/lado.md"]["situacao"], installer.STATUS_BLOCKED)
+        self.assertEqual(files["docs/extra.md"]["situacao"], installer.STATUS_CONFLICT)
+        self.assertEqual((self.dest / "docs" / "extra.md").read_bytes(), MINI_FILES["docs/extra.md"])
+
+    def test_an_older_kit_with_nothing_to_write_still_says_why(self):
+        # O projeto foi ao v4, que só traz um arquivo novo; com o v3, todo o resto é igual.
+        self.kit.write("docs/v4.md", b"v4\n")
+        self.kit.commit("v4")
+        self.install()
+        old = self.clone_at("v3")
+        code, data, files = run_json(str(self.dest), "--atualizar", kit_root=old)
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(data["kit_frente_ao_registro"], "mais_antigo_ou_outro_ramo")
+        self.assertEqual(files["docs/v4.md"]["situacao"], installer.STATUS_LEFT)
+        before = (self.dest / RECORD).read_bytes()
+        for extra in (("--aplicar",), ("--atualizar", "--aplicar"), ("--aplicar", "--trocar-adaptadores", "--adaptador", "stacks/demo")):
+            with self.subTest(modo=extra):
+                code, out, _ = run_cli(str(self.dest), *extra, kit_root=old)
+                self.assertEqual(code, installer.EXIT_PENDING, out)
+                self.assertIn("O registro de instalação ficou como está", out)
+                self.assertEqual((self.dest / RECORD).read_bytes(), before)
+        self.assertFalse(os.path.lexists(self.dest / "adapters"))
+
+    def test_the_plan_says_why_and_what_to_do_in_both_modes(self):
+        old = self.clone_at("v2")
+        for extra in ((), ("--atualizar",)):
+            with self.subTest(modo=extra):
+                _, out, _ = run_cli(str(self.dest), *extra, kit_root=old)
+                self.assertIn("Aviso: o commit do kit que gravou o registro não está no histórico deste kit", out)
+                self.assertIn("Nada deste kit é gravado no projeto", out)
+                self.assertIn("use um kit que tenha esse commit", out)
+                self.assertIn(f"O registro foi gravado pelo kit {self.v3['versao']}", out)
+                self.assertIn("Não funda nada deste kit", out)
+                self.assertIn("o --aplicar também não grava nada", out)
+        _, out, _ = run_cli("--help")
+        self.assertIn("nada é gravado, com ou sem --atualizar", out)
 
 
 class KitLocalChangesTests(TempCase):

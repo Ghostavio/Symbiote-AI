@@ -146,6 +146,11 @@ KIT_NEWER = "o kit tem versão nova"
 KIT_OTHER = "o kit tem versão diferente"
 KIT_BEHIND = "o commit do kit que gravou o registro não está no histórico deste kit, que é mais antigo ou de outro ramo"
 KEPT_FOR_BEHIND = "fica como está: use um kit que tenha esse commit"
+BLOCKED_KIT_BEHIND = f"{KIT_BEHIND}; nada deste kit é copiado: use um kit que tenha esse commit"
+MERGE_KIT_BEHIND = (
+    f"o projeto já tem este arquivo, e {KIT_BEHIND}; não funda nada deste kit: use um kit que tenha esse commit"
+)
+CONFLICT_UNRECORDED_KIT_BEHIND = f"o registro não cita este arquivo, e {KIT_BEHIND}; {KEPT_FOR_BEHIND}"
 BY_RECORD = "o projeto não mexeu, como prova o registro de instalação"
 RECORD_UNCHECKED = "que não pôde ser conferido com o histórico do kit"
 UPDATABLE_BY_HISTORY = (
@@ -281,8 +286,11 @@ Como funciona:
   ser conferido e, sozinho, não troca nenhum arquivo: use um clone do kit
   com histórico, ou acrescente --confiar-no-registro para aceitar o
   registro como única prova. Sem registro e sem histórico, o que difere
-  fica como conflito. Com um kit mais antigo ou de outro ramo que o que
-  gravou o registro, nada é trocado.
+  fica como conflito.
+
+  Com um kit mais antigo ou de outro ramo que o que gravou o registro,
+  nada é gravado, com ou sem --atualizar: nem arquivo novo, nem trocado,
+  nem o registro. Use um kit que tenha o commit do registro.
 
   Conflitos e fusões pendentes ficam para o processo integrar, com a sua
   aprovação. AGENTS.md, CLAUDE.md, GEMINI.md, as instruções do Copilot, as
@@ -299,7 +307,8 @@ Como funciona:
 
 Códigos de saída:
   0  sem conflito, bloqueio nem fusão pendente; no plano, pode haver arquivos novos a copiar ou atualizáveis a trocar
-  1  há conflito ou arquivo bloqueado, ou o registro não pôde ser gravado
+  1  há conflito ou arquivo bloqueado, o kit é mais antigo ou de outro ramo que o do registro,
+     ou o registro não pôde ser gravado
   2  erro de uso, destino recusado ou registro de instalação ilegível; nada foi gravado
   3  sem conflito, mas com fusão pendente
   130  interrompido com Ctrl-C; o resumo mostra o que já foi copiado ou trocado
@@ -423,11 +432,16 @@ class Plan:
         return self.trust_record and self.record is not None and self.history in HISTORY_ABSENT
 
     @property
+    def kit_behind(self) -> bool:
+        """O kit é mais antigo ou de outro ramo que o que gravou o registro: nada dele vai para o projeto."""
+        return self.record is not None and self.kit_relation == RELATION_OLDER
+
+    @property
     def exit_code(self) -> int:
         if self.interrupted:
             return EXIT_INTERRUPTED
         found = {entry.status for entry in self.entries}
-        if STATUS_CONFLICT in found or STATUS_BLOCKED in found or self.record_error:
+        if STATUS_CONFLICT in found or STATUS_BLOCKED in found or self.record_error or self.kit_behind:
             return EXIT_PENDING
         if STATUS_MERGE in found:
             return EXIT_MERGE
@@ -1543,6 +1557,8 @@ def _prove_untouched(plan: Plan, entry: Entry, recorded: str | None, published: 
     """
     if recorded is not None:
         _prove_by_record(plan, entry, recorded, published)
+    elif plan.kit_behind:
+        entry.reason = CONFLICT_UNRECORDED_KIT_BEHIND
     elif published is None:
         entry.reason = CONFLICT_NO_PROOF
     elif entry.found_hash in published:
@@ -1553,7 +1569,6 @@ def _prove_untouched(plan: Plan, entry: Entry, recorded: str | None, published: 
 
 def _plan_update(plan: Plan) -> None:
     plan.update = True
-    plan.history = history_state(plan.kit_root, plan.listing)
     if plan.record is None:
         for entry in plan.entries:
             if entry.status == STATUS_NEW:
@@ -1565,8 +1580,6 @@ def _plan_update(plan: Plan) -> None:
         versions = kit_versions(plan.kit_root, {entry.path for entry in pending + left})
         if versions is None:
             plan.history = HISTORY_FAILED
-    if plan.record is not None:
-        plan.kit_relation = kit_relation(plan.kit_root, plan.history, plan.record.kit.commit, plan.kit_version.commit)
     recorded = plan.record.files if plan.record is not None else {}
     for entry in pending:
         published = versions.get(entry.path, set()) if versions is not None else None
@@ -1577,6 +1590,21 @@ def _plan_update(plan: Plan) -> None:
     for entry in left:
         if versions is not None and not versions.get(entry.path):
             entry.reason = LEFT_NEVER_PUBLISHED
+
+
+def _hold_back(plan: Plan) -> None:
+    """Com um kit mais antigo ou de outro ramo que o do registro, nada dele vai para o projeto.
+
+    Nos dois modos, com ou sem --atualizar: o novo fica bloqueado, e o
+    --aplicar não grava arquivo nem registro. Sem isso, o kit copiaria um
+    arquivo que a versão do registro já tirou e gravaria o commit dele no
+    registro, e a execução seguinte o veria como o mesmo commit.
+    """
+    for entry in plan.entries:
+        if entry.status in (STATUS_NEW, STATUS_UPDATABLE):
+            entry.status, entry.reason = STATUS_BLOCKED, BLOCKED_KIT_BEHIND
+        elif entry.status == STATUS_MERGE and entry.kit_hash:
+            entry.reason = MERGE_KIT_BEHIND
 
 
 def build_plan(
@@ -1619,8 +1647,15 @@ def build_plan(
     plan.entries += _left_entries(plan, manifest)
     plan.entries.sort(key=lambda entry: entry.path)
     plan.kit_only = _kit_only_shown(scan.files, manifest)
+    # Com registro, o kit é comparado com o commit que o gravou nos dois modos.
+    if update or record is not None:
+        plan.history = history_state(kit_root, scan.listing)
+    if record is not None:
+        plan.kit_relation = kit_relation(kit_root, plan.history, record.kit.commit, plan.kit_version.commit)
     if update:
         _plan_update(plan)
+    if plan.kit_behind:
+        _hold_back(plan)
     return plan
 
 
@@ -1955,7 +1990,12 @@ def apply_plan(plan: Plan) -> Plan:
     """Copia os arquivos novos, troca os atualizáveis (com --atualizar) e grava o registro. Nunca apaga.
 
     Com Ctrl-C no meio, para e grava o registro do que já copiou ou trocou.
+    Com um kit mais antigo ou de outro ramo que o do registro, não grava nada,
+    nem o registro.
     """
+    if plan.kit_behind:
+        plan.applied = True
+        return plan
     try:
         for entry in plan.entries:
             if entry.copied:
@@ -2092,16 +2132,17 @@ def _history_lines(plan: Plan) -> list[str]:
 
 def _relation_lines(plan: Plan) -> list[str]:
     """O aviso quando o kit não é, com certeza, o que gravou o registro ou um mais novo."""
-    if not plan.update or plan.record is None:
+    if plan.record is None:
         return []
     recorded = plan.record.kit
     where = f"pelo kit {recorded.label()}" if recorded.commit is not None else "por um kit de versão desconhecida"
-    if plan.kit_relation == RELATION_OLDER:
+    if plan.kit_behind:
         return [
             "",
             "Aviso: o commit do kit que gravou o registro não está no histórico deste kit, que é mais",
-            "  antigo ou de outro ramo. O registro não prova nada com ele, e o que difere do kit fica",
-            f"  como conflito. Para atualizar, use um kit que tenha esse commit. O registro foi gravado {where}.",
+            "  antigo ou de outro ramo. Nada deste kit é gravado no projeto: os novos ficam bloqueados, o que",
+            "  difere do kit fica como conflito, e o --aplicar não grava nenhum arquivo nem o registro. Para",
+            f"  instalar ou atualizar, use um kit que tenha esse commit. O registro foi gravado {where}.",
         ]
     # Sem o histórico, só o registro aceito com --confiar-no-registro torna um arquivo atualizável.
     if plan.kit_relation == RELATION_UNKNOWN and plan.trusts_record_alone:
@@ -2184,6 +2225,7 @@ def _copy_sections(plan: Plan, lines: list[str], group) -> None:
 
 
 def _conflict_section(plan: Plan, lines: list[str], conflicts: list[Entry]) -> None:
+    behind = "  Não funda nada deste kit: use um kit que tenha o commit do registro e rode o plano de novo."
     if plan.update:
         _section(
             lines,
@@ -2192,8 +2234,8 @@ def _conflict_section(plan: Plan, lines: list[str], conflicts: list[Entry]) -> N
             conflicts,
             reasons=True,
         )
-        if conflicts and plan.kit_relation == RELATION_OLDER:
-            lines.append("  Não funda nada deste kit: use um kit que tenha o commit do registro e rode o plano de novo.")
+        if conflicts and plan.kit_behind:
+            lines.append(behind)
         elif conflicts:
             lines.append("  Compare cada um com o arquivo do kit e funda à mão pelo integrar, com a aprovação da pessoa.")
         return
@@ -2204,7 +2246,9 @@ def _conflict_section(plan: Plan, lines: list[str], conflicts: list[Entry]) -> N
         conflicts,
         reasons=False,
     )
-    if conflicts:
+    if conflicts and plan.kit_behind:
+        lines.append(behind)
+    elif conflicts:
         lines.append("  Compare cada um com o arquivo do kit e decida no plano do integrar.")
         lines.append("  Sem --atualizar, o instalador não troca arquivo que já existe. Num projeto que já tem o kit,")
         lines.append("  o plano com --atualizar mostra quais o projeto não mexeu e podem ser trocados.")
@@ -2272,6 +2316,8 @@ def _summary(plan: Plan) -> str:
 
 
 def _record_result(plan: Plan) -> str:
+    if plan.kit_behind:
+        return "O registro de instalação ficou como está: o kit é mais antigo ou de outro ramo que o que o gravou."
     if plan.record_error:
         return f"O registro de instalação não foi gravado: {plan.record_error}."
     if plan.record_written:
@@ -2293,6 +2339,12 @@ def _closing(plan: Plan) -> list[str]:
             "Interrompido com Ctrl-C: a cópia parou no meio, e cada arquivo copiado está inteiro. "
             "Rode de novo com --aplicar para copiar o resto; o que já foi copiado aparece como igual."
         )
+    if not plan.applied and plan.kit_behind:
+        lines.append(
+            "Nada foi gravado. Com este kit, o --aplicar também não grava nada: use um kit que tenha o commit "
+            "do registro."
+        )
+        return lines
     if not plan.applied and plan.update:
         trust = f" {TRUST_OPTION}" if plan.trust_record else ""
         lines.append(
@@ -2306,7 +2358,9 @@ def _closing(plan: Plan) -> list[str]:
         )
         return lines
     lines.append(_record_result(plan))
-    if plan.update:
+    if plan.kit_behind:
+        lines.append("Nada deste kit foi gravado no projeto, e nenhum arquivo foi apagado.")
+    elif plan.update:
         lines.append("Só os arquivos atualizáveis foram trocados, e nenhum arquivo foi apagado.")
     elif plan.record_written and plan.record is not None:
         lines.append("Fora o registro de instalação, nenhum arquivo que já existia foi alterado ou apagado.")
