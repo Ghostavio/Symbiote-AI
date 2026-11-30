@@ -2,14 +2,14 @@
 
 Integração **opcional** para quem precisa registrar horas no **Clockify** (ex.: uma consultoria que cobra por hora) simultaneamente ao **7pace** (timetracking principal do time). O wrapper `sync.sh` chama o `scripts/sync-7pace.sh` e o `sync-clockify.sh` local numa única invocação.
 
-> **Não commite o `.env`.** Cada dev preenche o seu com as próprias credenciais. O `.env` está fora do pacote por segurança — use o `.env.example` desta pasta (as mesmas chaves da seção 2 abaixo) como base.
+> **Não commite o `.env`.** Cada dev preenche o seu com as próprias credenciais. O `.env` está fora do pacote por segurança. Use o `.env.example` desta pasta (as mesmas chaves da seção 2 abaixo) como base, ou exporte as variáveis no shell.
 
 ## Arquivos desta pasta
 
 ```
 .claude/integrations/timetracking/
   .env.example      ← modelo do .env (copie para .env e preencha)
-  .env              ← suas credenciais (criar a partir do .env.example)
+  .env              ← opcional: completa o que não estiver exportado no shell
   sync.sh           ← wrapper: registra em 7pace + Clockify
   sync-clockify.sh  ← registra no Clockify (chamado pelo wrapper)
   README.md         ← este arquivo
@@ -17,51 +17,75 @@ Integração **opcional** para quem precisa registrar horas no **Clockify** (ex.
 
 ## Setup (5 minutos)
 
-### 1. (Opcional) Clockify MCP Server — para uso direto via assistente de IA
+### 1. (Opcional) MCP do Clockify, para uso direto pelo assistente de IA
+
+**Se você seguiu a versão anterior deste guia**, faça isto antes dos passos abaixo. Ela mandava gravar o token literal no `~/.claude.json` ou no `.mcp.json` do projeto e clonar o servidor em `.claude/integrations/clockify-mcp`.
+
+1. Remova o servidor antigo em cada escopo onde ele estiver: `claude mcp remove clockify --scope local`, `--scope project` e `--scope user`. No escopo `project`, confira também que a entrada `clockify` saiu do `.mcp.json`. Um servidor de mesmo nome no escopo local ou de projeto vale mais que o do escopo `user` (ver a [documentação de MCP do Claude Code](https://code.claude.com/docs/en/mcp)), e o registro antigo, com o token literal, continuaria em uso.
+2. Troque a chave no Clockify: a antiga ficou gravada em arquivo. Se o `.mcp.json` foi commitado, ela continua no histórico do git, e só a troca a invalida.
+3. Apague a pasta `.claude/integrations/clockify-mcp`, com o clone e o `node_modules`, e clone de novo fora do projeto, como abaixo.
+
+O servidor é de terceiro: [https-eduardo/clockify-mcp-server](https://github.com/https-eduardo/clockify-mcp-server). Clone fora do projeto, para não pôr outro repositório e `node_modules` dentro dele, e fixe um commit, para saber que código você roda:
 
 ```bash
-mkdir -p .claude/integrations/clockify-mcp
-cd .claude/integrations/clockify-mcp
-git clone https://github.com/https-eduardo/clockify-mcp-server.git .
-npm install
+git clone https://github.com/https-eduardo/clockify-mcp-server.git "$HOME/mcp-servers/clockify-mcp-server"
+cd "$HOME/mcp-servers/clockify-mcp-server"
+git checkout 81debd80a57ebe8df3351af6b53d6bc1bd0befde
+npm ci
 ```
 
-Adicionar ao `~/.claude.json` (ou ao `.mcp.json` do projeto), na seção `mcpServers`:
-```json
-"clockify": {
-  "type": "stdio",
-  "command": "tsx",
-  "args": ["/CAMINHO_ABSOLUTO/.claude/integrations/clockify-mcp/src/index.ts", "--local"],
-  "env": { "CLOCKIFY_API_TOKEN": "SEU_TOKEN_AQUI" }
-}
+O repositório não publica tags. O commit acima era o mais recente da `main` em 29/11/2026. Antes de trocar por outro, leia o que mudou. O `npm ci` instala as versões do `package-lock.json` do repositório, inclusive o `tsx` usado abaixo.
+
+O token vem do ambiente, nunca escrito em arquivo de configuração. Exporte `CLOCKIFY_API_TOKEN` no shell de onde você abre a ferramenta de IA (ver a seção 2). No Claude Code, registre o servidor só para você (escopo `user`, gravado no `~/.claude.json`), com uma referência à variável no lugar do valor:
+
+```bash
+claude mcp add --env 'CLOCKIFY_API_TOKEN=${CLOCKIFY_API_TOKEN}' --transport stdio --scope user \
+  clockify -- "$HOME/mcp-servers/clockify-mcp-server/node_modules/.bin/tsx" \
+  "$HOME/mcp-servers/clockify-mcp-server/src/index.ts" --local
 ```
+
+As aspas simples impedem o shell de trocar `${CLOCKIFY_API_TOKEN}` pelo valor: a configuração guarda só o nome. A [documentação de MCP do Claude Code](https://code.claude.com/docs/en/mcp) descreve a expansão de `${VAR}` nos campos `command`, `args`, `env`, `url` e `headers` e diz que, se a variável não estiver no ambiente, `claude mcp list` mostra um aviso de variável ausente para o servidor. Depois de cada `claude mcp add`, confira que o arquivo guarda a referência e não o valor (o comando só conta as linhas, não mostra o conteúdo):
+
+```bash
+grep -cF '${CLOCKIFY_API_TOKEN}' ~/.claude.json
+```
+
+Resultado `0` quer dizer que a referência não está lá: remova o servidor com `claude mcp remove clockify`, registre de novo com o comando acima e troque o token no Clockify se ele chegou a ficar gravado.
+
+Não registre o servidor no `.mcp.json` do projeto: esse arquivo é versionado, e o caminho do clone é da sua máquina. No Cursor, a sintaxe é outra: use `"CLOCKIFY_API_TOKEN": "${env:CLOCKIFY_API_TOKEN}"` no bloco `env` do servidor, no `~/.cursor/mcp.json` (global), e não no `.cursor/mcp.json` do projeto (ver a [documentação de MCP do Cursor](https://cursor.com/docs/context/mcp)). Em outra ferramenta de IA, confira na documentação dela como o arquivo de MCP lê variável de ambiente. Se ela não ler, não grave o token no arquivo: use só o `sync-clockify.sh`.
+
+O servidor dá à ferramenta de IA o que a sua chave permite no Clockify, inclusive criar, editar e apagar entradas de tempo.
 
 ### 2. Preencher credenciais
 
-Copie o `.env.example` desta pasta para `.env` e preencha (troque cada valor de exemplo abaixo pelo valor real; na URL, troque `<SEVENPACE_ORG>` e mantenha as aspas simples):
+O `sync-clockify.sh` lê `CLOCKIFY_API_TOKEN`, `CLOCKIFY_WORKSPACE_ID` e `CLOCKIFY_PROJECT_ID` do ambiente. O recomendado é exportar o token no shell, lido do Keychain ou de um secret manager, do mesmo jeito que o `SEVENPACE_API_TOKEN` no [`setup-7pace`](../../../processes/setup-7pace.md) (troque o nome do item e da variável). Os ids não são segredo.
+
+Exportado, o token fica no ambiente da ferramenta de IA aberta desse shell, que pode lê-lo. Veja "O que este setup garante e o que não garante" no [`setup-7pace`](../../../processes/setup-7pace.md): vale o mesmo para o Clockify. Troque a chave no Clockify se ela aparecer numa conversa, num log ou num arquivo versionado, e não rode `env`, `printenv` nem `bash -x` com ela carregada.
+
+O `.env` desta pasta é opcional. Fora do `--dry-run`, e só quando falta alguma das três variáveis, ele completa o que não estiver exportado. O que está exportado no shell vale mais que o `.env`. Para usá-lo, copie o `.env.example` para `.env` e preencha só o que faltar (troque cada valor de exemplo pelo valor real):
 
 ```bash
-# Clockify — https://app.clockify.me/user/preferences → API → Generate
+# Clockify: https://app.clockify.me/user/preferences, aba API, Generate
 CLOCKIFY_API_TOKEN=seu_token_aqui
 CLOCKIFY_WORKSPACE_ID=seu_workspace_id_aqui
 CLOCKIFY_PROJECT_ID=seu_project_id_aqui
 # Opcional: só para listar entradas (o sync-clockify.sh não usa)
 CLOCKIFY_USER_ID=seu_user_id_aqui
-
-# 7pace (compartilhado com scripts/sync-7pace.sh)
-SEVENPACE_API_TOKEN=seu_token_7pace
-SEVENPACE_BASE_URL='https://<SEVENPACE_ORG>.timehub.7pace.com'
 ```
 
-**Como obter os IDs do Clockify:**
+Se puser o token no `.env`, ele fica em texto puro dentro da pasta do projeto, onde a ferramenta de IA trabalha. Restrinja a permissão (`chmod 600 .claude/integrations/timetracking/.env`) e não peça à IA que abra o arquivo. Para o 7pace, use a skill [`setup-7pace`](../../../processes/setup-7pace.md): o `scripts/sync-7pace.sh` só lê este `.env` como fallback legado.
+
+No `--dry-run`, o `sync-clockify.sh` não executa o `.env` nem chama a API. Se `CLOCKIFY_PROJECT_ID` não estiver exportado no shell, a prévia lê do `.env` só a linha dessa variável, como texto, e mostra no payload o `projectId` que o envio real usaria. O token do arquivo não entra no ambiente nem na saída. A prévia entende a forma `CLOCKIFY_PROJECT_ID=valor`, com ou sem aspas, `export` ou comentário no fim. Se a linha tiver outra forma, como um valor com `$`, a prévia avisa que o projeto não foi conferido.
+
+**Como obter os IDs do Clockify** (com `CLOCKIFY_API_TOKEN` já exportado, para o token não ficar no histórico do shell; o cabeçalho vai ao `curl` pela entrada padrão, fora dos argumentos que o `ps` lista):
 ```bash
 # Workspace ID
-curl -s -H "X-Api-Key: SEU_TOKEN" \
+printf 'X-Api-Key: %s\n' "$CLOCKIFY_API_TOKEN" | curl -s -H @- \
   https://api.clockify.me/api/v1/workspaces \
   | python3 -c "import sys,json; [print(f'{w[\"id\"]}  {w[\"name\"]}') for w in json.load(sys.stdin)]"
 
 # Project ID (substituir <CLOCKIFY_WORKSPACE_ID> e <CLOCKIFY_PROJECT_NAME>, o nome do projeto no Clockify)
-curl -s -H "X-Api-Key: SEU_TOKEN" \
+printf 'X-Api-Key: %s\n' "$CLOCKIFY_API_TOKEN" | curl -s -H @- \
   "https://api.clockify.me/api/v1/workspaces/<CLOCKIFY_WORKSPACE_ID>/projects?name=<CLOCKIFY_PROJECT_NAME>" \
   | python3 -c "import sys,json; [print(f'{p[\"id\"]}  {p[\"name\"]}') for p in json.load(sys.stdin)]"
 ```
@@ -102,7 +126,7 @@ Salve uma preferência no seu assistente de IA indicando os provedores de contro
 
 1. **Prefixo `{WorkItemId}:` na descrição:** como o Clockify não tem vínculo nativo com o tracker, use `{WorkItemId}: {nome}` (ex.: `1234: Setup e Infraestrutura`). **Exceção:** a Daily é sempre apenas `Daily` (sem prefixo e sem "Scrum").
 2. **Fuso explícito:** passe `--start` e `--end` com o offset local válido na data da sessão (por exemplo, `-03:00`) ou com `Z` para UTC. O script envia os instantes em UTC.
-3. **`projectId` obrigatório:** configure `CLOCKIFY_PROJECT_ID` no `.env` para vincular todas as entradas ao projeto correto.
+3. **`projectId`:** configure `CLOCKIFY_PROJECT_ID` (no shell ou no `.env`) para vincular as entradas ao projeto correto. Sem ele, o script envia a entrada sem projeto e não avisa.
 4. **Endpoints essenciais da API v1** (`https://api.clockify.me/api/v1`, header `X-Api-Key`):
    - Criar: `POST /workspaces/{workspaceId}/time-entries`
    - Listar: `GET /workspaces/{workspaceId}/user/{userId}/time-entries?start=...&end=...`
