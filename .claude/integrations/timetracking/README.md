@@ -17,24 +17,38 @@ Integração **opcional** para quem precisa registrar horas no **Clockify** (ex.
 
 ## Setup (5 minutos)
 
-### 1. (Opcional) Clockify MCP Server — para uso direto via assistente de IA
+### 1. (Opcional) MCP do Clockify, para uso direto pelo assistente de IA
+
+O servidor é de terceiro: [https-eduardo/clockify-mcp-server](https://github.com/https-eduardo/clockify-mcp-server). Clone fora do projeto, para não pôr outro repositório e `node_modules` dentro dele, e fixe um commit, para saber que código você roda:
 
 ```bash
-mkdir -p .claude/integrations/clockify-mcp
-cd .claude/integrations/clockify-mcp
-git clone https://github.com/https-eduardo/clockify-mcp-server.git .
-npm install
+git clone https://github.com/https-eduardo/clockify-mcp-server.git "$HOME/mcp-servers/clockify-mcp-server"
+cd "$HOME/mcp-servers/clockify-mcp-server"
+git checkout 81debd80a57ebe8df3351af6b53d6bc1bd0befde
+npm ci
 ```
 
-Adicionar ao `~/.claude.json` (ou ao `.mcp.json` do projeto), na seção `mcpServers`:
-```json
-"clockify": {
-  "type": "stdio",
-  "command": "tsx",
-  "args": ["/CAMINHO_ABSOLUTO/.claude/integrations/clockify-mcp/src/index.ts", "--local"],
-  "env": { "CLOCKIFY_API_TOKEN": "SEU_TOKEN_AQUI" }
-}
+O repositório não publica tags. O commit acima era o mais recente da `main` em 29/11/2026. Antes de trocar por outro, leia o que mudou. O `npm ci` instala as versões do `package-lock.json` do repositório, inclusive o `tsx` usado abaixo.
+
+O token vem do ambiente, nunca escrito em arquivo de configuração. Exporte `CLOCKIFY_API_TOKEN` no shell de onde você abre a ferramenta de IA (ver a seção 2). No Claude Code, registre o servidor só para você (escopo `user`, gravado no `~/.claude.json`), com uma referência à variável no lugar do valor:
+
+```bash
+claude mcp add --env 'CLOCKIFY_API_TOKEN=${CLOCKIFY_API_TOKEN}' --transport stdio --scope user \
+  clockify -- "$HOME/mcp-servers/clockify-mcp-server/node_modules/.bin/tsx" \
+  "$HOME/mcp-servers/clockify-mcp-server/src/index.ts" --local
 ```
+
+As aspas simples impedem o shell de trocar `${CLOCKIFY_API_TOKEN}` pelo valor: a configuração guarda só o nome. A [documentação de MCP do Claude Code](https://code.claude.com/docs/en/mcp) descreve a expansão de `${VAR}` nos campos `command`, `args`, `env`, `url` e `headers` e diz que, se a variável não estiver no ambiente, `claude mcp list` mostra um aviso de variável ausente para o servidor. Depois de cada `claude mcp add`, confira que o arquivo guarda a referência e não o valor (o comando só conta as linhas, não mostra o conteúdo):
+
+```bash
+grep -cF '${CLOCKIFY_API_TOKEN}' ~/.claude.json
+```
+
+Resultado `0` quer dizer que a referência não está lá: remova o servidor com `claude mcp remove clockify`, registre de novo com o comando acima e troque o token no Clockify se ele chegou a ficar gravado.
+
+Não registre o servidor no `.mcp.json` do projeto: esse arquivo é versionado, e o caminho do clone é da sua máquina. Em outra ferramenta de IA, confira na documentação dela como o arquivo de MCP lê variável de ambiente. Se ela não ler, não grave o token no arquivo: use só o `sync-clockify.sh`.
+
+O servidor dá à ferramenta de IA o que a sua chave permite no Clockify, inclusive criar, editar e apagar entradas de tempo.
 
 ### 2. Preencher credenciais
 
