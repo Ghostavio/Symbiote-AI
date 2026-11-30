@@ -54,7 +54,7 @@ Ver seção 4 abaixo.
 
 Ajustes visuais e de UX feitos iterativamente com feedback do usuário. Usar **Playwright MCP** para validação visual antes de commitar ajustes CSS.
 
-> **Importante:** o esforço de polimento que transforma o protótipo em interface pronta para produção deve viver em uma **User Story separada** (US de produção), conforme definido no padrão de prototipação descrito em `processes/create-work-item.md` e em `docs/processo-work-items.md`.
+> Se o time separa o protótipo da entrega de produção em itens diferentes, registre o polimento conforme a convenção da referência do projeto. O [exemplo de convenções](../templates/convencoes-work-items.exemplo.md) mostra uma forma de fazer isso.
 
 ---
 

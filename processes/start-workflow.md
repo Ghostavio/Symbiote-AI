@@ -187,18 +187,15 @@ Criar/atualizar `docs/post-mortem/[work-item-id]-[nome-curto].md`:
 
 Antes, rode a [validação pré-PR](#validação-pré-pr). Abra o PR ou MR pelo serviço Git configurado. Após confirmar a abertura, vincule o item e siga o mapeamento de revisão definido na referência do projeto, respeitando automações e transições manuais. Veja as [convenções do board](../docs/processo-work-items.md#35-ciclo-de-vida-e-transições-de-estadocoluna).
 
-Exemplo de criação no GitHub com `gh`:
+Use o template de PR/MR do projeto, quando houver (ex.: `.github/PULL_REQUEST_TEMPLATE/`), e o formato de referência ao item registrado na referência do projeto (campo **Link do item em PR/MR**). Exemplo de criação no GitHub com `gh`, para um projeto sem template próprio:
 
 ```bash
-gh pr create --title "[Work Item ID] - [título curto]" --body "$(cat <<'EOF'
-### Contain
-- [x] Bugfix
-- [x] Tests
-### Details
-* Fix [descrição da correção]
-* Add [testes adicionados]
-### Task
-Task [título](https://<AZURE_ORG>.visualstudio.com/<AZURE_PROJECT>/_workitems/edit/[ID])
+gh pr create --title "[ID do item] - [título curto]" --body "$(cat <<'EOF'
+## Resumo
+- Corrige [descrição da correção]
+- Adiciona [testes adicionados]
+## Item
+[link ou referência do item no board configurado]
 ## Post-Mortem
 [resumo da causa raiz e correção]
 EOF

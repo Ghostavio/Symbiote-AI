@@ -33,26 +33,7 @@ Uma User Story descreve uma entrega que gera valor ao negócio. Vincule-a ao ite
 
 ### 3.1 Título
 
-User Stories representam **ações que entregam valor**. O título é a forma
-**nominal/substantivada** da ação (responda "que ação eu vou fazer?" e
-substantivize a resposta — sem verbo no infinitivo, sem o meio/tela):
-
-| Pergunta                 | Resposta (verbo)           | Título da US (substantivo)        |
-| ------------------------ | -------------------------- | --------------------------------- |
-| "que ação eu vou fazer?" | "Vou visualizar histórico" | `Visualização de Histórico`       |
-| "que ação eu vou fazer?" | "Vou enviar o relatório..." | `Envio de Relatório Mensal`      |
-| "que ação eu vou fazer?" | "Vou cancelar o pedido"    | `Cancelamento de Pedido`          |
-| "que ação eu vou fazer?" | "Vou buscar pedido"        | `Busca de Pedido`                 |
-| "que ação eu vou fazer?" | "Vou notificar por SMS"    | `Notificação por SMS`             |
-
-| ✅ Correto               | ❌ Errado                         | Razão                                       |
-| ------------------------ | --------------------------------- | ------------------------------------------- |
-| `Busca de Pedido`        | `Buscar Pedido`                   | Não usar verbo no infinitivo no título      |
-| `Busca de Pedido`        | `Tela de Busca de Pedido`         | Foco no objetivo (ação), não no meio (tela) |
-| `Notificação por SMS`    | `Implementar Notificação por SMS` | Implementação é Task; US é o valor entregue |
-| `Cancelamento de Pedido` | `Cancelar Pedido`                 | Sempre forma nominal/substantivada          |
-
-O título deve resumir o que será feito na demanda e **de preferência não ultrapassar 70 caracteres**.
+Siga a convenção de títulos registrada no campo **Convenções de itens** da referência do projeto. Sem convenção, use um título curto que descreva o resultado entregue, e não a tela nem a implementação (ex.: `Cancelamento de Pedido`). O [exemplo de convenções](../templates/convencoes-work-items.exemplo.md) mostra uma convenção completa, com título na forma nominal e limite de tamanho.
 
 ### 3.2 Formato da descrição
 
@@ -101,9 +82,7 @@ Boas práticas:
 
 Ao auxiliar na criação de uma US (humano ou AI):
 
-- Sempre que devolver instruções em lista, a introdução da lista deve começar com `:`;
-- Os itens da lista devem terminar com `;`, exceto o último item da lista;
-- O último item da lista deve terminar com `.`;
+- Siga as regras de redação da convenção do time, quando houver (por exemplo, a formatação de listas);
 - Quando algum serviço, banco de dados, tabela ou algo parecido for citado, **pedir contexto** para saber como isso se encaixa na estória e se deve ou não ser alterado;
 - É possível **sugerir** valores razoáveis (ex: stakeholder), mas sempre confirmar antes se de fato será usado;
 - Se faltar detalhes nas informações fornecidas, **questionar**;
@@ -129,57 +108,29 @@ Aqui devem ser colocadas as atividades que serão realizadas para que a User Sto
 
 ### 4.2 Formato do título
 
-Os títulos devem usar **verbos no infinitivo**.
-
-Exemplos:
-
-- Criar serviço xpto;
-- Criar endpoint xyz;
-- Prototipar/Implementar Tela xyz;
-- Criar modelo DER;
-- Realizar testes unitários;
-- Criar/Abrir Pull Request;
-- Gerar Evidências;
-- Preparar GMUD;
-- Publicar Estória.
+O título descreve a ação concreta, conforme a convenção do time (ex.: verbo no infinitivo, como `Criar endpoint de cancelamento`).
 
 ### 4.3 Tasks padrão
 
-| Task                           | Quando usar                            |
-| ------------------------------ | -------------------------------------- |
-| `Analisar problema`            | **Apenas em Bugs**, como primeira Task |
-| `Gerar evidência da estória`   | Última Task de toda User Story         |
-| `Gerar evidências de correção` | Última Task de todo Bug                |
-
-> **Importante:** "Analisar problema" **não se aplica a User Stories** — US começam direto pela primeira ação concreta de implementação.
+Use as tarefas padrão definidas na convenção do time, quando houver (por exemplo, uma primeira tarefa de análise em bugs ou uma última tarefa de evidência). O [exemplo de convenções](../templates/convencoes-work-items.exemplo.md) traz um conjunto completo.
 
 ---
 
-## 5. Padrão de Prototipação
+## 5. Protótipo e entrega de produção
 
-Quando o desenvolvimento envolve um esforço de prototipação:
-
-- A **implementação inicial** entra dentro de uma User Story de **prototipação**, mesmo se cobrir grande parte do escopo;
-- O **polimento que transforma o protótipo em interface pronta para produção** é registrado em uma **nova User Story** que representa a entrega para produção;
-- A US de prototipação é fechada quando o protótipo está pronto; a US de produção é criada na sequência para cobrir o polimento final.
-
-Esse padrão evita misturar entregas de natureza diferente (exploração visual vs. entrega de produção) em uma única estória.
+Se o time separa o esforço de protótipo da entrega de produção em itens diferentes, registre a regra na referência do projeto e siga-a. Isso evita misturar exploração e entrega de produção num único item. O exemplo de convenções mostra uma forma de fazer.
 
 ---
 
 ## 6. Componentes Compartilhados
 
-Quando um componente shared (ex: tabela paginada genérica, header genérico) é introduzido durante o desenvolvimento de uma feature, faz mais sentido que ele **tenha como pai uma Feature de melhorias de UX/UI** (não a Feature da feature em curso), já que entrega valor ao projeto de modo geral. Confirmar com o time antes de mover.
+Quando um componente compartilhado (ex.: tabela paginada genérica, header genérico) surgir durante uma feature, siga a convenção do time para o item pai. Sem convenção, confirme com o time onde vinculá-lo antes de mover.
 
 ---
 
 ## 7. Bugs
 
-Para bugs, use o tipo nativo de defeito do board quando disponível. Caso contrário, use o tipo genérico com a classificação ou o rótulo de bug configurado pelo time. Convenções específicas:
-
-- Primeira Task: `Analisar problema`;
-- Última Task: `Gerar evidências de correção`;
-- Tasks intermediárias: ações concretas (revisar código, corrigir, testar, preparar GMUD, deploy, etc.) no infinitivo.
+Para bugs, use o tipo nativo de defeito do board quando disponível. Caso contrário, use o tipo genérico com a classificação ou o rótulo de bug configurado pelo time. Tarefas padrão de bug, quando houver, seguem a convenção do time.
 
 ---
 
@@ -188,14 +139,13 @@ Para bugs, use o tipo nativo de defeito do board quando disponível. Caso contr�
 - Classificar correção de defeito como entrega de funcionalidade → use a classificação de bug do board;
 - Colocar contexto técnico extenso na descrição do Feature → manter macro;
 - Usar User Story como diário da implementação → use o diário e registre comentários ou tarefas adicionais quando necessário;
-- Iniciar título de US com verbo no infinitivo (`Buscar X`) ou com `Tela de X`;
-- Ultrapassar 70 caracteres no título de US sem motivo claro;
-- Usar `Analisar problema` como primeira Task de uma User Story;
-- Encaixar componentes shared como filhos da Feature da feature em curso (devem ser filhos de uma Feature umbrella de melhorias).
+- Ignorar as convenções de título e de tarefas registradas pelo time;
+- Aplicar uma convenção que o time não adotou, como as do exemplo, sem confirmar.
 
 ---
 
 ## 9. Referências
 
 - [Create Work Item](../processes/create-work-item.md) — procedimento para criar ou vincular itens;
+- [Exemplo de convenções](../templates/convencoes-work-items.exemplo.md): um conjunto de convenções que o time pode adotar;
 - [Workflow](workflow.md) — fluxo de implementação com agentes, incluindo sincronização com o board.

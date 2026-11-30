@@ -28,48 +28,18 @@ Regras:
 
 ---
 
-## 2. Padrões de Título
+## 2. Convenções do time
 
-### Feature
-Título descritivo do escopo. Exemplo: `Gerenciamento de Pedidos`.
+Antes de propor títulos, tarefas ou textos, leia o campo **Convenções de itens** da seção **Board e Fluxo de Trabalho** em `.claude/PROJECT_REFERENCE.md`, ou a documentação do time indicada ali. As convenções definem, por exemplo, a forma e o tamanho dos títulos, as tarefas padrão de cada tipo de item e as regras de redação.
 
-### User Story
-User Stories representam **ações que entregam valor**. O título é a forma
-**nominal/substantivada** da ação. Mnemônico: pergunte "que ação eu vou fazer?"
-e substantivize a resposta — sem verbo no infinitivo, sem o meio (tela/serviço).
+Se nada estiver registrado, pergunte se o time tem convenções. Ofereça o [exemplo de convenções](../templates/convencoes-work-items.exemplo.md) como ponto de partida e registre na referência só o que o time aprovar. Enquanto não houver convenção, use o padrão mínimo abaixo.
 
-| Pergunta                 | Resposta (verbo)           | Título da US (substantivo)        |
-| ------------------------ | -------------------------- | --------------------------------- |
-| "que ação eu vou fazer?" | "Vou visualizar histórico" | `Visualização de Histórico`       |
-| "que ação eu vou fazer?" | "Vou enviar o relatório"   | `Envio de Relatório Mensal`       |
-| "que ação eu vou fazer?" | "Vou cancelar o pedido"    | `Cancelamento de Pedido`          |
-| "que ação eu vou fazer?" | "Vou buscar pedido"        | `Busca de Pedido`                 |
-| "que ação eu vou fazer?" | "Vou notificar por SMS"    | `Notificação por SMS`             |
+### Padrão mínimo
 
-| Correto                  | Errado                            | Razão                                       |
-| ------------------------ | --------------------------------- | ------------------------------------------- |
-| `Busca de Pedido`        | `Buscar Pedido`                   | Não usar verbo no infinitivo no título      |
-| `Busca de Pedido`        | `Tela de Busca de Pedido`         | Foco no objetivo (ação), não no meio (tela) |
-| `Notificação por SMS`    | `Implementar Notificação por SMS` | Implementação é Task; US é o valor entregue |
-| `Cancelamento de Pedido` | `Cancelar Pedido`                 | Sempre forma nominal/substantivada          |
-
-Limite: **≤70 caracteres**. Se ultrapassar, decompor em mais de uma estória.
-
-### Task
-**Verbos no infinitivo**, descritivo da ação. Exemplos:
-
-- `Criar serviço xpto`;
-- `Criar endpoint xyz`;
-- `Prototipar/Implementar Tela xyz`;
-- `Criar modelo DER`;
-- `Realizar testes unitários`;
-- `Criar/Abrir Pull Request`;
-- `Gerar Evidências`;
-- `Preparar GMUD`;
-- `Publicar Estória`.
-
-### Bug
-Título descritivo do problema observado. Exemplo: `[APP][API] Falha ao gerar relatório de pedidos`.
+- **Feature:** título descritivo do escopo. Exemplo: `Gerenciamento de Pedidos`.
+- **User Story:** título curto que descreve o resultado entregue, não a tela nem a implementação. Exemplo: `Cancelamento de Pedido`.
+- **Task:** a ação concreta. Exemplo: `Criar endpoint de cancelamento`.
+- **Bug:** o problema observado. Exemplo: `Falha ao gerar relatório de pedidos`.
 
 ---
 
@@ -114,49 +84,15 @@ Regras de redação:
 
 ---
 
-## 4. Regras de formatação de listas
+## 4. Tarefas padrão
 
-Sempre que devolver instruções em lista:
+Quando a convenção do time definir tarefas padrão por tipo de item (por exemplo, uma primeira tarefa de análise em bugs ou uma última tarefa de evidência), crie-as junto com o item. Sem convenção, liste as ações concretas da entrega. É aceitável antecipar todas ao criar o item ou acrescentá-las conforme o progresso revela necessidades.
 
-- A introdução da lista deve começar com `:`;
-- Itens da lista devem terminar com `;`, exceto o último;
-- O último item da lista deve terminar com `.`.
-
-Esta própria seção é exemplo do padrão.
+Se o time separa protótipo e entrega de produção em itens diferentes, siga a regra registrada na referência do projeto.
 
 ---
 
-## 5. Padrão de prototipação
-
-Quando o desenvolvimento envolve protótipo, usar o seguinte padrão:
-
-- **Implementação inicial:** registrada dentro de uma User Story de **prototipação**, mesmo se cobrir grande parte do escopo;
-- **Polimento / produção:** após o follow-up, o que deixa de ser protótipo é registrado em uma **nova User Story** que representa a entrega para produção;
-- A User Story de prototipação fica `Resolved` quando o protótipo está pronto; a US de produção é criada na sequência para cobrir o polimento final.
-
-Exemplo aplicado: `Prototipação de telas de Cadastro de pedidos` (US #1234) cobriu toda a implementação inicial; o polimento da tela de cadastro virou a US `Cadastro de Pedidos` separada.
-
----
-
-## 6. Tasks padrão
-
-### Última Task (User Story e Bug)
-Sempre incluir como **última** Task:
-
-- US: `Gerar evidência da estória`;
-- Bug: `Gerar evidências de correção`.
-
-### Primeira Task (Bug somente)
-Para Bugs, incluir como **primeira** Task: `Analisar problema`.
-
-> **Importante:** "Analisar problema" não se aplica a User Stories — US começam direto pela primeira ação concreta de implementação.
-
-### Tasks intermediárias
-Listar ações concretas no infinitivo. Quantidade proporcional à complexidade (típico: 6–14 tasks). Idealmente antecipar todas no momento de criar a US, mas é aceitável adicionar novas conforme o progresso revela necessidades não previstas.
-
----
-
-## 7. Comportamento conversacional
+## 5. Comportamento conversacional
 
 Ao montar work items com o usuário:
 
@@ -168,7 +104,7 @@ Ao montar work items com o usuário:
 
 ---
 
-## 8. Fluxo da skill
+## 6. Fluxo da skill
 
 Perguntar ao usuário:
 
@@ -180,7 +116,7 @@ Perguntar ao usuário:
 
 ### Opção 1 — Work item existente
 
-Pedir o ID ou URL e validar pelo conector configurado. Exemplo para Azure DevOps:
+Pedir o ID ou URL e validar pelo conector configurado. Para Jira e outros boards, use a operação equivalente da [matriz de ferramentas](../ai-tools-matrix.md). Exemplo para Azure DevOps:
 
 ```
 mcp__azure-devops__wit_get_work_item({ project: "<AZURE_PROJECT>", id: [ID] })
@@ -193,7 +129,7 @@ Confirmar título, tipo, parent e estado com o usuário antes de prosseguir.
 Perguntar **uma pergunta por vez**, numerando:
 
 1. Tipo do work item (`Feature`, `User Story`, `Task`, `Bug`);
-2. Título (validar contra os padrões da seção 2 acima);
+2. Título (validar contra as convenções da seção 2 acima);
 3. Item pai ou vínculo equivalente, quando o fluxo exigir. Validar pelo conector que o item existe e é compatível;
 4. Para User Story: redigir descrição e critérios de aceite conforme a seção 3. Para Bug, registrar o comportamento esperado e como verificar a correção;
 5. Para Task: descrição opcional (perguntar se necessária);
@@ -203,8 +139,7 @@ Perguntar **uma pergunta por vez**, numerando:
 
 - Item sem vínculo exigido pelo board: pedir o item pai ou a referência equivalente;
 - Correção de bug: usar a classificação adotada pelo board;
-- Título de US começando com verbo no infinitivo ou contendo "Tela de": sugerir reformulação;
-- Título com mais de 70 caracteres: sugerir decompor.
+- Título fora da convenção registrada (forma, tamanho ou prefixo): sugerir reformulação ou decomposição.
 
 #### Criar pelo conector configurado
 
@@ -229,16 +164,16 @@ mcp__azure-devops__wit_create_work_item({
 > ações concretas (não entregas de valor verificáveis). Inclua AC apenas em
 > User Stories e Bugs.
 
-Quando fizer parte do fluxo do time, crie também as tarefas antecipadas como filhas ou vinculadas. Exemplo para Azure DevOps:
+Quando fizer parte do fluxo do time, crie também as tarefas antecipadas e as tarefas padrão da convenção como filhas ou vinculadas. Exemplo para Azure DevOps:
 
 ```
 mcp__azure-devops__wit_add_child_work_items({
   parentId: [US criada],
   workItemType: "Task",
   items: [
-    { title: "Primeira Task no infinitivo", description: "[opcional]" },
+    { title: "[primeira ação concreta]", description: "[opcional]" },
     // ...demais tasks
-    { title: "Gerar evidência da estória", description: "" }
+    { title: "[tarefa padrão da convenção, quando houver]", description: "" }
   ]
 })
 ```
@@ -258,13 +193,13 @@ Registrar que não há item vinculado. Para registro de horas, aplique as regras
 
 ---
 
-## 9. Casos especiais
+## 7. Casos especiais
 
 ### Componente compartilhado descoberto durante uma feature
-Componentes shared (ex: tabela paginada, header genérico) devem ter como **parent uma Feature de melhorias** (ex: uma Feature `Melhorias`), não a Feature da feature em curso, já que entregam valor ao projeto de modo geral. Confirmar com o usuário antes de mover.
+Siga a convenção do time para o item pai de componentes compartilhados (ex.: uma Feature de melhorias gerais, em vez da Feature em curso). Sem convenção, pergunte ao usuário onde vincular antes de mover.
 
 ### Discussão vs. Tasks
-Quando houver um esforço/ação, criar uma **Task** ao invés de usar a seção `Discussion` do ticket. Comentários da Discussion são para detalhes adicionais relevantes que não comportam um Task próprio.
+Quando houver um esforço/ação, criar uma **Task** ao invés de usar os comentários do item (no Azure DevOps, a seção `Discussion`). Comentários são para detalhes adicionais relevantes que não comportam uma Task própria.
 
 ### Estado do item ao abrir PR ou MR
 
@@ -272,11 +207,11 @@ Vincule o PR/MR ao item após confirmar a abertura e siga as [transições do bo
 
 ---
 
-## 10. Retorno
+## 8. Retorno
 
 Esta skill retorna ao fluxo chamador com:
 
 - `workItemId`: ID do work item (ou null se pulou);
-- `workItemType`: `Feature`, `User Story`, `Task` ou `Bug`;
+- `workItemType`: tipo do item no board (ex.: `Feature`, `User Story`, `Task` ou `Bug`);
 - `workItemTitle`: título para referência nos documentos;
 - `parentId`: ID do parent (quando aplicável).

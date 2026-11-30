@@ -210,6 +210,9 @@ AUTH_CLIENT_ID=<client id público>
 - **Critérios de aceite:** (preencha: campo, seção da descrição ou template usado por tipo de item)
 - **Estados e transições:** (preencha: etapa inicial, início do trabalho, revisão e conclusão)
 - **Responsáveis pelas transições:** (preencha: agente, automação ou pessoa, incluindo condições para concluir)
+- **Convenções de itens:** (preencha: forma e tamanho dos títulos, tarefas padrão por tipo de item e regras de redação do time, ou "nenhuma". Há um exemplo em [`convencoes-work-items.exemplo.md`](convencoes-work-items.exemplo.md))
+- **Link do item em PR/MR:** (preencha: como o PR/MR referencia o item, ex.: URL do item ou palavra-chave de fechamento do host Git)
+- **Template de PR/MR:** (preencha: caminho do template do projeto, se houver)
 
 ---
 
