@@ -11,6 +11,7 @@ Compare a mudança com a intenção e as convenções do projeto. Use a profundi
 
 - **Avaliação:** quando o usuário pede uma revisão, auditoria ou parecer, inspecione o diff, rode verificações relevantes e reporte achados. Preserve os arquivos, commits e registros externos.
 - **Revisão de implementação:** quando o pedido já autoriza implementar ou corrigir, aplique correções focadas dentro desse escopo. Reporte decisões de produto ou mudanças de comportamento fora do escopo para avaliação.
+- **Ações que não se desfazem:** commit, push, PR ou MR, merge, apagar e mudar o estado de um item seguem a [política de automação](../templates/project-reference.template.md#política-de-automação) da referência do projeto. A revisão não faz nenhuma delas além do que a política e o pedido permitem.
 - **Profundidade:** revise mudanças pequenas, reversíveis e verificáveis na própria sessão. Para mudanças de alto impacto ou complexidade, busque revisão independente se disponível e autorizada. Siga a [estratégia de esforço e modelo](start-workflow.md#passo-15--esforço-e-seleção-de-modelo) e sugira ajustes conforme o risco da revisão. Se a revisão independente não estiver disponível, faça as verificações possíveis e sinalize a limitação.
 
 ## Process
@@ -23,6 +24,15 @@ Antes de iniciar a revisão, reúna:
 2. **Reference documents** — `.claude/PROJECT_REFERENCE.md` (ou `templates/project-reference.template.md`), paths to spec, design, discovery docs, and the checklist file declared in `files.review_checks` of each active adapter's `adapter.json` under `adapters/`
 3. **Scope** — which phase/task was just completed
 4. **Exclusions** — files being modified by another agent concurrently (reviewer must NOT touch these)
+5. **Checagem de escopo:** quando a story ou o plano da fase tem o campo **Arquivos a criar/editar:** do [modelo de story](../templates/story.template.md), rode a checagem e guarde a saída para o relato. A base é o ramo ou o commit de onde a fase saiu:
+
+   ```bash
+   python3 scripts/check-scope.py <story ou plano> --base <base da fase>
+   ```
+
+   Acrescente `--nao-commitados` quando a entrega ainda não foi commitada. Quando o arquivo é o plano, com as tasks de todas as fases, acrescente `--secao "<começo do título da task>"`, uma vez por task da fase, com um começo que só o título dessa task tenha. Sem essa opção, a checagem junta as listas de todas as tasks: não acusa um arquivo de outra fase e mostra os itens das fases seguintes como não tocados.
+
+   O código 1 diz que há arquivo mudado fora da lista, e o 3, que a story ou a seção não tem a lista. Nos dois casos a revisão segue. O código 2 é erro de uso, como uma base ou uma seção que não existe, ou uma seção que casa com mais de um título: corrija o comando e rode de novo. A checagem só informa e não muda nada. Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista, e quem decide é a pessoa: leve a saída ao relato, sem mudar a lista nem desfazer a mudança por conta própria. Os detalhes estão em [`scripts/README.md`](../scripts/README.md#checagem-de-escopo-check-scopepy).
 
 ### Step 2: Executar a revisão
 
@@ -46,6 +56,10 @@ Review the proposed change using the stack and conventions documented in `.claud
 - Spec: [path]
 - Design: [path]
 - Discovery: [path]
+- Story or plan: [path]
+
+## Scope check
+[Output of `scripts/check-scope.py`, or "the story has no file list", or "not run" and why]
 
 ## DO NOT modify these files (concurrent work)
 [List of files being edited by other agents, if any]
@@ -61,7 +75,7 @@ This is the **plan alignment** step, modeled on the Superpowers `code-reviewer` 
 For each file, verify:
 
 - **Feature completeness:** does the implementation cover all requirements in the spec? List any missing features.
-- **Scope adherence:** are there extra unplanned features or out-of-scope changes? Flag them.
+- **Scope adherence:** are there extra unplanned features or out-of-scope changes? Flag them. When the scope check ran, list each changed file outside the story's list and each list entry nobody touched. Do not decide whether a file outside the list is a scope deviation or a missing list entry: put it under Issues Requiring User Decision.
 - **Field names and types:** entity fields, DTO fields, API endpoints, role names — match the spec verbatim.
 - **API contracts:** request/response shapes match the design doc and the mock server.
 - **Mock/fixtures válidos:** dados de mock server e fixtures passam pelos validadores implementados no projeto (CPF, CNPJ, email, telefone…). Cruze mock × regras de validação — dados que não passam nos validators tornam o fluxo intestável na interface.
@@ -177,7 +191,7 @@ Exemplos comuns:
 
 ### 9. Registrar correções
 
-Se a entrega já inclui commit, siga as convenções do projeto e inclua apenas as correções autorizadas. Na avaliação, entregue os achados sem alterar a branch.
+Se a entrega já inclui commit, siga as convenções do projeto e a linha de commit da política de automação, e inclua apenas as correções autorizadas. Na avaliação, entregue os achados sem alterar a branch.
 
 ### 10. Reportar
 
@@ -192,6 +206,7 @@ Apresente primeiro os achados por severidade, com arquivo e linha, impacto e ver
 - **Match status:** [Full / Partial — list gaps / Deviates — list deviations]
 - **Missing features:** [list or "none"]
 - **Out-of-scope additions:** [list or "none"]
+- **Scope check:** [files outside the story's list and untouched list entries, from `scripts/check-scope.py`; or "the story has no file list"; or "not run" and why]
 - **Justified improvements over the plan:** [list or "none"]
 - **Spec problems detected:** [list issues with the spec itself, or "none"]
 
@@ -205,6 +220,7 @@ Apresente primeiro os achados por severidade, com arquivo e linha, impacto e ver
 | # | Area | File:Line | Issue | Options |
 |---|------|-----------|-------|---------|
 | 1 | Spec ambiguity | path:42 | Description | Option A vs Option B |
+| 2 | Scope check | path | Changed, but not in the story's file list | Scope deviation vs missing list entry |
 
 ### Quality Check Results
 - **Lint:** [resultado e limitações]

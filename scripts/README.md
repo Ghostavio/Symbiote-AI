@@ -1,4 +1,4 @@
-# Scripts: registro de horas no 7pace e instalador do kit
+# Scripts: registro de horas no 7pace, instalador do kit e checagem de escopo
 
 ## sync-7pace.sh
 
@@ -87,11 +87,11 @@ Nomes de exemplo: ajuste à taxonomia do seu tenant e registre-os na seção Reg
 
 ### Integração com workflow AI
 
-Este script é chamado automaticamente pelo orquestrador durante o workflow de implementação (seções 4.4 e 5.5 do `docs/workflow.md`):
+O orquestrador chama este script durante o workflow de implementação (seções 4.4 e 5.5 do `docs/workflow.md`), conforme a linha de registrar horas da [política de automação](../templates/project-reference.template.md#política-de-automação) da referência do projeto. No padrão do kit, cada envio real espera a confirmação do usuário:
 
 1. Antes de despachar subagente → registra start time no diário
 2. Após entrega + code review → consulta `git log -1 --format=%aI` para end time ISO 8601 com offset
-3. Chama `sync-7pace.sh` com os timestamps para registrar no 7pace
+3. Roda o `--dry-run`, espera a confirmação quando a política a exige e chama `sync-7pace.sh` com os timestamps para registrar no 7pace
 
 ## Instalador do kit (`install-kit.py`)
 
@@ -135,7 +135,7 @@ A fusão pendente vale para `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copi
 
 O `install-manifest.json` classifica cada arquivo rastreado do kit em uma, e só uma, destas listas:
 
-- `install`: vai para o projeto (processos, invólucros das ferramentas, `AGENTS.md`, `GEMINI.md`, a referência do projeto, as configurações das ferramentas, os modelos, os documentos de `docs/` e os scripts de horas);
+- `install`: vai para o projeto (processos, invólucros das ferramentas, `AGENTS.md`, `GEMINI.md`, a referência do projeto, as configurações das ferramentas, os modelos, os documentos de `docs/`, os scripts de horas e a checagem de escopo);
 - `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, o validador e o próprio instalador);
 - `adapters`: os adaptadores, que só entram quando escolhidos com `--adaptador`.
 
@@ -168,3 +168,79 @@ O validador fica no kit porque confere a montagem do próprio kit. Num projeto q
 
 O código não diz quantos arquivos faltam copiar. Com `--json`, o `contagem.novo` do plano diz quantos o `--aplicar` copiaria. O código 3 continua depois da fusão, porque o instalador não sabe se ela foi feita: num projeto com `.gitignore`, ou com um `AGENTS.md` diferente do kit, ele aparece sempre. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
 
+## Checagem de escopo (`check-scope.py`)
+
+O `check-scope.py` compara os arquivos que mudaram com a lista de arquivos da story ou do plano. Ele mostra os arquivos mudados que estão fora da lista e os itens da lista que ninguém tocou. Vai para o projeto que adota o kit, e o [`phase-code-review`](../processes/phase-code-review.md) o roda quando a story tem a lista. Roda com Python 3, só com a biblioteca padrão, e precisa do git.
+
+### Uso
+
+Os comandos rodam na raiz do repositório do projeto. De outra pasta, acrescente `--repo <pasta do repositório>`.
+
+```bash
+# Os commits do ramo desde a base
+python3 scripts/check-scope.py <story ou plano> --base main
+
+# Também o que ainda não foi commitado
+python3 scripts/check-scope.py <story ou plano> --base main --nao-commitados
+
+# Só as listas das tasks de uma fase, num plano com todas as tasks
+python3 scripts/check-scope.py docs/plano-implementacao.md --base <base da fase> --secao "Task 3" --secao "Task 4"
+
+# Saída estruturada, para scripts e agentes
+python3 scripts/check-scope.py <story ou plano> --base main --json
+```
+
+A `--base` é o ramo, a tag ou o commit de onde o trabalho saiu, e não tem padrão.
+
+### A lista que o script lê
+
+O script lê o campo **Arquivos a criar/editar:** do [modelo de story](../templates/story.template.md), com um item por caminho, entre crases, relativo à raiz do repositório:
+
+```markdown
+- **Arquivos a criar/editar:**
+  - `src/pedidos/cancelar.py`
+  - `src/pedidos/testes/`
+  - `docs/**/*.md`
+```
+
+- Uma pasta termina em `/` e cobre tudo dentro dela. Um item sem curinga também cobre o que fica abaixo dele, sem olhar o disco: vale para uma pasta listada sem a barra, mesmo que ela tenha sido apagada no ramo. Um item com curinga cobre só o que ele casa; para cobrir o que fica abaixo, termine-o em `/`.
+- `*` vale dentro de um trecho do caminho e não atravessa `/`, `?` vale um caractere e `**` vale qualquer número de pastas.
+- Os colchetes valem como texto: `app/[slug]/page.tsx`, a rota dinâmica de vários frameworks, é o próprio arquivo.
+- Só o primeiro trecho entre crases de cada item é o caminho. Se outro trecho do item parece um caminho, com `/` ou extensão e sem espaço, o script avisa. Um item sem crases, um marcador do modelo como `<caminho/do/arquivo>` e um caminho absoluto ou com `..` ficam de fora e aparecem nos avisos.
+- Só os itens do primeiro nível abaixo do campo trazem caminhos. Um subitem com crases fica de fora e aparece nos avisos.
+- Linhas em branco, linhas que continuam um item e blocos de código dentro da lista não a interrompem. A lista acaba no campo seguinte, num título ou num texto na indentação do campo. Se ainda houver itens indentados depois desse texto, o script avisa.
+- Um campo dentro de um bloco de código, como um exemplo, não é lido.
+- Num plano com várias listas, vale a união delas. Com `--secao <título>`, só valem as listas da seção cujo título começa com esse texto, até o título seguinte do mesmo nível ou acima. O título é a linha que começa com `#`; maiúsculas, espaços repetidos e os `#` do fim não contam, e `Task 1` não pega `Task 10`. Se o texto é o começo de mais de um título, como `Task 1` diante de `Task 1: API` e `Task 1: UI`, é erro de uso, e o script lista esses títulos com a linha de cada um; passe um começo que só um deles tenha. O título inteiro vale mesmo quando é o começo de outro, como `Task 3` diante de `Task 3.1`. Repita a opção para mais de uma seção. Uma seção que não existe é erro de uso.
+- Maiúsculas e minúsculas contam. Os acentos valem nas duas formas do Unicode, compostos (NFC) ou decompostos (NFD), como alguns editores gravam.
+
+Se o arquivo não tem o campo, ou o campo não tem nenhum caminho entre crases, o script diz qual dos dois aconteceu e sai com o código 3.
+
+### O que conta como mudado
+
+- Sem opção, os arquivos que mudaram entre o último commit em comum da base com o HEAD e o HEAD, como em `git diff --name-only <base>...HEAD`. O que mudou só na base, depois que o ramo saiu dela, não conta.
+- Com `--nao-commitados`, também o que está no índice, o que mudou na árvore de trabalho e os arquivos novos que o `.gitignore` não ignora, como no `git status`. Um arquivo que só mudou de carimbo de tempo, sem mudar o conteúdo, não conta.
+- Um arquivo renomeado conta pelos dois caminhos, o antigo e o novo.
+- O próprio arquivo da story ou do plano, se mudou no ramo e não está na lista, aparece fora da lista.
+
+### O que a saída mostra
+
+| Seção | O que quer dizer |
+| --- | --- |
+| fora da lista | mudou e nenhum item da lista o cobre |
+| da lista e não tocados | item da lista que não cobre nenhum arquivo mudado |
+| na lista e mudados | mudou e algum item da lista o cobre |
+| avisos | itens que o script não leu, com o motivo |
+
+Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista. Quem decide é a pessoa. O script só informa: não desfaz nada e não muda arquivo, índice nem ramo. O que não foi commitado vem do `git status`, rodado sem as travas opcionais (`GIT_OPTIONAL_LOCKS=0`), que assim não regrava o índice e não conta o arquivo que só mudou de carimbo de tempo. O script não usa o `git diff` da árvore de trabalho, que regrava o índice mesmo com essa variável.
+
+### Códigos de saída
+
+| Código | Quando |
+| --- | --- |
+| 0 | nenhum arquivo mudado fora da lista; pode haver item da lista não tocado |
+| 1 | há arquivo mudado fora da lista |
+| 2 | erro de uso: story, pasta, base ou seção que não existe, seção que casa com mais de um título, pasta fora de um repositório git ou git indisponível |
+| 3 | a story (ou a seção pedida) não tem o campo, ou o campo não tem nenhum caminho entre crases |
+| 130 | interrompido com Ctrl-C |
+
+Com `--json`, a saída traz `secoes`, `lista`, `mudados`, `na_lista`, `fora_da_lista`, `nao_tocados`, `avisos`, `lista_encontrada`, `motivo` e `codigo_saida`. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.

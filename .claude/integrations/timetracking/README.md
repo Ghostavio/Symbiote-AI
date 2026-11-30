@@ -23,7 +23,7 @@ Integração **opcional** para quem registra horas no **Clockify**, sozinho ou j
 
 1. Remova o servidor antigo em cada escopo onde ele estiver: `claude mcp remove clockify --scope local`, `--scope project` e `--scope user`. No escopo `project`, confira também que a entrada `clockify` saiu do `.mcp.json`. Um servidor de mesmo nome no escopo local ou de projeto vale mais que o do escopo `user` (ver a [documentação de MCP do Claude Code](https://code.claude.com/docs/en/mcp)), e o registro antigo, com o token literal, continuaria em uso.
 2. Troque a chave no Clockify: a antiga ficou gravada em arquivo. Se o `.mcp.json` foi commitado, ela continua no histórico do git, e só a troca a invalida.
-3. Apague a pasta `.claude/integrations/clockify-mcp`, com o clone e o `node_modules`, e clone de novo fora do projeto, como abaixo.
+3. Apague a pasta `.claude/integrations/clockify-mcp`, com o clone e o `node_modules`, e clone de novo fora do projeto, como abaixo. A pasta fica fora do controle de versão do projeto: apagá-la segue a linha de apagar da [política de automação](../../../templates/project-reference.template.md#política-de-automação), que no padrão do kit fica com você, não com o agente.
 
 O servidor é de terceiro: [https-eduardo/clockify-mcp-server](https://github.com/https-eduardo/clockify-mcp-server). Clone fora do projeto, para não pôr outro repositório e `node_modules` dentro dele, e fixe um commit, para saber que código você roda:
 
@@ -54,7 +54,7 @@ Resultado `0` quer dizer que a referência não está lá: remova o servidor com
 
 Não registre o servidor no `.mcp.json` do projeto: esse arquivo é versionado, e o caminho do clone é da sua máquina. No Cursor, a sintaxe é outra: use `"CLOCKIFY_API_TOKEN": "${env:CLOCKIFY_API_TOKEN}"` no bloco `env` do servidor, no `~/.cursor/mcp.json` (global), e não no `.cursor/mcp.json` do projeto (ver a [documentação de MCP do Cursor](https://cursor.com/docs/context/mcp)). Em outra ferramenta de IA, confira na documentação dela como o arquivo de MCP lê variável de ambiente. Se ela não ler, não grave o token no arquivo: use só o `sync-clockify.sh`.
 
-O servidor dá à ferramenta de IA o que a sua chave permite no Clockify, inclusive criar, editar e apagar entradas de tempo.
+O servidor dá à ferramenta de IA o que a sua chave permite no Clockify, inclusive criar, editar e apagar entradas de tempo. Registrar e apagar horas por ele seguem a [política de automação](../../../templates/project-reference.template.md#política-de-automação) da referência do projeto, como pelos scripts.
 
 ### 2. Preencher credenciais
 

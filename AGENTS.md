@@ -16,7 +16,7 @@ This repository supports AI-assisted development across multiple tools (Claude C
   - For SonarQube: the SonarQube MCP (Docker `mcp/sonarqube`) — see `setup-sonarqube-mcp`
   - Mapping table in `ai-tools-matrix.md`
 
-- **Sub-agents**: when a process suggests "delegate to a sub-agent", adapt to your tool's mechanism (sub-tasks, background agents, worktree dispatching). If unavailable, execute in the main session.
+- **Sub-agents**: when a process suggests "delegate to a sub-agent", adapt to your tool's mechanism (sub-tasks, background agents, worktree dispatching). If unavailable, execute in the main session. The exception is the spec's cold review in `spec-builder`, which needs a reader without the conversation's history and never runs in the main session.
 
 ## Project context
 
@@ -28,6 +28,7 @@ This repository supports AI-assisted development across multiple tools (Claude C
 - **Workflow with AI:** `docs/workflow.md`
 - **E2E testing conventions:** `docs/e2e.md`
 - **Work-items process:** `docs/processo-work-items.md`
+- **Política de automação:** antes de um commit, um push, um PR ou MR, um merge, um deploy, de apagar algo, de mudar o estado de um item no board ou de registrar horas, siga a seção Política de automação de `.claude/PROJECT_REFERENCE.md`. Sem ela, vale o padrão do kit, em `templates/project-reference.template.md`.
 
 ## Available processes
 

@@ -22,6 +22,7 @@ Pule uma etapa só quando ela não se aplicar ou quando o usuário a dispensar, 
 Para uma mudança pequena e de baixo risco, sugira o Fluxo Express do `start-workflow` em vez de um spec completo.
 NÃO faça mais de uma pergunta por mensagem.
 NÃO comece a implementar nada. Esta skill produz APENAS o documento de especificação.
+NÃO leve a spec para o plano antes da revisão fria (Etapa 13). Ela só fica de fora numa mudança pequena, e a spec registra que foi pulada.
 </HARD-GATE>
 
 ## Checklist
@@ -40,15 +41,17 @@ Use os passos abaixo como checklist local e complete-os em ordem, pulando os que
 10. **Definir testes**: unitários, de integração e E2E esperados
 11. **Revisar spec completo**: apresentar resumo e validar com o usuário
 12. **Salvar**: gerar o arquivo .md na pasta docs do módulo
+13. **Revisão fria**: um leitor sem o histórico da conversa lê só o arquivo da spec; corrigir a spec ou registrar as perguntas em aberto, e o usuário decide
+14. **Commitar e encerrar**: commitar a spec e indicar os próximos passos
 
 ### Etapas por tipo de projeto
 
 | Tipo de projeto | Etapas que costumam se aplicar | Etapas que costumam ficar de fora |
 | --- | --- | --- |
 | Interface (web, mobile ou desktop) | Todas | Nenhuma |
-| API ou serviço | 1, 2, 4 (endpoints), 6 (logging), 7, 8, 9, 10, 11, 12 | 3 e 5 |
-| CLI | 1, 2, 4 (comandos), 6 (logging), 9, 10, 11, 12 | 3, 5, 7 e 8, salvo se o CLI tiver controle de acesso ou fixtures |
-| Biblioteca | 1, 2, 4 (funções e tipos públicos), 9, 10, 11, 12 | 3, 5, 6, 7 e 8 |
+| API ou serviço | 1, 2, 4 (endpoints), 6 (logging), 7, 8, 9, 10, 11, 12, 13, 14 | 3 e 5 |
+| CLI | 1, 2, 4 (comandos), 6 (logging), 9, 10, 11, 12, 13, 14 | 3, 5, 7 e 8, salvo se o CLI tiver controle de acesso ou fixtures |
+| Biblioteca | 1, 2, 4 (funções e tipos públicos), 9, 10, 11, 12, 13, 14 | 3, 5, 6, 7 e 8 |
 
 Confirme com o usuário as etapas que serão puladas antes de seguir.
 
@@ -90,6 +93,12 @@ Revisão final com usuário
        |
        v
 Salvar spec em docs/
+       |
+       v
+Revisão fria (leitor sem o histórico da conversa)
+       |
+       v
+Commitar e encerrar
 ```
 
 ## O Processo
@@ -288,7 +297,49 @@ Se o usuário pedir ajustes, voltar para a etapa relevante e refazer.
 2. Salvar em: `<src>/modules/[nome-do-modulo]/docs/spec-[nome-da-feature].md` (ou caminho de módulos definido em `.claude/PROJECT_REFERENCE.md`)
    - Se o diretório `docs/` não existir no módulo, criar
    - Se o módulo ainda não existir, salvar em `docs/specs/spec-[nome-da-feature].md`
-3. Commitar com mensagem no idioma configurado para o projeto (padrão `pt-BR`, ex.: `docs: adicionar especificação da feature [nome]`)
+3. Preencha os campos **Revisão fria** e **Perguntas em aberto** do template na etapa seguinte. O commit fica para a Etapa 14.
+
+### Etapa 13: Revisão fria
+
+Quem escreveu a spec conhece a conversa e, sem perceber, preenche com ela o que o texto não diz. Na revisão fria, um leitor sem o histórico da conversa lê só o arquivo salvo e devolve o que entendeu e onde travou.
+
+**Quando pular:** o passo é proporcional ao tamanho da mudança. Numa mudança pequena, ele pode ficar de fora: escreva no campo **Revisão fria** da spec que ela foi pulada e por quê, e siga para a Etapa 14.
+
+**Quem lê:**
+
+- Onde a ferramenta de IA tem subagentes (ver a [tabela de subagentes da matriz de ferramentas](../ai-tools-matrix.md#convenções-equivalentes--sub-agents--sub-tasks)), o leitor é um subagente. Passe a ele só o caminho da spec e o pedido abaixo, sem nada da conversa, nem um resumo dela.
+- Onde a ferramenta não tem subagentes, ou quando não fica claro que o subagente começa sem o histórico desta conversa, mostre o pedido abaixo, pronto para copiar, e peça ao usuário que abra uma sessão nova da ferramenta, na pasta do projeto, cole nela o pedido e traga a resposta para esta sessão.
+- Não faça a leitura nesta sessão, nem quando a regra geral da ferramenta manda executar na sessão principal o que seria de um subagente: aqui o histórico da conversa já está carregado, e a leitura deixa de ser fria.
+
+**O pedido**, no idioma do projeto:
+
+```text
+Leia só o arquivo <caminho da spec>. Não abra outros arquivos, não peça
+mais contexto e não altere o arquivo. O que a spec não explica conta
+como lacuna.
+
+Responda em quatro partes e cite o trecho da spec em cada item:
+1. O que será construído: o que você entendeu, em poucas frases.
+2. Lacunas: onde você teria de adivinhar, e um palpite errado mudaria o
+   resultado. Diga as leituras possíveis.
+3. Critérios de aceite que não dá para testar: o critério e o que falta
+   para ele virar um teste.
+4. Contradições: os trechos que dizem coisas diferentes sobre o mesmo
+   ponto.
+
+Se uma parte não tiver nada, escreva "nada".
+```
+
+**Depois da leitura:**
+
+1. Compare a parte 1 com o que o usuário pediu. Uma diferença ali também é uma lacuna da spec.
+2. Para cada lacuna, critério que não dá para testar ou contradição: se a resposta já está na conversa, corrija a spec. Se não está, registre a pergunta na seção **Perguntas em aberto** da spec.
+3. Mostre ao usuário as correções e faça as perguntas em aberto, uma por mensagem. O usuário decide cada uma: a resposta entra na spec e a pergunta sai da seção, ou a pergunta fica em aberto para depois.
+4. Escreva no campo **Revisão fria** da spec a data e quem leu (subagente ou sessão nova).
+
+### Etapa 14: Commitar e Encerrar
+
+1. Commitar conforme a [política de automação](../templates/project-reference.template.md#política-de-automação) da referência do projeto (no padrão do kit, depois da confirmação do usuário), com mensagem no idioma configurado para o projeto (padrão `pt-BR`, ex.: `docs: adicionar especificação da feature [nome]`)
 
 > Spec salvo em `[caminho]`. Revise o documento e me avise se quiser fazer ajustes.
 > Quando estiver satisfeito, você pode usar o workflow de desenvolvimento (`/brainstorming` ou prompt direto) para iniciar a implementação.

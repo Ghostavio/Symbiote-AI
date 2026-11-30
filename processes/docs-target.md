@@ -41,7 +41,7 @@ NOTION_PARENT_PAGE_ID=<PAGE>
 
 ## Convenção para os fluxos (modo external)
 
-1. Onde um fluxo gravaria `docs/<algo>.md`, em vez disso **publique na plataforma** e capture a URL retornada.
+1. Onde um fluxo gravaria `docs/<algo>.md`, em vez disso **crie ou atualize a página na plataforma** e capture a URL retornada. A página faz o papel do arquivo que iria para o commit e segue a linha de commit da [política de automação](../templates/project-reference.template.md#política-de-automação): no padrão do kit, depois da confirmação do usuário. Ela não cai na linha de publicar, que fala de uma versão, um pacote, um site ou um ambiente.
 2. Registre a URL no **work item** (campo/coment) e na **descrição do PR** (seção "Documentação").
 3. Mantenha apenas um stub mínimo no repo **se** o time quiser um ponteiro (ex.: `docs/README.md` listando os links) — opcional.
 4. O **diário de implementação** continua incremental (Princípio 12 do `start-workflow`), só que como página viva na plataforma.

@@ -98,8 +98,8 @@ Symbiote-AI/
 ├── i18n/                         ← manifesto multilíngue (i18n.json) e guias traduzidos (ex.: en/)
 ├── templates/                    ← spec-template, story.template, project-reference (template), convencoes-work-items.exemplo
 ├── docs/                         ← workflow, discovery (modelo a preencher), e2e, integracoes, processo-work-items, aprendizados
-├── scripts/                      ← validador (`validate-kit.py`), instalador (`install-kit.py` e `install-manifest.json`) e timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
-└── tests/                        ← testes automatizados do validador, do instalador, dos adaptadores, do i18n e dos scripts de timesync
+├── scripts/                      ← validador (`validate-kit.py`), instalador (`install-kit.py` e `install-manifest.json`), checagem de escopo (`check-scope.py`) e timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
+└── tests/                        ← testes automatizados do validador, do instalador, da checagem de escopo, dos adaptadores, do i18n e dos scripts de timesync
 ```
 
 ## Ferramentas e integrações
@@ -154,6 +154,10 @@ Estes componentes não vêm no kit, porque têm licença própria. Instale à pa
 
 - **Kiro for Claude Code** (https://github.com/notdp/kiro-for-cc), licença AGPL-3.0: traz os agentes de spec "kfc" e o fluxo de spec orientado a documentos.
 - **Hook de segredos do CLI da SonarSource** (https://github.com/SonarSource/sonarqube-cli), licença LGPL-3.0: bloqueia a leitura de arquivos com segredos detectados. Para ter o hook, rode no seu projeto o comando de integração do CLI `sonar` (ver a documentação do repositório).
+
+## Agradecimentos
+
+Quatro ideias do kit foram vistas reunidas no projeto [chassi](https://github.com/luizreverso/chassi): o instalador que não sobrescreve arquivo existente, a revisão fria da spec, a política de automação explícita e a checagem de desvio de escopo do diff. A revisão fria e a checagem de desvio de escopo vêm, por sua vez, do padrão Elephant-Goldfish, publicado em [google/elephant-goldfish-model](https://github.com/google/elephant-goldfish-model). Tudo no Symbiote-AI foi escrito do zero, sem copiar código nem texto desses projetos.
 
 ## Licença
 

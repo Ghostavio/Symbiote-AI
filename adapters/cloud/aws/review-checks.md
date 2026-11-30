@@ -25,7 +25,7 @@ Checklist especializado para carregar em [`processes/phase-code-review.md`](../.
 
 ## §7–§8 Quality Checks (exemplos condicionais AWS)
 
-Execute **apenas** ferramentas e scripts realmente instalados e confirmados no projeto host (`.claude/PROJECT_REFERENCE.md`), restringindo revisões a validações locais/offline. **Nunca** execute `deploy`, `apply` ou mutações em contas AWS sem autorização explícita do usuário.
+Execute **apenas** ferramentas e scripts realmente instalados e confirmados no projeto host (`.claude/PROJECT_REFERENCE.md`), restringindo revisões a validações locais/offline. **Nunca** execute mutações em contas AWS sem autorização explícita do usuário, nem `deploy`, `apply` ou exclusão fora do que a Política de automação da referência do projeto permite (no padrão do kit, só o usuário faz).
 
 Exemplos condicionais (somente quando a respectiva ferramenta estiver instalada e configurada no host; pule etapas que dependam de lookups remotos ausentes no cache local ou de bundling indisponível):
 

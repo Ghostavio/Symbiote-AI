@@ -5,7 +5,7 @@ description: "Use quando precisar criar ou vincular um item de trabalho no board
 
 # Create Work Item — Vincular ou Criar Item de Trabalho
 
-Consulte o fluxo do board registrado em `.claude/PROJECT_REFERENCE.md` ou na documentação do time. Siga as [convenções de itens de trabalho](../docs/processo-work-items.md) e use o conector configurado para o tracker. Se não houver board, ofereça acompanhamento local. Se a configuração estiver indefinida, confirme antes de criar ou mover itens.
+Consulte o fluxo do board registrado em `.claude/PROJECT_REFERENCE.md` ou na documentação do time. Siga as [convenções de itens de trabalho](../docs/processo-work-items.md) e use o conector configurado para o tracker. Se não houver board, ofereça acompanhamento local. Se a configuração estiver indefinida, confirme antes de criar ou mover itens. Mudar o estado de um item segue a [política de automação](../templates/project-reference.template.md#política-de-automação) da referência do projeto: no padrão do kit, só o usuário muda o estado, e o agente prepara a transição e para.
 
 ---
 
@@ -211,7 +211,7 @@ Quando houver um esforço/ação, criar uma **Task** ao invés de usar os coment
 
 ### Estado do item ao abrir PR ou MR
 
-Vincule o PR/MR ao item após confirmar a abertura e siga as [transições do board](../docs/processo-work-items.md#35-ciclo-de-vida-e-transições-de-estadocoluna). Consulte o mapeamento do projeto para saber o estado de destino, quando um rascunho entra em revisão e se a transição cabe ao agente, a uma automação ou a uma pessoa.
+Vincule o PR/MR ao item após confirmar a abertura e siga as [transições do board](../docs/processo-work-items.md#35-ciclo-de-vida-e-transições-de-estadocoluna). Consulte o mapeamento do projeto para saber o estado de destino, quando um rascunho entra em revisão e se a transição cabe ao agente, a uma automação ou a uma pessoa. O agente só faz a transição quando a política de automação também deixa a mudança de estado com ele.
 
 ---
 

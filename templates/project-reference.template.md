@@ -12,6 +12,38 @@
 
 1. Sempre leia este arquivo antes de iniciar qualquer tarefa.
 2. Respeite a arquitetura e os padrões existentes descritos abaixo.
+3. Antes de um commit, um push, um PR ou MR, um merge, um deploy, de apagar algo, de mudar o estado de um item no board ou de registrar horas, siga a **Política de automação** abaixo.
+
+---
+
+## Política de automação
+
+Diz quem faz as ações que saem da sessão ou que não se desfazem. Os processos do kit leem esta tabela antes de cada uma delas e param onde ela manda. Os valores abaixo são o padrão do kit: troque só o que o time decidir diferente.
+
+| Ação | Quem faz |
+| --- | --- |
+| Fazer commit, inclusive trazer commits de outro ramo para o ramo da tarefa | o agente depois de confirmação |
+| Enviar ao remoto (push), sem forçar | o agente depois de confirmação |
+| Abrir PR ou MR | o agente depois de confirmação |
+| Mesclar um PR ou MR, ou trazer para o ramo principal commits de outro ramo | só a pessoa |
+| Publicar ou fazer deploy (uma versão, um pacote, um site, um ambiente) | só a pessoa |
+| Apagar ramos, arquivos ou dados, ou reescrever o histórico que já está no remoto (push forçado) | só a pessoa |
+| Mudar o estado de itens no board (transição ou coluna) | só a pessoa |
+| Registrar horas | o agente depois de confirmação |
+
+- **Só a pessoa:** o agente não faz a ação, nem a pedido na conversa. Ele prepara o que for preciso (o comando, o texto, o link), mostra e para. Para o agente fazer, a pessoa troca o valor nesta tabela.
+- **O agente depois de confirmação:** o agente pergunta antes de cada vez e só faz com um sim. Um plano aprovado pela pessoa que liste a ação conta como confirmação.
+- **O agente sozinho:** o agente faz sem perguntar. Só vale quando o projeto escreve este valor na linha da ação.
+
+Uma linha vazia, ou a falta desta seção, vale o padrão do kit. Se outra instrução do projeto for mais restrita para uma ação, vale a mais restrita.
+
+O ramo principal separa a linha de commit da de mesclar: trazer para ele commits de outro ramo, por merge, cherry-pick ou outro meio, segue a linha de mesclar, mesmo quando ele é o ramo da tarefa. Um commit feito no próprio ramo principal, como num projeto que trabalha sem ramos ou no primeiro commit de um repositório novo, segue a linha de commit.
+
+Publicar fala do que chega a quem usa o projeto: uma versão, um pacote, um site, um ambiente. A página de documentação de processo que o [`docs-target`](../processes/docs-target.md) cria ou atualiza numa plataforma externa faz o papel do arquivo em `docs/` que iria para o commit, e por isso segue a linha de commit.
+
+Apagar conta o que não volta pelo git nem pelo instalador do kit, como um ramo, um arquivo fora do controle de versão ou um registro num serviço externo; tirar um arquivo rastreado como parte da mudança pedida aparece no diff e segue a linha de commit. Um push forçado, ou outra reescrita do histórico que já está no remoto, apaga commits de lá e segue a linha de apagar. Não conta como apagar tirar os arquivos temporários que o próprio agente criou na sessão, como capturas de tela e saídas de depuração, que não devem sobrar no fim do trabalho.
+
+No board, esta tabela diz se o agente pode mudar o estado de um item, e o campo **Responsáveis pelas transições**, em **Board e Fluxo de Trabalho**, diz quais transições.
 
 ---
 
@@ -210,7 +242,7 @@ AUTH_CLIENT_ID=<client id público>
 - **Tipos e vínculos:** (preencha: como o time representa iniciativas, entregas, tarefas e bugs)
 - **Critérios de aceite:** (preencha: campo, seção da descrição ou template usado por tipo de item)
 - **Estados e transições:** (preencha: etapa inicial, início do trabalho, revisão e conclusão)
-- **Responsáveis pelas transições:** (preencha: agente, automação ou pessoa, incluindo condições para concluir)
+- **Responsáveis pelas transições:** (preencha: agente, automação ou pessoa, incluindo condições para concluir; o agente só faz as transições que a linha de mudar o estado da **Política de automação** deixa com ele)
 - **Convenções de itens:** (preencha: padrão de título por tipo de item, estrutura mínima da descrição e demais regras do time, como tarefas padrão, ou "nenhuma". O [exemplo de convenções](../templates/convencoes-work-items.exemplo.md) mostra também o que registrar nos campos de critérios de aceite, estados e link do item em PR/MR)
 - **Link do item em PR/MR:** (preencha: como o PR/MR referencia o item, ex.: URL do item ou palavra-chave de fechamento do host Git)
 - **Template de PR/MR:** (preencha: caminho do template do projeto, se houver)

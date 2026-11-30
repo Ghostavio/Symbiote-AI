@@ -8,6 +8,7 @@
 > **Item no board:** [tracker e ID/chave ou URL do item vinculado]
 > **Tipo de projeto:** Interface | API ou serviço | CLI | Biblioteca | Outro
 > **Seções omitidas:** 1.1, 2, 3, 4.2 a 4.4 e 8 (API sem interface)
+> **Revisão fria:** DD/MM/AAAA, por um subagente | Pulada: mudança pequena
 
 Mantenha só as seções que se aplicam ao tipo de projeto. As marcadas com *(interface)* ou *(quando houver ...)* são opcionais. Ao remover uma, registre-a em **Seções omitidas** com o motivo.
 -->
@@ -19,6 +20,15 @@ Mantenha só as seções que se aplicam ao tipo de projeto. As marcadas com *(in
 > **Item no board:** [tracker e ID/chave ou URL do item vinculado, "vínculo adiado" ou "sem vínculo"]
 > **Tipo de projeto:** [interface, API ou serviço, CLI, biblioteca ou outro]
 > **Seções omitidas:** [seções removidas e motivo, ou "nenhuma"]
+> **Revisão fria:** [data e leitor (subagente ou sessão nova), ou "pulada" e o motivo; ver a Etapa 13 do `spec-builder`]
+
+---
+
+## Perguntas em aberto
+
+<!-- Perguntas que a revisão fria levantou e que o usuário ainda não decidiu. Cite o trecho da spec em cada uma. Quando o usuário responde, a resposta entra na spec e a pergunta sai daqui. -->
+
+- [pergunta e trecho da spec, ou "nenhuma"]
 
 ---
 

@@ -28,6 +28,7 @@ Confirme TODAS as escolhas (stack, nome, local) e mostre o plano antes de gerar 
 5. **Ferramentas de IA** que o time usa (Claude Code / Cursor / Codex / Antigravity / Copilot / Gemini) → quais wrappers manter.
 6. **Adaptadores opcionais** (`adapters/` — ver `adapters/README.md` no kit): verifique se existem adaptadores compatíveis de stack, cloud ou observabilidade (ex.: `adapters/stacks/angular/`, `adapters/stacks/react/`, `adapters/cloud/cloudflare/`, `adapters/cloud/aws/`, `adapters/observability/opentelemetry/`) e confirme quais acoplar ao projeto.
 7. **Idioma do projeto:** idioma padrão para UI, documentação e mensagens de commit (`pt-BR` por padrão, ou `en`, `es`, etc. conforme o time). Os processos canônicos em `processes/` permanecem em `pt-BR` como fonte única de verdade; os agentes entregam no idioma configurado do projeto.
+8. **Política de automação:** quem faz commit, push, PR ou MR, merge, deploy, apagar, mudar o estado de itens no board e registrar horas. Mostre a tabela da [política de automação](../templates/project-reference.template.md#política-de-automação), com os padrões do kit, e pergunte o que muda, uma linha por vez, conforme o [passo 2.9 do `integrar`](integrar.md#29-política-de-automação). O `integrar` registra a resposta na referência do projeto.
 
 ## Passo 2 — Gerar o esqueleto da aplicação (use o scaffolder do ecossistema)
 
@@ -35,9 +36,9 @@ Não reinvente: chame o gerador oficial do stack escolhido. Exemplos:
 
 | Stack | Comando de scaffold |
 |---|---|
-| Angular | `npx @angular/cli new <nome>` |
+| Angular | `npx @angular/cli new <nome> --commit=false` |
 | React + Vite | `npm create vite@latest <nome> -- --template react-ts` |
-| Next.js | `npx create-next-app@latest <nome>` |
+| Next.js | `npx create-next-app@latest <nome> --disable-git` |
 | Vue | `npm create vue@latest <nome>` |
 | NestJS | `npx @nestjs/cli new <nome>` |
 | .NET API | `dotnet new webapi -n <nome>` |
@@ -46,6 +47,8 @@ Não reinvente: chame o gerador oficial do stack escolhido. Exemplos:
 | Go | `go mod init <módulo>` |
 
 Confirme o comando com o usuário antes de rodar. Se ele já tem um boilerplate/template próprio, use-o em vez do gerador padrão.
+
+Alguns geradores criam o repositório git e já fazem um commit inicial, antes de a política de automação estar registrada. O Angular CLI faz esse commit por padrão, e o `--commit=false` o desliga. O `create-next-app` também faz, e o `--disable-git` desliga o repositório git dele: nesse caso, crie o repositório com `git init`. Para outro gerador, confira na ajuda dele (`--help`) se ele faz commit e desligue isso. O primeiro commit do projeto é o do Passo 5.
 
 ## Passo 3 — Instalar o kit no projeto novo
 
@@ -70,6 +73,7 @@ Aplique [o procedimento de integração](integrar.md) ao projeto recém-criado, 
 - mantém só os wrappers das ferramentas de IA escolhidas;
 - configura os MCPs (tracker, qualidade, docs, Figma, Playwright);
 - preenche `templates/project-reference.template.md` → `.claude/PROJECT_REFERENCE.md`;
+- registra nela a política de automação escolhida no Passo 1;
 - ajusta o idioma alvo do projeto (UI, docs e commits) em `.claude/PROJECT_REFERENCE.md`, `AGENTS.md` e `.github/copilot-instructions.md` (quando mantido), mantendo `processes/` em `pt-BR` sem duplicação;
 - ajusta o time tracking e o destino de docs.
 
@@ -78,7 +82,7 @@ Aplique [o procedimento de integração](integrar.md) ao projeto recém-criado, 
 1. Convenções: confirme lint/format/test configurados (o scaffolder normalmente já traz).
 2. (Opcional) Stub de CI apontando para `<TEST_CMD>`/`<LINT_CMD>`/`<BUILD_CMD>`.
 3. (Opcional) Crie o **épico/feature inicial** no tracker (skill `create-work-item`).
-4. Rode `git status` e confira que nenhum `.env`, arquivo com token ou clone de terceiro aparece na lista. Depois, `git add -A && git commit` com a mensagem inicial (sem `Co-Authored-By`).
+4. Rode `git status` e confira que nenhum `.env`, arquivo com token ou clone de terceiro aparece na lista. Depois, faça o primeiro commit conforme a política de automação registrada no Passo 4. Ele é feito no próprio ramo principal e segue a linha de commit, não a de mesclar: no padrão do kit, depois da confirmação do usuário. Use `git add -A && git commit` com a mensagem inicial (sem `Co-Authored-By`).
 
 ## Passo 6 — Próximos passos
 

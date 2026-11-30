@@ -26,7 +26,7 @@ Checklist especializado para carregar em [`processes/phase-code-review.md`](../.
 
 ## §7–§8 Quality Checks (exemplos condicionais Cloudflare)
 
-Execute **apenas** os scripts e ferramentas realmente instalados e confirmados no projeto host (`.claude/PROJECT_REFERENCE.md` / `package.json`). Evite `npx` sem `--no-install` e **nunca** execute deploys reais (`wrangler deploy`) sem autorização explícita do usuário.
+Execute **apenas** os scripts e ferramentas realmente instalados e confirmados no projeto host (`.claude/PROJECT_REFERENCE.md` / `package.json`). Evite `npx` sem `--no-install` e **nunca** execute deploys reais (`wrangler deploy`) fora do que a Política de automação da referência do projeto permite (no padrão do kit, só o usuário faz deploy).
 
 Exemplos condicionais (somente locais e não destrutivos, quando configurados no projeto):
 

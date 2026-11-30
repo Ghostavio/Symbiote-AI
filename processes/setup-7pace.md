@@ -245,11 +245,13 @@ Esperado: `HTTP 200`. Se 401: token inválido (regenerar). Se 403: permissões. 
 
 Para garantir que escrita funciona, criar uma entrada de teste e deletar em seguida.
 
+O teste registra horas e apaga um lançamento, duas ações da [política de automação](../templates/project-reference.template.md#política-de-automação). No padrão do kit, registrar horas pede a confirmação do usuário, e apagar fica com ele: mostre o bloco abaixo, já com os valores, e peça que o usuário o rode no terminal dele. Se o projeto registrou outro valor para essas ações, siga o valor registrado.
+
 Antes de rodar, identificar um **work item de teste** (`<TEST_WI>`):
 
 1. Consultar o mecanismo de memória/contexto da ferramenta de AI por um work item container já registrado (o item que o time reserva para atividades sem item específico)
 2. Se não encontrar, perguntar ao usuário:
-   > Qual ID de work item posso usar para criar uma entrada de teste (vou criar e deletar imediatamente, então não fica nenhum registro)?
+   > Qual ID de work item o teste pode usar? Ele cria uma entrada de teste e a apaga em seguida, então não fica nenhum registro.
 
 ```bash
 # Substitua <TEST_WI> pelo ID identificado acima
@@ -306,6 +308,8 @@ Se o projeto tem `.claude/integrations/timetracking/.env` antigo com as chaves `
 1. Configurar env vars seguindo este setup
 2. Validar que funciona (Passo 5)
 3. Tirar do `.env` só as linhas `SEVENPACE_*`. Apague o arquivo só se você não usa o Clockify: o `sync-clockify.sh` lê as chaves `CLOCKIFY_*` desse mesmo arquivo. Sem elas, e sem as mesmas variáveis exportadas no shell, o wrapper `sync.sh` pula o Clockify sem erro.
+
+O `.env` fica fora do controle de versão. Tirar as linhas e apagar o arquivo seguem a linha de apagar da [política de automação](../templates/project-reference.template.md#política-de-automação): no padrão do kit, quem faz é o usuário, e o agente mostra o que tirar.
 
 Não apague a pasta `.claude/integrations/timetracking/`: ela guarda o wrapper e o adaptador do Clockify.
 
