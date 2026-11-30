@@ -1,0 +1,453 @@
+import contextlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CHECKER_PATH = REPO_ROOT / "scripts" / "check-scope.py"
+INSTALLER_PATH = REPO_ROOT / "scripts" / "install-kit.py"
+
+
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+checker = load_module("check_scope_under_test", CHECKER_PATH)
+installer = load_module("install_kit_for_scope_tests", INSTALLER_PATH)
+
+GIT = shutil.which("git")
+# Num gancho do git, estas variáveis apontariam o comando para outro repositório.
+GIT_REDIRECT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")
+# Os repositórios de mentira não leem a configuração global nem a do sistema,
+# para que assinatura de commit, ganchos ou aliases da máquina não mudem o teste.
+ISOLATED_GIT = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+
+STORY_TEMPLATE = """# Story / Task: Cancelar pedido (#12)
+
+## Contexto
+- **Requisito(s):** cancelar um pedido aberto
+- **Arquivos a criar/editar:**
+  - `src/pedidos/cancelar.py`
+  - `src/pedidos/testes/`
+  - `docs/*.md`
+- **Padrões a seguir:** os do projeto
+
+## Critérios de aceite
+- [ ] o pedido cancelado some da lista
+"""
+
+
+def git_env():
+    env = {key: value for key, value in os.environ.items() if key not in GIT_REDIRECT_VARS}
+    env.update(ISOLATED_GIT)
+    return env
+
+
+class FakeRepo:
+    """Um repositório git de mentira numa pasta temporária."""
+
+    def __init__(self, root):
+        if GIT is None:
+            raise unittest.SkipTest("git indisponível")
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.git("-c", "init.defaultBranch=main", "init", "-q")
+
+    def git(self, *args):
+        result = subprocess.run(
+            [GIT, "-C", str(self.root), *args],
+            check=True,
+            capture_output=True,
+            env=git_env(),
+        )
+        return result.stdout.decode("utf-8")
+
+    def write(self, rel, text="conteúdo\n"):
+        path = self.root.joinpath(*rel.split("/"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git(
+            "-c",
+            "user.name=Teste",
+            "-c",
+            "user.email=teste@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "--no-verify",
+            "-m",
+            message,
+        )
+
+
+def run_cli(*args):
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.dict(os.environ, ISOLATED_GIT), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = checker.main(list(args))
+        except SystemExit as exc:
+            code = exc.code
+    return code, out.getvalue(), err.getvalue()
+
+
+def repo_with_branch(tmp):
+    """Repositório com a base em main e um ramo feature com mudanças já commitadas."""
+    repo = FakeRepo(Path(tmp) / "projeto")
+    repo.write("README.md", "projeto\n")
+    repo.write("src/pedidos/listar.py", "def listar(): ...\n")
+    repo.commit("base")
+    repo.git("checkout", "-q", "-b", "feature")
+    repo.write("src/pedidos/cancelar.py", "def cancelar(): ...\n")
+    repo.write("src/pedidos/testes/test_cancelar.py", "def test(): ...\n")
+    repo.write("src/outro.py", "print('fora')\n")
+    repo.commit("feature")
+    story = Path(tmp) / "story.md"
+    story.write_text(STORY_TEMPLATE, encoding="utf-8")
+    return repo, story
+
+
+def snapshot(root):
+    """Tudo o que existe na pasta, inclusive dentro de .git, com o conteúdo de cada arquivo."""
+    result = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        for name in dirnames + filenames:
+            full = Path(dirpath) / name
+            rel = full.relative_to(root).as_posix()
+            if full.is_dir():
+                result[rel] = ("dir",)
+            else:
+                result[rel] = ("file", full.read_bytes())
+    return result
+
+
+class ParseTests(unittest.TestCase):
+    def test_reads_one_path_per_nested_item_between_backticks(self):
+        parsed = checker.parse_scope_list(STORY_TEMPLATE)
+        self.assertTrue(parsed.label_found)
+        self.assertEqual(parsed.entries, ["src/pedidos/cancelar.py", "src/pedidos/testes/", "docs/*.md"])
+        self.assertEqual(parsed.warnings, [])
+
+    def test_only_the_first_code_span_of_an_item_is_the_path(self):
+        text = "- **Arquivos a criar/editar:**\n  - `src/a.py`: segue o padrão de `src/b.py`\n"
+        self.assertEqual(checker.parse_scope_list(text).entries, ["src/a.py"])
+
+    def test_item_without_backticks_is_ignored_with_a_warning(self):
+        text = "- **Arquivos a criar/editar:**\n  - `src/a.py`\n  - criar o serviço de pedidos\n"
+        parsed = checker.parse_scope_list(text)
+        self.assertEqual(parsed.entries, ["src/a.py"])
+        self.assertEqual(len(parsed.warnings), 1)
+        self.assertIn("criar o serviço de pedidos", parsed.warnings[0])
+
+    def test_list_ends_at_the_first_line_that_is_not_a_nested_item(self):
+        text = (
+            "- **Arquivos a criar/editar:**\n"
+            "  - `src/a.py`\n"
+            "- **Padrões a seguir:**\n"
+            "  - `src/fora.py`\n"
+        )
+        self.assertEqual(checker.parse_scope_list(text).entries, ["src/a.py"])
+
+    def test_a_plan_with_several_tasks_gives_the_union_of_the_lists(self):
+        text = (
+            "## Task 1\n- **Arquivos a criar/editar:**\n  - `src/a.py`\n  - `src/b.py`\n\n"
+            "## Task 2\n- **Arquivos a criar/editar:**\n  - `src/b.py`\n  - `src/c.py`\n"
+        )
+        self.assertEqual(checker.parse_scope_list(text).entries, ["src/a.py", "src/b.py", "src/c.py"])
+
+    def test_missing_label_and_empty_label_are_told_apart(self):
+        absent = checker.parse_scope_list("# Story\n\n## Objetivo\nalgo\n")
+        self.assertFalse(absent.label_found)
+        self.assertEqual(absent.entries, [])
+        template = (REPO_ROOT / "templates" / "story.template.md").read_text(encoding="utf-8")
+        empty = checker.parse_scope_list(template)
+        self.assertTrue(empty.label_found)
+        self.assertEqual(empty.entries, [])
+        # Os marcadores do modelo não viram caminhos, mas aparecem nos avisos.
+        self.assertEqual(len(empty.warnings), 2)
+        self.assertIn("marcador do modelo", empty.warnings[0])
+
+    def test_paths_written_on_the_label_line_are_not_read_and_get_a_warning(self):
+        parsed = checker.parse_scope_list("- **Arquivos a criar/editar:** `src/a.py`, `src/b.py`\n")
+        self.assertTrue(parsed.label_found)
+        self.assertEqual(parsed.entries, [])
+        self.assertIn("um por item", parsed.warnings[0])
+
+    def test_unsafe_entries_are_ignored_with_a_warning(self):
+        text = (
+            "- **Arquivos a criar/editar:**\n"
+            "  - `/etc/passwd`\n"
+            "  - `../fora.py`\n"
+            "  - `./src/a.py`\n"
+            "  - `src\\b.py`\n"
+        )
+        parsed = checker.parse_scope_list(text)
+        self.assertEqual(parsed.entries, ["src/a.py", "src/b.py"])
+        self.assertEqual(len(parsed.warnings), 2)
+
+
+class MatchTests(unittest.TestCase):
+    def test_exact_path(self):
+        self.assertTrue(checker.entry_matches("src/a.py", "src/a.py"))
+        self.assertFalse(checker.entry_matches("src/a.py", "src/a.pyc"))
+        self.assertFalse(checker.entry_matches("src/a.py", "outro/src/a.py"))
+
+    def test_folder_ending_in_slash_covers_everything_below(self):
+        self.assertTrue(checker.entry_matches("src/", "src/a.py"))
+        self.assertTrue(checker.entry_matches("src/", "src/x/y/a.py"))
+        # O próprio caminho da pasta aparece no diff quando ela é um submódulo.
+        self.assertTrue(checker.entry_matches("src/", "src"))
+        self.assertFalse(checker.entry_matches("src/", "srcx/a.py"))
+
+    def test_existing_folder_without_slash_is_a_folder(self):
+        self.assertTrue(checker.entry_matches("src", "src/a.py", folders={"src"}))
+        self.assertFalse(checker.entry_matches("src", "src/a.py"))
+
+    def test_star_does_not_cross_a_slash(self):
+        self.assertTrue(checker.entry_matches("docs/*.md", "docs/a.md"))
+        self.assertFalse(checker.entry_matches("docs/*.md", "docs/sub/a.md"))
+        self.assertTrue(checker.entry_matches("src/?.py", "src/a.py"))
+        self.assertFalse(checker.entry_matches("src/?.py", "src/ab.py"))
+
+    def test_double_star_covers_any_number_of_folders(self):
+        self.assertTrue(checker.entry_matches("src/**/test_*.py", "src/test_a.py"))
+        self.assertTrue(checker.entry_matches("src/**/test_*.py", "src/x/y/test_a.py"))
+        self.assertFalse(checker.entry_matches("src/**/test_*.py", "lib/test_a.py"))
+        self.assertTrue(checker.entry_matches("src/**", "src/x/a.py"))
+        self.assertFalse(checker.entry_matches("src/**", "src"))
+
+    def test_matching_is_case_sensitive(self):
+        self.assertFalse(checker.entry_matches("src/A.py", "src/a.py"))
+
+
+class CheckTests(unittest.TestCase):
+    def test_reports_files_outside_the_list_and_list_entries_not_touched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            code, out, err = run_cli(str(story), "--base", "main", "--repo", str(repo.root))
+            self.assertEqual(code, checker.EXIT_OUT_OF_SCOPE, out + err)
+            outside = out.split("Fora da lista", 1)[1].split("\n\n", 1)[0]
+            self.assertIn("src/outro.py", outside)
+            self.assertNotIn("src/pedidos/cancelar.py", outside)
+            untouched = out.split("Da lista e não tocados", 1)[1].split("\n\n", 1)[0]
+            self.assertIn("docs/*.md", untouched)
+            self.assertNotIn("src/pedidos/testes/", untouched)
+            self.assertIn("Resumo: mudados 3, na lista 2, fora da lista 1, da lista e não tocados 1.", out)
+            self.assertIn("a pessoa", out)
+
+    def test_exit_zero_when_every_changed_file_is_in_the_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            story.write_text(STORY_TEMPLATE.replace("`docs/*.md`", "`src/outro.py`"), encoding="utf-8")
+            code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root))
+            self.assertEqual(code, checker.EXIT_OK, out)
+            self.assertNotIn("Fora da lista", out)
+            self.assertIn("fora da lista 0", out)
+
+    def test_untouched_list_entries_alone_do_not_change_the_exit_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            story.write_text(
+                STORY_TEMPLATE.replace("`docs/*.md`", "`src/outro.py`\n  - `src/nunca.py`"),
+                encoding="utf-8",
+            )
+            code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root))
+            self.assertEqual(code, checker.EXIT_OK, out)
+            self.assertIn("src/nunca.py", out.split("Da lista e não tocados", 1)[1])
+
+    def test_only_the_branch_changes_count_not_what_moved_on_the_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            repo.git("checkout", "-q", "main")
+            repo.write("src/so-na-main.py", "x\n")
+            repo.commit("main andou")
+            repo.git("checkout", "-q", "feature")
+            code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root))
+            self.assertEqual(code, checker.EXIT_OUT_OF_SCOPE)
+            self.assertNotIn("so-na-main", out)
+
+    def test_uncommitted_changes_count_only_when_asked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            story.write_text(STORY_TEMPLATE.replace("`docs/*.md`", "`src/outro.py`"), encoding="utf-8")
+            repo.write("src/pedidos/listar.py", "def listar(): return []\n")  # mudado e não adicionado
+            repo.write("src/preparado.py", "x\n")
+            repo.git("add", "src/preparado.py")  # no índice, sem commit
+            repo.write("src/novo solto.py", "x\n")  # fora do git, com espaço no nome
+            repo.write(".gitignore", "*.log\n")
+            repo.write("depuracao.log", "x\n")  # ignorado pelo .gitignore
+
+            code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root))
+            self.assertEqual(code, checker.EXIT_OK, out)
+            self.assertNotIn("listar.py", out)
+
+            code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root), "--nao-commitados")
+            self.assertEqual(code, checker.EXIT_OUT_OF_SCOPE, out)
+            outside = out.split("Fora da lista", 1)[1].split("\n\n", 1)[0]
+            for name in ("src/pedidos/listar.py", "src/preparado.py", "src/novo solto.py", ".gitignore"):
+                self.assertIn(name, outside)
+            self.assertNotIn("depuracao.log", out)
+
+    def test_a_rename_counts_the_old_and_the_new_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            repo.git("mv", "src/pedidos/listar.py", "src/pedidos/listagem.py")
+            repo.commit("renomeia")
+            code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root), "--json")
+            data = json.loads(out)
+            self.assertIn("src/pedidos/listar.py", data["fora_da_lista"])
+            self.assertIn("src/pedidos/listagem.py", data["fora_da_lista"])
+            self.assertEqual(code, checker.EXIT_OUT_OF_SCOPE)
+
+    def test_paths_are_relative_to_the_repository_root_from_a_subfolder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root / "src" / "pedidos"), "--json")
+            data = json.loads(out)
+            self.assertEqual(data["fora_da_lista"], ["src/outro.py"])
+            self.assertEqual(Path(data["repositorio"]).resolve(), repo.root.resolve())
+            self.assertEqual(code, checker.EXIT_OUT_OF_SCOPE)
+
+    def test_an_existing_folder_listed_without_slash_covers_its_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            story.write_text(
+                STORY_TEMPLATE.replace("`src/pedidos/testes/`", "`src/pedidos/testes`").replace(
+                    "`docs/*.md`", "`src/outro.py`"
+                ),
+                encoding="utf-8",
+            )
+            code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root))
+            self.assertEqual(code, checker.EXIT_OK, out)
+
+    def test_json_output_for_agents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            code, out, err = run_cli(str(story), "--base", "main", "--repo", str(repo.root), "--json")
+            data = json.loads(out)
+            self.assertEqual(data["versao"], 1)
+            self.assertTrue(data["lista_encontrada"])
+            self.assertEqual(data["lista"], ["src/pedidos/cancelar.py", "src/pedidos/testes/", "docs/*.md"])
+            self.assertEqual(
+                data["mudados"],
+                ["src/outro.py", "src/pedidos/cancelar.py", "src/pedidos/testes/test_cancelar.py"],
+            )
+            self.assertEqual(data["fora_da_lista"], ["src/outro.py"])
+            self.assertEqual(data["nao_tocados"], ["docs/*.md"])
+            self.assertEqual(data["base"], "main")
+            self.assertFalse(data["nao_commitados"])
+            self.assertEqual(data["avisos"], [])
+            self.assertEqual(data["codigo_saida"], code)
+            self.assertEqual(code, checker.EXIT_OUT_OF_SCOPE)
+            self.assertEqual(err, "")
+
+    def test_never_changes_the_repository(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            repo.write("src/pedidos/listar.py", "mudado\n")
+            repo.write("src/preparado.py", "x\n")
+            repo.git("add", "src/preparado.py")
+            repo.write("solto.txt", "x\n")
+            # O git status pode regravar o índice; ele roda antes da foto, não entre as duas.
+            status_before = repo.git("status", "--porcelain=v1", "-uall")
+            before = snapshot(repo.root)
+            for extra in ((), ("--nao-commitados",), ("--json",), ("--nao-commitados", "--json")):
+                run_cli(str(story), "--base", "main", "--repo", str(repo.root), *extra)
+            self.assertEqual(snapshot(repo.root), before)
+            self.assertEqual(repo.git("status", "--porcelain=v1", "-uall"), status_before)
+
+
+class NoListTests(unittest.TestCase):
+    def test_story_without_the_field_says_so_and_uses_its_own_exit_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            story.write_text("# Story\n\n## Objetivo\nalgo\n", encoding="utf-8")
+            code, out, err = run_cli(str(story), "--base", "main", "--repo", str(repo.root))
+            self.assertEqual(code, checker.EXIT_NO_LIST)
+            message = out + err
+            self.assertIn("Não achei a lista de arquivos", message)
+            self.assertIn("**Arquivos a criar/editar:**", message)
+            self.assertIn("templates/story.template.md", message)
+
+    def test_field_without_paths_says_so(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, _ = repo_with_branch(tmp)
+            template = REPO_ROOT / "templates" / "story.template.md"
+            code, out, err = run_cli(str(template), "--base", "main", "--repo", str(repo.root))
+            self.assertEqual(code, checker.EXIT_NO_LIST)
+            self.assertIn("não tem nenhum caminho entre crases", out + err)
+
+    def test_no_list_in_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            story.write_text("# Story\n", encoding="utf-8")
+            code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root), "--json")
+            data = json.loads(out)
+            self.assertFalse(data["lista_encontrada"])
+            self.assertIn("Não achei a lista de arquivos", data["motivo"])
+            self.assertEqual(data["codigo_saida"], checker.EXIT_NO_LIST)
+            self.assertEqual(code, checker.EXIT_NO_LIST)
+
+
+class ErrorTests(unittest.TestCase):
+    def test_unknown_base_is_a_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            code, _, err = run_cli(str(story), "--base", "nao-existe", "--repo", str(repo.root))
+            self.assertEqual(code, checker.EXIT_ERROR)
+            self.assertIn("nao-existe", err)
+
+    def test_missing_story_is_a_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, _ = repo_with_branch(tmp)
+            code, _, err = run_cli(str(Path(tmp) / "sumiu.md"), "--base", "main", "--repo", str(repo.root))
+            self.assertEqual(code, checker.EXIT_ERROR)
+            self.assertIn("sumiu.md", err)
+
+    def test_folder_outside_git_is_a_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            story = Path(tmp) / "story.md"
+            story.write_text(STORY_TEMPLATE, encoding="utf-8")
+            plain = Path(tmp) / "sem-git"
+            plain.mkdir()
+            with mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": tmp}):
+                code, out, err = run_cli(str(story), "--base", "main", "--repo", str(plain), "--json")
+            self.assertEqual(code, checker.EXIT_ERROR)
+            data = json.loads(out)
+            self.assertEqual(data["codigo_saida"], checker.EXIT_ERROR)
+            self.assertIn("git", data["erro"])
+            self.assertIn("Erro:", err)
+
+    def test_base_is_required(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, story = repo_with_branch(tmp)
+            code, _, err = run_cli(str(story))
+            self.assertEqual(code, checker.EXIT_ERROR)
+            self.assertIn("--base", err)
+
+
+class ManifestTests(unittest.TestCase):
+    def test_the_script_is_installed_and_its_test_stays_in_the_kit(self):
+        manifest = installer.load_manifest(REPO_ROOT)
+        self.assertEqual(installer.classes_of("scripts/check-scope.py", manifest), ["install"])
+        self.assertEqual(installer.classes_of("tests/test_check_scope.py", manifest), ["kit_only"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -29,6 +29,7 @@
     "docs/processo-work-items.md",
     "docs/workflow.md",
     "scripts/README.md",
+    "scripts/check-scope.py",
     "scripts/setup-7pace.ps1",
     "scripts/setup-7pace.sh",
     "scripts/sync-7pace.sh",
