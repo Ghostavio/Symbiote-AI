@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import unittest
 from unittest import mock
 
@@ -320,6 +321,15 @@ class MatchTests(unittest.TestCase):
         self.assertFalse(checker.entry_matches("src/[ab].py", "src/a.py"))
         self.assertFalse(checker.has_wildcard("app/[slug]"))
 
+    def test_accents_match_in_either_unicode_form(self):
+        # Alguns editores gravam os acentos decompostos (NFD), e o git pode devolver NFC.
+        nfc = unicodedata.normalize("NFC", "src/coração.py")
+        nfd = unicodedata.normalize("NFD", "src/coração.py")
+        self.assertNotEqual(nfc, nfd)
+        self.assertTrue(checker.entry_matches(nfd, nfc))
+        self.assertTrue(checker.entry_matches(nfc, nfd))
+        self.assertTrue(checker.entry_matches(unicodedata.normalize("NFD", "docs/ações/"), "docs/ações/a.md"))
+
     def test_matching_is_case_sensitive(self):
         self.assertFalse(checker.entry_matches("src/A.py", "src/a.py"))
 
@@ -452,6 +462,19 @@ class CheckTests(unittest.TestCase):
             code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root), "--json")
             data = json.loads(out)
             self.assertEqual(data["mudados"], ["src/velho/x.py", "src/velho/y.py"])
+            self.assertEqual(data["fora_da_lista"], [])
+            self.assertEqual(data["nao_tocados"], [])
+            self.assertEqual(code, checker.EXIT_OK)
+
+    def test_a_story_written_with_decomposed_accents_matches_the_git_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            repo.write("src/pedidos/ação.py", "x\n")
+            repo.commit("acento")
+            listed = unicodedata.normalize("NFD", "`src/outro.py`\n  - `src/pedidos/ação.py`")
+            story.write_text(STORY_TEMPLATE.replace("`docs/*.md`", listed), encoding="utf-8")
+            code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root), "--json")
+            data = json.loads(out)
             self.assertEqual(data["fora_da_lista"], [])
             self.assertEqual(data["nao_tocados"], [])
             self.assertEqual(code, checker.EXIT_OK)

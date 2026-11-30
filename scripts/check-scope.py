@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -128,9 +129,14 @@ def _width(indent: str) -> int:
     return len(indent.expandtabs(4))
 
 
+def _nfc(text: str) -> str:
+    """Compõe os acentos (NFC): a story pode vir em NFD, e o git pode devolver os nomes na outra forma."""
+    return unicodedata.normalize("NFC", text)
+
+
 def normalize_entry(raw: str) -> tuple[str | None, str]:
     """Devolve o caminho normalizado, ou None e o motivo de ignorá-lo."""
-    value = raw.strip().replace("\\", "/")
+    value = _nfc(raw.strip().replace("\\", "/"))
     while value.startswith("./"):
         value = value[2:]
     if not value:
@@ -298,6 +304,7 @@ def entry_matches(entry: str, path: str) -> bool:
     atravessa '/'; '**' cobre qualquer número de pastas e, no fim, o que vier
     abaixo.
     """
+    entry, path = _nfc(entry), _nfc(path)
     is_folder = entry.endswith("/") or not has_wildcard(entry)
     pattern = entry.rstrip("/").split("/")
     parts = path.split("/")

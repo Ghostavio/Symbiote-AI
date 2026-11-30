@@ -208,7 +208,7 @@ O script lê o campo **Arquivos a criar/editar:** do [modelo de story](../templa
 - Linhas em branco, linhas que continuam um item e blocos de código dentro da lista não a interrompem. A lista acaba no campo seguinte, num título ou num texto na indentação do campo. Se ainda houver itens indentados depois desse texto, o script avisa.
 - Um campo dentro de um bloco de código, como um exemplo, não é lido.
 - Num plano com várias listas, vale a união delas.
-- Maiúsculas e minúsculas contam.
+- Maiúsculas e minúsculas contam. Os acentos valem nas duas formas do Unicode, compostos (NFC) ou decompostos (NFD), como alguns editores gravam.
 
 Se o arquivo não tem o campo, ou o campo não tem nenhum caminho entre crases, o script diz qual dos dois aconteceu e sai com o código 3.
 
