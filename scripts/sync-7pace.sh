@@ -118,6 +118,14 @@ if ! $DRY_RUN; then
     exit 1
   fi
 
+  # Com -H @-, cada linha da entrada vira um cabeçalho: um CR ou LF no
+  # token criaria outro. O script recusa o token em vez de limpá-lo.
+  if [[ "$SEVENPACE_API_TOKEN" == *$'\r'* || "$SEVENPACE_API_TOKEN" == *$'\n'* ]]; then
+    echo "[7pace] ERRO: SEVENPACE_API_TOKEN tem quebra de linha (CR ou LF)." >&2
+    echo "  Corrija o valor exportado no shell ou no .env legado. Nada foi enviado." >&2
+    exit 1
+  fi
+
   SEVENPACE_BASE_URL="${SEVENPACE_BASE_URL:-https://<SEVENPACE_ORG>.timehub.7pace.com}"
 fi
 
