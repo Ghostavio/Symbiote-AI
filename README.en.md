@@ -89,7 +89,7 @@ Symbiote-AI/
 ├── processes/                    ← CANONICAL PROCESSES (single source of truth, pt-BR)
 ├── adapters/                     ← optional adapters (stacks/angular, stacks/react, cloud/cloudflare, cloud/aws, observability/opentelemetry)
 ├── i18n/                         ← multilingual manifest (i18n.json) and translated guides (e.g. en/)
-├── templates/                    ← spec-template, story.template, project-reference (template)
+├── templates/                    ← spec-template, story.template, project-reference (template), work-item conventions example
 ├── docs/                         ← workflow, discovery (template), e2e, integracoes, work-items process, lessons learned
 ├── scripts/                      ← validator (`validate-kit.py`) and timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
 └── tests/                        ← automated tests for the validator, adapters, i18n, and timesync scripts
