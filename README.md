@@ -37,14 +37,25 @@ Para disponibilizar as skills diretamente em um repositório existente, use o in
 
 ```bash
 python3 scripts/install-kit.py /caminho/do/projeto            # plano: não grava nada
-python3 scripts/install-kit.py /caminho/do/projeto --aplicar  # copia só os arquivos novos
+python3 scripts/install-kit.py /caminho/do/projeto --aplicar  # copia só os arquivos novos e grava o registro
 ```
 
-O plano lista, pelo nome, os arquivos novos, os que já existem iguais, os conflitos e as fusões pendentes. Com `--aplicar`, o instalador copia só os novos. Ele nunca sobrescreve nem apaga e não atualiza um kit já instalado. `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, as instruções do Copilot, as configurações das ferramentas e o `.gitignore` do projeto ficam como estão, marcados para a fusão que o `simbiose` faz pelo procedimento `integrar`, com a sua aprovação. Os arquivos do próprio kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, validador, o próprio instalador e a lista de instalação) não são instalados, e os adaptadores só entram quando escolhidos com `--adaptador`, por exemplo `--adaptador stacks/react`. Se a ferramenta de IA não conseguir gravar no projeto, rode o instalador você mesmo, num terminal, ou abra a ferramenta na pasta do projeto. Mais detalhes em [`scripts/README.md`](scripts/README.md).
+O plano lista, pelo nome, os arquivos novos, os que já existem iguais, os conflitos e as fusões pendentes. Com `--aplicar`, o instalador copia só os novos e grava em `.symbiote-ai/instalacao.json` o registro do que instalou, com o hash de cada arquivo; versione esse arquivo com o projeto. Ele nunca apaga e, sem `--atualizar`, nunca sobrescreve nem atualiza um kit já instalado. `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, as instruções do Copilot, as configurações das ferramentas e o `.gitignore` do projeto ficam como estão, marcados para a fusão que o `simbiose` faz pelo procedimento `integrar`, com a sua aprovação. Os arquivos do próprio kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, validador, o próprio instalador e a lista de instalação) não são instalados, e os adaptadores só entram quando escolhidos com `--adaptador`, por exemplo `--adaptador stacks/react`. Se a ferramenta de IA não conseguir gravar no projeto, rode o instalador você mesmo, num terminal, ou abra a ferramenta na pasta do projeto. Mais detalhes em [`scripts/README.md`](scripts/README.md).
 
 Configure as integrações à medida que precisar delas. Para as que usam arquivos `.env`, parta dos `.env.example` e mantenha os segredos fora do Git. Use a skill de setup correspondente, como `setup-azure-mcp`, `setup-jira`, `setup-7pace` ou `setup-sonarqube-mcp`. Numa máquina nova, o `full-setup` instala ferramentas e plugins e configura só as integrações que o projeto declarou na referência do projeto. Quando nada estiver declarado, ele pergunta.
 
 Comece a trabalhar com `start-workflow` e use o Fluxo Express para mudanças pequenas.
+
+### Atualizar um projeto que já tem o kit
+
+Para levar uma versão nova do kit a um projeto que já o tem, atualize a pasta do kit e, nela, rode:
+
+```bash
+python3 scripts/install-kit.py /caminho/do/projeto --atualizar            # plano da atualização: não grava nada
+python3 scripts/install-kit.py /caminho/do/projeto --atualizar --aplicar  # copia os novos e troca o que o projeto não mexeu
+```
+
+O instalador troca só os arquivos que o projeto não mexeu, provados pelo registro ou, num projeto sem registro, por uma versão que o kit já publicou, lida no histórico do git do kit. Os que o projeto mexeu aparecem como conflito, e as instruções e configurações que o projeto personaliza continuam como fusão pendente: o `simbiose` os funde pelo procedimento `integrar`, com a sua aprovação. Nada é apagado. Num kit baixado em zip, sem histórico, só vale a prova do registro. Mais detalhes em [O modo de atualizar](scripts/README.md#o-modo-de-atualizar).
 
 ## Skills
 
