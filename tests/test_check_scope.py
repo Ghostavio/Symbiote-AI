@@ -161,14 +161,83 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(len(parsed.warnings), 1)
         self.assertIn("criar o serviço de pedidos", parsed.warnings[0])
 
-    def test_list_ends_at_the_first_line_that_is_not_a_nested_item(self):
+    def test_list_ends_at_the_next_field(self):
         text = (
             "- **Arquivos a criar/editar:**\n"
             "  - `src/a.py`\n"
             "- **Padrões a seguir:**\n"
             "  - `src/fora.py`\n"
         )
-        self.assertEqual(checker.parse_scope_list(text).entries, ["src/a.py"])
+        parsed = checker.parse_scope_list(text)
+        self.assertEqual(parsed.entries, ["src/a.py"])
+        self.assertEqual(parsed.warnings, [])
+
+    def test_list_ends_at_a_heading_or_at_text_after_a_blank_line(self):
+        heading = "- **Arquivos a criar/editar:**\n  - `src/a.py`\n\n## Critérios de aceite\n- [ ] `src/fora.py`\n"
+        text = "- **Arquivos a criar/editar:**\n  - `src/a.py`\n\nTexto depois da lista.\n\n- `src/fora.py`\n"
+        for case in (heading, text):
+            parsed = checker.parse_scope_list(case)
+            self.assertEqual(parsed.entries, ["src/a.py"])
+            self.assertEqual(parsed.warnings, [])
+
+    def test_blank_lines_inside_the_list_do_not_end_it(self):
+        loose = "- **Arquivos a criar/editar:**\n\n  - `src/a.py`\n\n  - `src/coração.py`\n"
+        self.assertEqual(checker.parse_scope_list(loose).entries, ["src/a.py", "src/coração.py"])
+
+    def test_continuation_lines_belong_to_the_item(self):
+        # Como na quebra de linha de um formatador de Markdown.
+        text = (
+            "- **Arquivos a criar/editar:**\n"
+            "  - `src/a.py`: um item longo\n"
+            "    que continua na linha de baixo\n"
+            "  - o serviço de pedidos, que fica em\n"
+            "    `src/servico.py`\n"
+            "  - `src/b.py`\n"
+        )
+        parsed = checker.parse_scope_list(text)
+        self.assertEqual(parsed.entries, ["src/a.py", "src/servico.py", "src/b.py"])
+        self.assertEqual(parsed.warnings, [])
+
+    def test_sub_items_are_not_paths_and_get_a_warning(self):
+        text = (
+            "- **Arquivos a criar/editar:**\n"
+            "  - `src/a.py`\n"
+            "    - segue o padrão de `docs/y.md`\n"
+            "      que continua aqui com `docs/z.md`\n"
+            "  - `src/b.py`\n"
+        )
+        parsed = checker.parse_scope_list(text)
+        self.assertEqual(parsed.entries, ["src/a.py", "src/b.py"])
+        self.assertEqual(len(parsed.warnings), 1)
+        self.assertIn("subitem", parsed.warnings[0])
+        self.assertIn("docs/y.md", parsed.warnings[0])
+
+    def test_a_line_that_interrupts_the_list_gives_a_warning(self):
+        text = "- **Arquivos a criar/editar:**\n  - `src/a.py`\nTexto no meio da lista\n  - `src/b.py`\n"
+        parsed = checker.parse_scope_list(text)
+        self.assertEqual(parsed.entries, ["src/a.py"])
+        self.assertEqual(len(parsed.warnings), 1)
+        self.assertIn("linha 3", parsed.warnings[0])
+        self.assertIn("Texto no meio da lista", parsed.warnings[0])
+
+    def test_a_list_inside_a_code_block_is_not_read(self):
+        text = "Exemplo:\n\n```markdown\n- **Arquivos a criar/editar:**\n  - `src/a.py`\n```\n"
+        parsed = checker.parse_scope_list(text)
+        self.assertFalse(parsed.label_found)
+        self.assertEqual(parsed.entries, [])
+        tilde = "~~~~\n- **Arquivos a criar/editar:**\n  - `src/a.py`\n~~~\n~~~~\n"
+        self.assertFalse(checker.parse_scope_list(tilde).label_found)
+
+    def test_a_code_block_inside_the_list_is_skipped(self):
+        text = (
+            "- **Arquivos a criar/editar:**\n"
+            "  - `src/a.py`\n"
+            "    ```\n"
+            "  - `src/dentro-do-bloco.py`\n"
+            "    ```\n"
+            "  - `src/c.py`\n"
+        )
+        self.assertEqual(checker.parse_scope_list(text).entries, ["src/a.py", "src/c.py"])
 
     def test_a_plan_with_several_tasks_gives_the_union_of_the_lists(self):
         text = (

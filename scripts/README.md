@@ -204,6 +204,9 @@ O script lê o campo **Arquivos a criar/editar:** do [modelo de story](../templa
 - `*` vale dentro de um trecho do caminho e não atravessa `/`, `?` vale um caractere e `**` vale qualquer número de pastas.
 - Os colchetes valem como texto: `app/[slug]/page.tsx`, a rota dinâmica de vários frameworks, é o próprio arquivo.
 - Só o primeiro trecho entre crases de cada item é o caminho. Um item sem crases, um marcador do modelo como `<caminho/do/arquivo>` e um caminho absoluto ou com `..` ficam de fora e aparecem nos avisos.
+- Só os itens do primeiro nível abaixo do campo trazem caminhos. Um subitem com crases fica de fora e aparece nos avisos.
+- Linhas em branco, linhas que continuam um item e blocos de código dentro da lista não a interrompem. A lista acaba no campo seguinte, num título ou num texto na indentação do campo. Se ainda houver itens indentados depois desse texto, o script avisa.
+- Um campo dentro de um bloco de código, como um exemplo, não é lido.
 - Num plano com várias listas, vale a união delas.
 - Maiúsculas e minúsculas contam.
 

@@ -39,6 +39,8 @@ EXIT_INTERRUPTED = 130
 LABEL_RE = re.compile(r"^(?P<indent>[ \t]*)[-*+][ \t]+\*\*Arquivos a criar/editar:\*\*(?P<rest>.*)$")
 ITEM_RE = re.compile(r"^(?P<indent>[ \t]*)[-*+][ \t]+(?P<text>.*)$")
 CODE_RE = re.compile(r"`([^`\n]*)`")
+FENCE_RE = re.compile(r"^[ \t]*(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
+HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}(?:[ \t]|$)")
 DRIVE_RE = re.compile(r"^[A-Za-z]:")
 # Os colchetes valem como texto: muitos frameworks usam rotas como app/[slug]/page.tsx.
 WILDCARD_CHARS = frozenset("*?")
@@ -65,6 +67,7 @@ Formato da lista:
   Uma pasta termina em / e cobre tudo dentro dela. Valem os curingas *
   (dentro de um trecho do caminho), ? e ** (qualquer número de pastas).
   Os colchetes valem como texto, como em app/[slug]/page.tsx.
+  Só os itens do primeiro nível contam; subitens e blocos de código não.
   Num plano com várias listas, vale a união delas.
 
 Só informa: não desfaz nem muda nada, nem nos arquivos nem no git.
@@ -142,15 +145,45 @@ def normalize_entry(raw: str) -> tuple[str | None, str]:
     return value, ""
 
 
+def _indent(line: str) -> int:
+    return _width(line[: len(line) - len(line.lstrip(" \t"))])
+
+
+def _opens_fence(line: str) -> str | None:
+    """Devolve a cerca que abre um bloco de código (``` ou ~~~), ou None."""
+    match = FENCE_RE.match(line)
+    if match is None:
+        return None
+    fence = match.group("fence")
+    if fence[0] == "`" and "`" in match.group("info"):
+        return None
+    return fence
+
+
+def _closes_fence(fence: str, line: str) -> bool:
+    stripped = line.strip()
+    return len(stripped) >= len(fence) and set(stripped) == {fence[0]}
+
+
 def parse_scope_list(text: str) -> ScopeList:
-    """Lê todos os campos de lista de arquivos do texto e junta os caminhos, sem repetir."""
+    """Lê todos os campos de lista de arquivos do texto e junta os caminhos, sem repetir.
+
+    O que está dentro de um bloco de código não conta.
+    """
     scope = ScopeList()
     lines = text.splitlines()
     index = 0
+    fence = None
     while index < len(lines):
-        label = LABEL_RE.match(lines[index])
+        line = lines[index]
         index += 1
-        if not label:
+        if fence is not None:
+            if _closes_fence(fence, line):
+                fence = None
+            continue
+        fence = _opens_fence(line)
+        label = None if fence is not None else LABEL_RE.match(line)
+        if label is None:
             continue
         scope.label_found = True
         if CODE_RE.search(label.group("rest")):
@@ -158,14 +191,67 @@ def parse_scope_list(text: str) -> ScopeList:
                 f"caminhos na própria linha do campo não são lidos; ponha um por item, abaixo do campo: "
                 f"{label.group('rest').strip()}"
             )
-        depth = _width(label.group("indent"))
-        while index < len(lines):
-            item = ITEM_RE.match(lines[index])
-            if not item or _width(item.group("indent")) <= depth:
-                break
-            _add_item(scope, item.group("text").strip())
-            index += 1
+        index = _read_list(scope, lines, index, _width(label.group("indent")))
     return scope
+
+
+def _read_list(scope: ScopeList, lines: list[str], index: int, depth: int) -> int:
+    """Lê os itens do primeiro nível abaixo do campo e devolve a linha onde a lista acabou.
+
+    A lista vai até a primeira linha com texto na indentação do campo ou à
+    esquerda dela, como o campo seguinte, um título ou um parágrafo. Linhas em
+    branco, linhas que continuam um item, subitens e blocos de código dentro
+    da lista não a interrompem. Só o primeiro nível traz caminhos.
+    """
+    items: list[tuple[bool, list[str]]] = []  # (é subitem, linhas do texto)
+    item_depth: int | None = None
+    fence = None
+    while index < len(lines):
+        line = lines[index]
+        if fence is None and line.strip() and _indent(line) <= depth:
+            break
+        index += 1
+        if fence is not None:
+            if _closes_fence(fence, line):
+                fence = None
+            continue
+        if not line.strip():
+            continue
+        fence = _opens_fence(line)
+        if fence is not None:
+            continue
+        item = ITEM_RE.match(line)
+        if item is None:
+            if items:
+                items[-1][1].append(line.strip())
+            continue
+        width = _width(item.group("indent"))
+        if item_depth is None:
+            item_depth = width
+        items.append((width > item_depth, [item.group("text").strip()]))
+    for is_sub_item, pieces in items:
+        text = " ".join(pieces)
+        if not is_sub_item:
+            _add_item(scope, text)
+        elif CODE_RE.search(text):
+            scope.warnings.append(
+                f"subitem não é lido como caminho; ponha cada caminho num item logo abaixo do campo: {text}"
+            )
+    _warn_if_interrupted(scope, lines, index, depth)
+    return index
+
+
+def _warn_if_interrupted(scope: ScopeList, lines: list[str], index: int, depth: int) -> None:
+    """Avisa quando uma linha de texto parou a lista e ainda há itens indentados depois dela."""
+    if index >= len(lines) or ITEM_RE.match(lines[index]) or HEADING_RE.match(lines[index]):
+        return
+    following = next((line for line in lines[index + 1 :] if line.strip()), "")
+    item = ITEM_RE.match(following)
+    if item is not None and _width(item.group("indent")) > depth:
+        scope.warnings.append(
+            f"a lista parou na linha {index + 1} ({lines[index].strip()}); "
+            "os itens indentados depois dela não foram lidos"
+        )
 
 
 def _add_item(scope: ScopeList, text: str) -> None:
