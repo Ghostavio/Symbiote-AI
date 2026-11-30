@@ -225,8 +225,12 @@ Consultar https://github.com/obra/superpowers/blob/main/README.md para detalhes 
 
 #### Comandos de instalação por ferramenta (Claude Code)
 
+A primeira sessão interativa do Claude Code já registra o marketplace oficial (`claude-plugins-official`). Numa máquina onde ainda não houve sessão interativa, registre o marketplace antes de instalar, como indica a [documentação de plugins do Claude Code](https://code.claude.com/docs/en/discover-plugins):
+
 ```bash
-claude plugin marketplace add https://registry.claude.ai/marketplace
+# Só numa máquina sem sessão interativa anterior do Claude Code:
+claude plugin marketplace add anthropics/claude-plugins-official
+
 claude plugin install superpowers@claude-plugins-official
 claude plugin install playwright@claude-plugins-official
 
@@ -236,8 +240,8 @@ claude plugin install playwright@claude-plugins-official
 ```
 
 Se algum plugin falhar:
-1. Verificar se o marketplace foi adicionado corretamente
-2. Pedir ao usuário para executar `! claude plugin marketplace add https://registry.claude.ai/marketplace` (o `!` executa na sessão)
+1. Verificar se o marketplace oficial aparece em `claude plugin marketplace list`
+2. Se não aparecer, pedir ao usuário para executar `! claude plugin marketplace add anthropics/claude-plugins-official` (o `!` executa na sessão)
 3. Tentar novamente a instalação
 4. Se persistir, pedir ao usuário para reiniciar a sessão ou executar `/reload-plugins`
 
