@@ -25,7 +25,7 @@ Confirme TODAS as escolhas (stack, nome, local) e mostre o plano antes de gerar 
 1. **Nome do projeto** e diretório destino.
 2. **Tipo/stack:** ex.: Frontend (Angular / React+Vite / Next.js / Vue), Backend (.NET / Spring / NestJS / FastAPI / Go), Mobile, CLI, lib. Ofereça opções comuns; aceite "outro".
 3. **Gerenciador de pacotes** preferido (yarn/npm/pnpm/bun, maven/gradle, uv/poetry…).
-4. **Tracker e fluxo do board**, **time tracking** e **destino de docs**. Se o projeto novo já pertencer a um time com board, confirme se deve reaproveitar o fluxo. Caso contrário, inclua a proposta do `integrar` no plano ou registre a escolha de trabalhar sem board.
+4. **Tracker e fluxo do board**, **time tracking** e **destino de docs**. Se o projeto novo já pertencer a um time com board (ex.: Azure DevOps, Jira, Linear ou GitHub Projects/Issues), confirme se deve reaproveitar o fluxo e quais skills de setup manter (`setup-azure-mcp`, `setup-jira`, `setup-linear` ou `setup-github-projects`). No GitHub, confirme separadamente se o time usa só GitHub Issues ou também GitHub Projects v2 (com campos e status próprios). Caso contrário, inclua a proposta do `integrar` no plano ou registre a escolha de trabalhar sem board.
 5. **Ferramentas de IA** que o time usa (Claude Code / Cursor / Codex / Antigravity / Copilot / Gemini) → quais wrappers manter.
 6. **Adaptadores opcionais** (`adapters/` — ver `adapters/README.md` no kit): verifique se existem adaptadores compatíveis de stack, cloud ou observabilidade (ex.: `adapters/stacks/angular/`, `adapters/stacks/react/`, `adapters/cloud/cloudflare/`, `adapters/cloud/aws/`, `adapters/observability/opentelemetry/`) e confirme quais acoplar ao projeto.
 7. **Idioma do projeto:** idioma padrão para UI, documentação e mensagens de commit (`pt-BR` por padrão, ou `en`, `es`, etc. conforme o time). Os processos canônicos em `processes/` permanecem em `pt-BR` como fonte única de verdade; os agentes entregam no idioma configurado do projeto.
@@ -88,7 +88,7 @@ Aplique [o procedimento de integração](integrar.md) ao projeto recém-criado, 
 ## Passo 6 — Próximos passos
 
 - Rode `full-setup` para instalar ferramentas de sistema e plugins na máquina.
-- Rode os `setup-*` necessários (`setup-azure-mcp`/`setup-jira`, `setup-sonarqube-mcp`, `setup-7pace`) e autentique os MCPs.
+- Rode os `setup-*` necessários (`setup-azure-mcp`/`setup-jira`/`setup-linear`/`setup-github-projects`, `setup-sonarqube-mcp`, `setup-7pace`) e autentique os MCPs/CLIs.
 - Comece a desenvolver com `start-workflow` (use o **Fluxo Express** para as primeiras mudanças pequenas).
 - Para trazer depois uma versão nova do kit, siga [Atualizar um projeto que já tem o kit](integrar.md#atualizar-um-projeto-que-já-tem-o-kit).
 

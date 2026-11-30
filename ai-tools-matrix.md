@@ -91,6 +91,41 @@ O MCP oficial da Atlassian também cobre **Confluence** — útil para o destino
 
 ---
 
+## Mapeamento de tool calls — Linear MCP
+
+Se o tracker for **Linear** (ver [`processes/setup-linear.md`](processes/setup-linear.md)), use o servidor MCP hospedado oficial (`https://mcp.linear.app/mcp`, ou `/mcp/readonly` para modo somente leitura). Confirme os nomes exatos listados pelo seu cliente de IA.
+
+| Operação | Linear MCP (oficial) | Alternativa (GraphQL / manual) | Observação |
+| --- | --- | --- | --- |
+| Ler roadmap (projetos e ciclos) | `list_projects` / `list_issues` | Query `projects` / `issues` em `https://api.linear.app/graphql` | Lista projetos, marcos e issues abertas por time |
+| Consultar item por ID | `get_issue` | Query `issue(id: ...)` | Aceita identificador como `TEAM-123` |
+| Descobrir estados de workflow | `list_issue_statuses` | Query `team { states { nodes { id name type } } }` | Consulte antes de propor qualquer transição |
+| Criar item | `save_issue` (sem `id`) | Mutation `issueCreate` | `parentId` para sub-issues (Tasks); `project` para Feature/Project |
+| Vincular pai-filho ou projeto | `save_issue` (`id` + `parentId`/`project`) | Mutation `issueUpdate` | Vínculo com PR via identificador `TEAM-123` ou URL |
+| Mover estado | `save_issue` (`id` + `state`) | Mutation `issueUpdate(input: { stateId })` | Segue a Política de automação (por padrão, `só a pessoa`) |
+| Comentar | `save_comment` | Mutation `commentCreate` | Notas curtas; trabalho técnico vira sub-issue |
+
+---
+
+## Mapeamento de tool calls — GitHub Projects v2 e GitHub Issues
+
+Se o board for **GitHub Projects (v2)** e/ou **GitHub Issues** (ver [`processes/setup-github-projects.md`](processes/setup-github-projects.md)), separe sempre as operações sobre a **Issue** (repositório) das operações sobre o **cartão/campos do Project** (dono + número do Project).
+
+| Operação | Escopo | GitHub CLI (`gh`) | Alternativa (GraphQL / REST / manual) |
+| --- | --- | --- | --- |
+| Ler roadmap e metadados do board | Project v2 (`project`) | `gh project view <N> --owner <dono> --format json` · `gh project item-list <N> --owner <dono> --format json` | Query `ProjectV2` via `gh api graphql` |
+| Descobrir campos e opções (`Status`, `Priority`, etc.) | Project v2 (`project`) | `gh project field-list <N> --owner <dono> --format json` | Query `ProjectV2Field` via `gh api graphql` |
+| Consultar issue | Repositório (`repo`) | `gh issue view <num> --repo <dono>/<repo>` · `gh issue list --repo <dono>/<repo>` | GitHub MCP / REST / interface web |
+| Criar issue | Repositório (`repo`) | `gh issue create --repo <dono>/<repo> --title ... --body ...` | GitHub MCP / REST / interface web |
+| Criar rascunho de roadmap (`DraftIssue`) | Project v2 (`project`) | `gh project item-create <N> --owner <dono> --title ... --body ...` | Mutation `addProjectV2DraftIssue` |
+| Vincular issue ou PR ao Project | Project v2 (`project`) | `gh project item-add <N> --owner <dono> --url <url>` | Mutation `addProjectV2ItemById` |
+| Mover `Status` ou editar campo do cartão | Project v2 (`project`) | `gh project item-edit <N> --owner <dono> --url <url> --field "Status" --value "<opção>"` (ou `--id`/`--project-id`/`--field-id`/`--single-select-option-id` para `DraftIssue`) | Mutation `updateProjectV2ItemFieldValue` (segue Política de automação) |
+| Comentar na issue | Repositório (`repo`) | `gh issue comment <num> --repo <dono>/<repo> --body ...` | GitHub MCP / interface web |
+
+> **Separação de estados:** `gh issue close` fecha a Issue no repositório (`CLOSED`), mas **não** garante a mudança do campo `Status` no Project; `gh project item-edit` altera o campo do cartão no Project, mas **não** fecha a Issue.
+
+---
+
 ## Mapeamento de tool calls — SonarQube MCP
 
 | Operação                         | Claude Code (MCP)                                  | Cursor / Codex / Copilot (MCP)    |

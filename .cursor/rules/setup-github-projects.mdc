@@ -1,0 +1,7 @@
+---
+description: "Use quando o board do projeto for GitHub Projects (v2) e/ou GitHub Issues e o acesso via GitHub CLI (gh) ou GraphQL ainda não estiver configurado ou mapeado na referência do projeto."
+---
+
+Follow the canonical procedure in `processes/setup-github-projects.md`.
+
+Os exemplos usam o GitHub CLI (`gh issue` e `gh project`) e a API GraphQL de Projects v2 — ver `ai-tools-matrix.md`.

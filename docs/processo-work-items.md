@@ -92,7 +92,10 @@ Ao auxiliar na criação de uma US (humano ou AI):
 
 ### 3.5 Ciclo de vida e transições de estado/coluna
 
-Use os estados, colunas e regras de transição do board do projeto. Algumas ferramentas tratam a coluna separadamente do estado do item.
+Use os estados, colunas e regras de transição do board do projeto. Algumas ferramentas tratam a coluna ou o campo do board separadamente do estado do item:
+
+- **GitHub Projects v2 + GitHub Issues:** o estado da Issue no repositório (`OPEN`/`CLOSED`) é distinto do campo `Status` do cartão no Project (e de `DraftIssue`, que só existe no Project). Fechar uma issue não move o campo `Status` do Project sem automação configurada, e mover `Status` não fecha a issue (ver [`setup-github-projects`](../processes/setup-github-projects.md)).
+- **Linear:** cada time define seus estados de workflow; consulte `list_issue_statuses` antes de propor ou aplicar uma mudança de estado (ver [`setup-linear`](../processes/setup-linear.md)).
 
 Após confirmar a abertura do pull request ou merge request, vincule-o ao item. Aplique a transição de revisão quando as condições do time forem atendidas (por exemplo, quando o PR sair de rascunho) e o fluxo e a [política de automação](../templates/project-reference.template.md#política-de-automação) atribuírem a ação ao agente. No padrão do kit, mudar o estado fica com o usuário. Se a etapa estiver indefinida, registre o vínculo e confirme o destino antes de mover. Resolução e encerramento seguem a convenção do projeto e são manuais por padrão.
 

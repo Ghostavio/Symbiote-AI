@@ -116,15 +116,25 @@ Perguntar ao usuário:
 
 ### Opção 1 — Work item existente
 
-Pedir o ID ou URL e validar pelo conector configurado. Para Jira e outros boards, use a operação equivalente da [matriz de ferramentas](../ai-tools-matrix.md). Exemplo para Azure DevOps:
+Pedir o ID ou URL e validar pelo conector configurado. Para Jira, Linear, GitHub Projects e outros boards, use a operação equivalente da [matriz de ferramentas](../ai-tools-matrix.md). Exemplos:
 
-```
-mcp__azure-devops__wit_work_item({ action: "get", project: "<AZURE_PROJECT>", id: [ID] })
-```
+- **Azure DevOps (MCP):**
+  ```
+  mcp__azure-devops__wit_work_item({ action: "get", project: "<AZURE_PROJECT>", id: [ID] })
+  ```
+  > Os exemplos de Azure DevOps seguem os nomes da lista de ferramentas do [MCP do Azure DevOps](https://github.com/microsoft/azure-devops-mcp/blob/main/docs/TOOLSET.md) (`wit_work_item`, `wit_work_item_write` e `wit_work_item_link_write`, com o parâmetro `action`). Versões antigas do MCP usavam outros nomes, como `wit_get_work_item`. Vale o que a sua ferramenta de IA lista.
 
-> Os exemplos de Azure DevOps seguem os nomes da lista de ferramentas do [MCP do Azure DevOps](https://github.com/microsoft/azure-devops-mcp/blob/main/docs/TOOLSET.md) (`wit_work_item`, `wit_work_item_write` e `wit_work_item_link_write`, com o parâmetro `action`). Versões antigas do MCP usavam outros nomes, como `wit_get_work_item`. Vale o que a sua ferramenta de IA lista.
+- **Linear (MCP oficial — ver [`setup-linear`](setup-linear.md)):**
+  - Buscar issue por identificador (ex.: `TEAM-123`): `get_issue` (ou `list_issues` para localizar no time/projeto).
+  - Ler o roadmap (projetos, marcos e prioridades antes de criar ou vincular): `list_projects` + `list_issues`.
+  - Descobrir os estados válidos do time antes de propor qualquer transição: `list_issue_statuses`.
 
-Confirmar título, tipo, parent e estado com o usuário antes de prosseguir.
+- **GitHub Projects v2 e GitHub Issues (ver [`setup-github-projects`](setup-github-projects.md)):**
+  - **Distinção obrigatória:** a **Issue** mora no repositório (`#<número>`, estado `OPEN`/`CLOSED`), enquanto o **cartão no Project** mora no board do dono (`orgs/<dono>` ou `users/<dono>`, `PVTI_...`, campos customizados como `Status`, `Priority` e `Owner`). Um cartão também pode ser um `DraftIssue` (só no Project, sem `#<número>`).
+  - Consultar issue no repositório: `gh issue view <número> --repo <repo-dono>/<repositório> --json number,title,state,body,labels,url`.
+  - Ler roadmap, campos e status do Project: `gh project field-list <num-proj> --owner <dono> --format json` e `gh project item-list <num-proj> --owner <dono> --limit 100 --format json` (com `--query` opcional).
+
+Confirmar título, tipo, parent e estado (no GitHub Projects, tanto o estado da issue quanto o campo `Status` do cartão no Project) com o usuário antes de prosseguir.
 
 ### Opção 2 — Criar novo
 
@@ -195,6 +205,31 @@ mcp__azure-devops__wit_work_item_link_write({
 })
 ```
 
+#### Criar e vincular no Linear (MCP oficial)
+
+Antes de criar, consulte `list_projects` e `list_issues` para evitar duplicar trabalho já presente no roadmap:
+
+- **Criar User Story / Bug:** chame `save_issue` (sem `id`) informando `team`, `title`, `description` (com a seção `## Critérios de aceite`, já que o Linear não tem campo separado para critérios), `project` (quando ligada a uma Feature/Project) e labels (ex.: `Bug`).
+- **Criar Tasks (sub-issues):** chame `save_issue` com `parentId` apontando para o ID da Issue pai.
+- **Vincular item existente:** chame `save_issue` com o `id` da issue e `parentId` e/ou `project`.
+- **Estado:** consulte `list_issue_statuses` para usar o nome exato do estado do time; mover status depois da criação segue a política de automação do projeto.
+
+#### Criar e vincular no GitHub Projects v2 + GitHub Issues
+
+Consulte o roadmap (`gh project item-list`) e os campos válidos (`gh project field-list`) antes de criar. Trate a Issue do repositório e o cartão do Project como etapas distintas:
+
+1. **Criar a Issue no repositório** (para entregas rastreáveis por `#<número>` e PR):
+   ```bash
+   gh issue create --repo <repo-dono>/<repositório> --title "[título]" --body "[descrição e critérios de aceite]"
+   ```
+   *(Se o time usar rascunho de roadmap sem issue no repositório, crie um Draft Issue com `gh project item-create <num-proj> --owner <dono> --title "[título]" --body "[descrição]"`.)*
+2. **Vincular a Issue como cartão no Project:**
+   ```bash
+   gh project item-add <num-proj> --owner <dono> --url <url-da-issue> --format json
+   ```
+3. **Definir campos iniciais do Project (`Status`, `Priority`, `Owner`):** siga a política de automação do projeto. Quando autorizado, use `gh project item-edit <num-proj> --owner <dono> --url <url-da-issue> --field "Status" --value "<estado>"` (para `DraftIssue`, use os node IDs `--id`, `--project-id`, `--field-id` e `--single-select-option-id` — ver [`setup-github-projects`](setup-github-projects.md#33-mover-status-e-editar-campos-do-project-segue-a-política-de-automação)).
+4. **Hierarquia pai-filho:** use sub-issues (quando habilitadas na organização/repositório) ou task list / referência explícita (`Parent: #<feature>`) na descrição da issue.
+
 ### Opção 3 — Pular
 
 Registrar que não há item vinculado. Para registro de horas, aplique as regras do provedor configurado e registre no diário quando um vínculo obrigatório estiver ausente.
@@ -219,7 +254,8 @@ Vincule o PR/MR ao item após confirmar a abertura e siga as [transições do bo
 
 Esta skill retorna ao fluxo chamador com:
 
-- `workItemId`: ID do work item (ou null se pulou)
-- `workItemType`: tipo do item no board (ex.: `Feature`, `User Story`, `Task` ou `Bug`)
+- `workItemId`: ID do work item (ex.: `123`, `TEAM-123` no Linear, `#42` ou URL no GitHub Issues, ou `null` se pulou)
+- `workItemType`: tipo do item no board (ex.: `Feature`, `User Story`, `Task`, `Bug`, `Issue` ou `DraftIssue`)
 - `workItemTitle`: título para referência nos documentos
-- `parentId`: ID do parent (quando aplicável)
+- `parentId`: ID do parent ou projeto (quando aplicável)
+- `projectItemId`: ID do cartão no board quando distinto do item (ex.: `PVTI_...` no GitHub Projects v2, ou `null` quando não aplicável)

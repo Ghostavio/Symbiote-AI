@@ -71,8 +71,9 @@ Use a tabela abaixo para decidir o que o Passo 5 vai rodar:
 | Host Git | Bitbucket ou outro | Nenhum setup no kit. Siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre a alternativa |
 | Board | Azure DevOps | Skill `setup-azure-mcp` |
 | Board | Jira | Skill `setup-jira` |
-| Board | GitHub Projects ou GitHub Issues | `gh` (Passo 3), autenticado no GitHub |
-| Board | Outro (ex.: Linear, GitLab, Trello) | Nenhum setup no kit. Siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre a alternativa |
+| Board | Linear | Skill `setup-linear` |
+| Board | GitHub Projects ou GitHub Issues | Skill `setup-github-projects` (`gh` autenticado no GitHub, com escopo `project` para Projects v2) |
+| Board | Outro (ex.: GitLab, Trello, ClickUp) | Nenhum setup no kit. Siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre a alternativa |
 | Board | Nenhum | Nada. O trabalho segue pelo diário local |
 | Análise estática | Linter local da stack | Nada a instalar aqui. Confira o comando de lint na referência do projeto |
 | Análise estática | SonarQube | Skill `setup-sonarqube-mcp` (requer Docker), além do linter local |
@@ -276,9 +277,10 @@ Rode, na ordem abaixo, só os itens que o Passo 1 marcou. Para os demais, anote 
 
 - **Azure DevOps:** invoque a skill `setup-azure-mcp`. Ela configura o MCP do Azure DevOps na ferramenta de IA em uso, conforme o guia oficial, autentica pelo navegador e testa a conexão.
 - **Jira:** invoque a skill `setup-jira`.
-- **GitHub Projects ou GitHub Issues:** confirme o login com `gh auth status`, também quando o host Git não for GitHub. O item 5.1 só faz esse login quando o host é GitHub.
-  - **Projects:** os comandos `gh project` exigem o escopo `project` no token, e o `gh auth status` mostra os escopos. Sem login, rode `gh auth login --scopes project`. Com login sem o escopo, rode `gh auth refresh -s project`. O `refresh` só amplia um login que já existe: sem login, ele falha. Leia o dono e o número do Project na URL registrada em **Tracker e board**, na referência do projeto (`https://github.com/orgs/<dono>/projects/<número>` ou `https://github.com/users/<dono>/projects/<número>`). Sem a URL, pergunte ao usuário. Teste o acesso com `gh project view <número> --owner <dono>`.
-  - **Issues:** sem login, rode `gh auth login`. Teste com `gh issue list --repo <dono>/<repositório>`, no repositório onde o time abre as issues.
+- **Linear:** invoque a skill [`setup-linear`](setup-linear.md). Ela configura o Linear Remote MCP (`https://mcp.linear.app/mcp` ou `/mcp/readonly`) na ferramenta em uso, autentica via OAuth 2.1 e valida a leitura do roadmap e dos estados (`list_projects`, `list_issue_statuses`).
+- **GitHub Projects ou GitHub Issues:** invoque a skill [`setup-github-projects`](setup-github-projects.md). Confirme o login com `gh auth status`, também quando o host Git não for GitHub (o item 5.1 só faz esse login quando o host é GitHub).
+  - **Projects:** os comandos `gh project` exigem o escopo `project` no token, e o `gh auth status` mostra os escopos. Sem login, rode `gh auth login --scopes project`. Com login sem o escopo, rode `gh auth refresh -s project`. O `refresh` só amplia um login que já existe: sem login, ele falha. Leia o dono e o número do Project na URL registrada em **Tracker e board**, na referência do projeto (`https://github.com/orgs/<dono>/projects/<número>` ou `https://github.com/users/<dono>/projects/<número>`). Sem a URL, pergunte ao usuário. Teste o acesso com `gh project view <número> --owner <dono>` e `gh project field-list <número> --owner <dono>`.
+  - **Issues:** sem login, rode `gh auth login`. Teste com `gh issue list --repo <dono>/<repositório>`, no repositório onde o time abre as issues. Lembre que o estado da Issue (`OPEN`/`CLOSED`) é distinto dos campos/status do Project.
 - **Outro board:** siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre na referência do projeto o caminho disponível (MCP, CLI, API ou operação manual).
 
 #### 5.3 Análise estática
@@ -398,7 +400,7 @@ Apresentar resumo do que foi configurado:
 > - Leia `.claude/PROJECT_REFERENCE.md` (ou `templates/project-reference.template.md`, enquanto a referência não existir)
 > - Use `/spec-builder` para criar especificações de novas features
 > - Use o workflow documentado em `docs/workflow.md` como referência
-> - Para itens pulados, execute a skill de setup correspondente quando precisar (ex.: `/setup-azure-mcp`, `/setup-jira`, `/setup-sonarqube-mcp`, `/setup-7pace`, `/docs-target`)
+> - Para itens pulados, execute a skill de setup correspondente quando precisar (ex.: `/setup-azure-mcp`, `/setup-jira`, `/setup-linear`, `/setup-github-projects`, `/setup-sonarqube-mcp`, `/setup-7pace`, `/docs-target`)
 
 ---
 

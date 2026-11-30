@@ -89,9 +89,14 @@ No **Claude Code**, quando a task for de **alta complexidade** — feature grand
 
 Quando o fluxo usar o tracker do projeto, invocar a skill **`create-work-item`** (em [`processes/create-work-item.md`](create-work-item.md)). O Express trata o vínculo no próprio fluxo.
 
+Quando o board configurado for **Linear** ou **GitHub Projects** e houver leitura autorizada, consulte o roadmap antes de criar um item novo para reaproveitar o contexto (prioridade, item pai e estado atual):
+
+- **Linear** ([`setup-linear`](setup-linear.md)): `list_projects` / `list_issues` para ler o roadmap e `list_issue_statuses` para conhecer os estados válidos do time.
+- **GitHub Projects v2** ([`setup-github-projects`](setup-github-projects.md)): `gh project field-list` e `gh project item-list` para ler roadmap, campos e status do cartão — separando o **item do Project** (`PVTI_...`, `Status`, `Priority`) da **Issue do repositório** (`#<n>`, `OPEN`/`CLOSED`).
+
 ## Passo 3 — Registrar start time da sessão
 
-Registrar a data e hora atual como start time da sessão no diário de implementação. O registro de horas e o board são atualizados **incrementalmente** durante as entregas, sem acumular para o fim (Princípios 12 e 13). A cada entrega: registrar start/end no diário, atualizar o item no board pelo conector configurado e, quando o projeto registrar horas, lançá-las nos provedores declarados na referência do projeto pelo [`timesync`](timesync.md). Mudar o estado do item e lançar horas seguem a política de automação. No padrão do kit, mostre o resultado do `--dry-run` e confirme com o usuário antes do envio real das horas, e deixe a mudança de estado com ele. Sem provedor de horas, o diário basta.
+Registrar a data e hora atual como start time da sessão no diário de implementação. O registro de horas e o board são atualizados **incrementalmente** durante as entregas, sem acumular para o fim (Princípios 12 e 13). A cada entrega: registrar start/end no diário, atualizar o item no board pelo conector configurado e, quando o projeto registrar horas, lançá-las nos provedores declarados na referência do projeto pelo [`timesync`](timesync.md). Mudar o estado do item e lançar horas seguem a política de automação. No padrão do kit, mostre o resultado do `--dry-run` e confirme com o usuário antes do envio real das horas, e deixe a mudança de estado com ele (no GitHub Projects, prepare o comando `gh project item-edit` separado de qualquer fechamento de issue; no Linear, indique o estado exato de `list_issue_statuses`). Sem provedor de horas, o diário basta.
 
 ## Passo 4 — Executar fluxo selecionado
 

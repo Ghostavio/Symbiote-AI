@@ -142,7 +142,7 @@ O instalador troca só os arquivos que o projeto não mexeu, provados pelo regis
 | `phase-code-review` | Code review com análise e testes proporcionais ao risco, com correções quando autorizadas |
 | `timesync` | Registra horas em uma ou mais ferramentas de controle de tempo configuradas no projeto |
 | `docs-target` | Define se a doc vai pro repo ou pra plataforma externa (Confluence/Outline/Notion) |
-| `setup-azure-mcp` / `setup-jira` | Configura o MCP do tracker (Azure DevOps ou Jira/Atlassian) |
+| `setup-azure-mcp` / `setup-jira` / `setup-linear` / `setup-github-projects` | Configura o tracker/board (Azure DevOps, Jira/Atlassian, Linear ou GitHub Projects/Issues) |
 | `setup-sonarqube-mcp` | Configura o MCP do SonarQube (via Docker) |
 | `setup-7pace` | Configura a integração com 7pace |
 | `full-setup` | Setup completo do ambiente numa máquina nova |
@@ -189,7 +189,7 @@ Symbiote-AI/
 ## Ferramentas e integrações
 
 - **Ferramentas de IA:** suporte nativo para **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor** e **VSCode + Copilot** (via wrappers + `ai-tools-matrix.md`). Outras ferramentas entram pela Receita E do `GUIA-DE-EXPANSAO.md`.
-- **Tracker / Board:** Azure DevOps, Jira/Atlassian (`setup-jira`) ou o board configurado em `.claude/PROJECT_REFERENCE.md` (ver [`docs/integracoes.md`](docs/integracoes.md); projetos sem board podem operar localmente via diário).
+- **Tracker / Board:** Azure DevOps (`setup-azure-mcp`), Jira/Atlassian (`setup-jira`), Linear (`setup-linear`), GitHub Projects/Issues (`setup-github-projects`) ou outro board configurado em `.claude/PROJECT_REFERENCE.md` (ver [`docs/integracoes.md`](docs/integracoes.md); projetos sem board podem operar localmente via diário).
 - **Qualidade:** análise estática local, como [SonarJS via ESLint](https://github.com/SonarSource/SonarJS/blob/master/packages/analysis/src/jsts/rules/README.md) em JS/TS, com SonarQube via MCP quando já configurado.
 - **Time tracking:** 7pace e Clockify (timestamps ISO 8601 com fuso explícito normalizados para UTC), adaptável a **Toggl/Harvest** conforme as instruções do `GUIA-DE-EXPANSAO.md`.
 - **Documentação:** no repo **ou** externa (Confluence/Outline/Notion) via `docs-target` — para PRs limpos.
