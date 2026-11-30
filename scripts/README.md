@@ -8,7 +8,9 @@ O helper `time-entry-interval.py`, usado pelos adaptadores 7pace e Clockify, val
 
 ### Configuração rápida (via skill)
 
-Se você usa uma ferramenta de AI compatível, invoque a skill **`/setup-7pace`** — ela guia todo o processo escolhendo onde armazenar o token (macOS Keychain, 1Password, Bitwarden ou shell config), de forma que **o token nunca passa pelo contexto do AI**.
+Se você usa uma ferramenta de AI compatível, invoque a skill **`/setup-7pace`**. Ela guia todo o processo escolhendo onde armazenar o token (macOS Keychain, 1Password, Bitwarden ou arquivo de configuração), de forma que **o token não passa pela conversa com a IA**.
+
+O que o roteiro não garante: depois do setup, o token fica exportado no ambiente do shell, e a ferramenta de IA aberta a partir dele herda a variável e pode lê-la. O `sync-7pace.sh` entrega o cabeçalho ao `curl` pela entrada padrão, fora da lista de processos, mas `bash -x` ou `set -x` imprimem o token. Os detalhes e a orientação para reduzir o risco (token de menor privilégio e validade curta, arquivo com permissão 600) estão em "O que este setup garante e o que não garante", no [`setup-7pace`](../processes/setup-7pace.md).
 
 ### Configuração manual
 
@@ -27,7 +29,7 @@ Se você usa uma ferramenta de AI compatível, invoque a skill **`/setup-7pace`*
 
    **Opção B (1Password ou Bitwarden)**: siga as opções 2 e 3 do [`setup-7pace`](../processes/setup-7pace.md). O item é criado no app do gerenciador, não com o token na linha de comando. No Bitwarden, uma função lê o token sob demanda e trava o cofre de novo, sem exportar a sessão do cofre (`BW_SESSION`) no rc.
 
-   **Opção C — Direto em `~/.zshrc`** (token plain-text num arquivo seu):
+   **Opção C — Direto em `~/.zshrc`** (token plain-text num arquivo seu; deixe o rc com `chmod 600`):
    ```bash
    export SEVENPACE_API_TOKEN='seu-token'
    export SEVENPACE_BASE_URL='https://<SEVENPACE_ORG>.timehub.7pace.com'

@@ -5,13 +5,32 @@ description: "Use quando o MCP Server do SonarQube não estiver configurado, ou 
 
 # Setup SonarQube MCP
 
-Configura o MCP Server oficial do SonarQube para que a ferramenta de AI em uso possa analisar qualidade de código durante o code review. O token é mantido **fora do contexto do AI** via variável de ambiente.
+Configura o MCP Server oficial do SonarQube para que a ferramenta de AI em uso possa analisar qualidade de código durante o code review. O token chega ao MCP por variável de ambiente, sem passar pela conversa com a IA. A seção abaixo diz o que isso garante e o que não garante.
 
 ## ⚠️ Regra crítica de segurança
 
-**O usuário NUNCA deve colar o token na conversa com o AI.** O token transita apenas entre o usuário, o terminal e o destino final (Keychain, secret manager ou shell config). O config do MCP referencia `${SONARQUBE_TOKEN}` por nome, sem o valor.
+**O usuário NUNCA deve colar o token na conversa com o AI.** Você digita ou cola o token só no seu terminal, rumo ao destino final (Keychain, secret manager ou arquivo de configuração do shell). O config do MCP referencia `${SONARQUBE_TOKEN}` por nome, sem o valor.
 
 Se em qualquer momento o usuário oferecer colar o token na conversa, **recusar** e redirecioná-lo a fazer no próprio terminal.
+
+## O que este setup garante e o que não garante
+
+Garante:
+
+- O token não passa pela conversa. Você o cola num prompt do terminal (`security ... -w`, com o `-w` por último), no app do gerenciador de senhas ou no seu rc.
+- A config do MCP guarda só o nome `${SONARQUBE_TOKEN}`, não o valor.
+
+Não garante:
+
+- Que a IA não tenha acesso ao token. Por desenho, a ferramenta de IA precisa herdar `SONARQUBE_TOKEN` do shell para repassá-lo ao MCP (Passo 6). Qualquer comando que ela rode pode ler o valor, por exemplo com `printenv`.
+- Na opção 4, o token fica em texto puro no rc, que qualquer processo do seu usuário lê.
+- No Keychain, o item criado pelo `security` deixa o próprio `security` lê-lo sem aviso (ver `man security`), então qualquer processo do seu usuário que rode `security find-generic-password` também lê o token.
+
+Para reduzir o risco:
+
+- Gere o token com a validade mais curta que for prática (campo **Expires in** no Passo 1) e, se der, com um usuário que só enxergue os projetos de que você precisa. Revogue o token quando parar de usar e troque-o se ele aparecer numa conversa, num log ou num arquivo versionado.
+- Prefira o Keychain ou um gerenciador de senhas ao texto puro. Se o token ficar no rc, deixe o rc com permissão 600 (`chmod 600 ~/.zshrc`).
+- Não rode `env`, `printenv`, `set -x` nem `bash -x` com o token carregado, e não peça à IA que abra o rc.
 
 ## Pré-requisitos
 
@@ -27,7 +46,7 @@ Apresente ao usuário:
 > 2. Em **Generate Tokens**, preencha:
 >    - **Name:** `<sua-ferramenta-de-ai>` (ex: "Claude Code SonarQube MCP")
 >    - **Type:** User Token
->    - **Expires in:** escolha a duração desejada
+>    - **Expires in:** escolha a menor duração que for prática
 > 3. Clique em **Generate** e copie o token (formato: `squ_` seguido de 40 caracteres hex)
 >
 > **Não cole o token nesta conversa.** Você vai colá-lo no seu terminal nos próximos passos.
@@ -41,7 +60,7 @@ Perguntar ao usuário:
 > 1. **macOS Keychain** — encrypted at rest, integrado ao OS (recomendado para macOS)
 > 2. **1Password CLI (`op`)**
 > 3. **Bitwarden CLI (`bw`)**
-> 4. **Direto em `~/.zshrc`** — token plain-text num arquivo seu (não passa pelo AI mesmo assim)
+> 4. **Direto em `~/.zshrc`**: token em texto puro no rc. Não passa pela conversa, mas abrir o rc num editor com IA mostra o valor
 > 5. **Outro secret manager** — me diga qual
 
 Aguardar resposta e prosseguir apenas com a opção escolhida.
@@ -104,7 +123,7 @@ Aguardar resposta e prosseguir apenas com a opção escolhida.
 > 3. Adicione ao `~/.zshrc` a função abaixo. Ela não lê nada ao abrir o shell: você a chama quando precisar do token.
 >
 > ```bash
-> # SonarQube MCP — token via Bitwarden, carregado sob demanda
+> # SonarQube MCP: token via Bitwarden, carregado sob demanda
 > carregar_sonarqube() {
 >   local sessao
 >   sessao="$(bw unlock --raw)" || return 1
@@ -131,7 +150,12 @@ Aguardar resposta e prosseguir apenas com a opção escolhida.
 > export SONARQUBE_URL='https://<SONARQUBE_URL>'
 > ```
 >
-> Recarregue: `source ~/.zshrc`
+> Deixe o rc legível só por você e recarregue:
+>
+> ```bash
+> chmod 600 ~/.zshrc
+> source ~/.zshrc
+> ```
 >
 > **Para Windows (PowerShell):** edite `$PROFILE` usando `$env:SONARQUBE_TOKEN = '...'`.
 
@@ -203,7 +227,7 @@ Se ambos os testes passaram:
 > **Onde está o token:** [Keychain / 1Password / Bitwarden / ~/.zshrc]
 > **Env vars:** `SONARQUBE_TOKEN`, `SONARQUBE_URL`
 > **Config MCP:** gerada via ferramenta oficial, referencia `${SONARQUBE_TOKEN}` (sem valor literal)
-> **AI nunca viu o valor do token.**
+> **O token não passou pela conversa.** Ele fica exportado no ambiente da ferramenta de IA, que o repassa ao MCP e pode lê-lo. Veja "O que este setup garante e o que não garante" para reduzir o risco.
 >
 > O processo `phase-code-review` agora pode analisar arquivos modificados via SonarQube.
 
@@ -213,7 +237,7 @@ Se ambos os testes passaram:
 | ---------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `401 Unauthorized`                       | Token inválido/expirado ou env var não chegou ao MCP     | `[[ -n "$SONARQUBE_TOKEN" ]]` no terminal; gerar novo token se necessário; reiniciar ferramenta de AI |
 | `403 Forbidden`                          | Permissões insuficientes                                 | Verificar permissões do usuário no SonarQube                                                     |
-| MCP tools `mcp__sonarqube__*` ausentes   | Ferramenta de AI não foi reiniciada / env não passou     | Fechar e reabrir a partir de terminal com env vars; conferir `printenv \| grep SONAR` no terminal |
+| MCP tools `mcp__sonarqube__*` ausentes   | Ferramenta de AI não foi reiniciada / env não passou     | Fechar e reabrir a partir de terminal com env vars; conferir com o teste do Passo 4 (o `printenv` mostraria o token) |
 | `Connection refused`                     | Sem acesso ao on-premise                                 | VPN do time pode ser necessária                                                                  |
 
 ## Capacidades cobertas

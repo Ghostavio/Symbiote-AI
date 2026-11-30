@@ -18,9 +18,12 @@
 # AUTH (em ordem de preferência):
 #   1. Variáveis de ambiente já exportadas no shell:
 #        SEVENPACE_API_TOKEN, SEVENPACE_BASE_URL (recomendado).
-#      Token NUNCA passa pelo AI/scripts intermediários.
+#      O token não passa pela conversa com a IA, e o script o entrega
+#      ao curl pela entrada padrão, fora da lista de processos. A
+#      variável continua no ambiente da sessão, que a ferramenta de IA
+#      herda. Ver processes/setup-7pace.md.
 #      Setup via skill `setup-7pace` que oferece macOS Keychain,
-#      1Password, Bitwarden ou direto em ~/.zshrc.
+#      1Password, Bitwarden ou arquivo ~/.7pace.
 #
 #   2. (Legacy) Arquivo .claude/integrations/timetracking/.env
 #      Mantido pra retrocompat — recomendado migrar pra opção 1.
@@ -109,7 +112,7 @@ if ! $DRY_RUN; then
   if [[ -z "${SEVENPACE_API_TOKEN:-}" ]]; then
     echo "[7pace] ERRO — SEVENPACE_API_TOKEN não configurado." >&2
     echo "  Recomendado: rode a skill /setup-7pace que oferece macOS Keychain," >&2
-    echo "  1Password, Bitwarden ou export direto em ~/.zshrc (token nunca passa pelo AI)." >&2
+    echo "  1Password, Bitwarden ou arquivo ~/.7pace (o token não passa pela conversa)." >&2
     echo "  Alternativa rápida (não-segura): export SEVENPACE_API_TOKEN='seu-token'." >&2
     exit 1
   fi

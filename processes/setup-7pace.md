@@ -5,13 +5,36 @@ description: "Use quando a integração com 7pace Timetracker não estiver confi
 
 # Setup 7pace Timetracker
 
-Configura o token do 7pace como variável de ambiente, mantendo o token **fora do contexto do AI**. O script `scripts/sync-7pace.sh` lê o token diretamente do env var, sem nunca passar pelo agente.
+Configura o token do 7pace como variável de ambiente, sem que ele passe pela conversa com a IA. O script `scripts/sync-7pace.sh` lê o token dessa variável. A seção abaixo diz o que isso garante e o que não garante.
 
 ## ⚠️ Regra crítica de segurança
 
-**O usuário NUNCA deve colar o token na conversa com o AI.** Toda manipulação do token acontece no terminal do usuário. A AI orienta os passos, mas o valor do token só transita entre o usuário, o terminal e o destino final (Keychain, secret manager ou shell config).
+**O usuário NUNCA deve colar o token na conversa com o AI.** Toda manipulação do token acontece no terminal do usuário. A IA orienta os passos, e o valor do token você digita ou cola só no seu terminal, rumo ao destino final (Keychain, secret manager ou arquivo de configuração).
 
 Se em qualquer momento o usuário oferecer colar o token na conversa, **recusar** e redirecioná-lo a fazer no próprio terminal seguindo os passos abaixo.
+
+## O que este setup garante e o que não garante
+
+Garante:
+
+- O token não passa pela conversa. Você o cola num prompt do terminal ou no app do gerenciador de senhas. O `setup-7pace.sh` e o `setup-7pace.ps1` escondem o que você digita, e o `security ... -w`, com o `-w` por último, pergunta o valor. Nesses caminhos o token não fica no histórico do shell.
+- Os comandos que a IA roda citam a variável pelo nome (`$SEVENPACE_API_TOKEN`). O valor não aparece no texto do comando nem na saída dos scripts do kit.
+- O `sync-7pace.sh` entrega o cabeçalho com o token ao `curl` pela entrada padrão, então o token não aparece na lista de processos (`ps`) durante o envio.
+- No modo arquivo, o `~/.7pace` é criado com permissão 600, e só o seu usuário o lê.
+
+Não garante:
+
+- Que a IA não tenha acesso ao token. Ele fica exportado no ambiente do shell, e a ferramenta de IA aberta a partir desse shell herda a variável. Qualquer comando que ela rode pode ler o valor, por exemplo com `printenv`.
+- No modo arquivo, o `~/.7pace` guarda o token em texto puro. A permissão 600 barra os outros usuários comuns da máquina, não os processos do seu usuário, e a ferramenta de IA roda como você.
+- No Keychain, o `~/.7pace` guarda só o comando que lê o item, mas o valor lido vai para o ambiente do mesmo jeito. O item criado pelo `security` deixa o próprio `security` lê-lo sem aviso (ver `man security`), então qualquer processo do seu usuário que rode `security find-generic-password` também lê o token.
+- Depuração com `bash -x` ou `set -x` imprime os comandos já expandidos, com o token.
+
+Para reduzir o risco:
+
+- Gere o token com o menor privilégio e a validade mais curta que o 7pace permitir. Revogue o token quando parar de usar e troque-o se ele aparecer numa conversa, num log ou num arquivo versionado.
+- Prefira o Keychain ou um gerenciador de senhas ao texto puro, e mantenha o `~/.7pace` com permissão 600.
+- Não rode `env`, `printenv`, `set -x` nem `bash -x` com o token carregado, e não peça à IA que abra o `~/.7pace`, o rc ou um `.env`.
+- Depois de colar o token, copie outra coisa: a área de transferência pode ser lida por qualquer processo do seu usuário.
 
 ## Passo 1 — Gerar token
 
@@ -32,7 +55,7 @@ Perguntar ao usuário:
 > 1. **macOS Keychain** — encrypted at rest, integrado ao OS (recomendado para macOS)
 > 2. **1Password CLI (`op`)** — se você já tem conta 1Password
 > 3. **Bitwarden CLI (`bw`)** — alternativa gratuita open-source
-> 4. **Script de configuração** — armazena o token em `~/.7pace` e dá `source` dele no `~/.zshrc`/`~/.bashrc`. Mais robusto que colocar o token direto no rc: se você abrir o rc em uma IDE com AI, a chave não é exposta porque vive num arquivo separado que você nunca abre.
+> 4. **Script de configuração**: grava o token em `~/.7pace` (ou, no macOS, no Keychain) e dá `source` desse arquivo no `~/.zshrc`/`~/.bashrc`. O rc não guarda o token, então abrir o rc num editor com IA não mostra o valor.
 > 5. **Outro secret manager** — me diga qual e eu te oriento
 
 Aguardar a resposta antes de prosseguir. Para o passo 3, seguir apenas a opção escolhida.
@@ -105,7 +128,7 @@ Apresentar ao usuário:
 > 3. Edite seu `~/.zshrc` adicionando a função abaixo. Ela não lê nada ao abrir o shell: você a chama quando precisar do token.
 >
 > ```bash
-> # 7pace Timetracker — token via Bitwarden, carregado sob demanda
+> # 7pace Timetracker: token via Bitwarden, carregado sob demanda
 > carregar_7pace() {
 >   local sessao
 >   sessao="$(bw unlock --raw)" || return 1
@@ -138,8 +161,10 @@ Apresentar ao usuário:
 >    encrypted at rest — `~/.7pace` contém apenas `security find-generic-password`,
 >    não o token) ou **(b) arquivo plain-text em `~/.7pace`** (chmod 600).
 >    **Em Linux/WSL**: usa direto o arquivo plain-text.
-> 3. Pedir o token interativamente (input oculto, não fica no histórico)
-> 4. Gravar conforme a escolha (Keychain ou `~/.7pace`)
+> 3. Pedir a base URL e o token. No Keychain, quem pede o token é o próprio
+>    `security` (o `-w` vai por último, sem valor); no arquivo, o script pede com
+>    input oculto. Nos dois casos o token não fica no histórico do shell.
+> 4. Gravar conforme a escolha (Keychain ou `~/.7pace`), com aspas escapadas
 > 5. Adicionar a linha `source ~/.7pace` no seu `~/.zshrc` ou `~/.bashrc`
 >
 > Depois do script, recarregue: `source ~/.zshrc` (ou abra novo terminal).
@@ -158,10 +183,12 @@ Apresentar ao usuário:
 >
 > Se você usa WSL ao invés do PowerShell nativo, rode o `.sh` dentro do WSL.
 
-**Vantagem (em qualquer OS):** se você um dia abrir o `~/.zshrc`/`$PROFILE` em uma
-IDE com AI, a chave não é exposta — vive num arquivo separado (`~/.7pace` ou
-`$HOME\.7pace.ps1`) que você nunca abre. A IDE/AI lê apenas o rc/profile, não
-navega recursivamente para arquivos `source`-ed.
+**O que o arquivo separado muda (em qualquer OS):** o `~/.zshrc` e o `$PROFILE` não
+guardam o token, então abrir esses arquivos num editor com IA não mostra o valor.
+O arquivo separado (`~/.7pace` ou `$HOME\.7pace.ps1`) continua legível por qualquer
+processo do seu usuário, inclusive a ferramenta de IA, e o token fica exportado no
+ambiente do shell. Não peça à IA que abra esse arquivo. Ver "O que este setup
+garante e o que não garante", no início desta página.
 
 ### Opção 5: Outro secret manager
 
@@ -195,14 +222,14 @@ Se algum sair como "NÃO está visível":
 Validar que o token funciona contra a API do 7pace:
 
 ```bash
-curl -s -o /dev/null -w "HTTP %{http_code}\n" \
-  -H "Authorization: Bearer $SEVENPACE_API_TOKEN" \
+printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | \
+  curl -s -o /dev/null -w "HTTP %{http_code}\n" -H @- \
   "$SEVENPACE_BASE_URL/api/odata/v3.2/workLogsOnly?\$top=1"
 ```
 
 Esperado: `HTTP 200`. Se 401: token inválido (regenerar). Se 403: permissões. Se outro: VPN ou conectividade.
 
-> **Nota:** a variável `$SEVENPACE_API_TOKEN` aqui é expandida pelo shell antes do AI ver, então o AI ainda não vê o valor.
+> **Nota:** o comando cita `$SEVENPACE_API_TOKEN` pelo nome, e o cabeçalho chega ao `curl` pela entrada padrão (`-H @-`). O valor não aparece no texto do comando, na saída nem na lista de processos. Ele continua no ambiente da sessão (ver "O que este setup garante e o que não garante").
 
 ## Passo 6 — Teste end-to-end (criar + deletar worklog)
 
@@ -220,8 +247,9 @@ Antes de rodar, identificar um **work item de teste** (`<TEST_WI>`):
 TEST_WI=<TEST_WI>
 
 # Criar (timestamp ISO 8601 com fuso explícito, length em segundos)
-RESPONSE=$(curl -s -X POST \
-  -H "Authorization: Bearer $SEVENPACE_API_TOKEN" \
+# O cabeçalho com o token vai pela entrada padrão (-H @-), fora do ps
+RESPONSE=$(printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | curl -s -X POST \
+  -H @- \
   -H "Content-Type: application/json" \
   "$SEVENPACE_BASE_URL/api/rest/workLogs?api-version=3.2" \
   -d "{
@@ -235,8 +263,8 @@ ID=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin).
 echo "Worklog criado: $ID"
 
 # Deletar
-curl -s -o /dev/null -w "Delete HTTP %{http_code}\n" -X DELETE \
-  -H "Authorization: Bearer $SEVENPACE_API_TOKEN" \
+printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | \
+  curl -s -o /dev/null -w "Delete HTTP %{http_code}\n" -X DELETE -H @- \
   "$SEVENPACE_BASE_URL/api/rest/workLogs/$ID?api-version=3.2"
 ```
 
@@ -248,9 +276,9 @@ Se tudo passou:
 
 > Setup do 7pace concluído.
 >
-> **Onde está o token:** [escolha do usuário — Keychain / 1Password / Bitwarden / ~/.zshrc]
+> **Onde está o token:** [escolha do usuário: Keychain / 1Password / Bitwarden / ~/.7pace / ~/.zshrc]
 > **Env vars exportadas:** `SEVENPACE_API_TOKEN`, `SEVENPACE_BASE_URL`
-> **AI nunca viu o valor do token.**
+> **O token não passou pela conversa.** Ele fica exportado no ambiente do shell e da ferramenta de IA aberta a partir dele, que pode lê-lo. Veja "O que este setup garante e o que não garante" para reduzir o risco.
 >
 > Como usar:
 > ```bash
