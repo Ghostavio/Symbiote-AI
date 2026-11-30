@@ -136,7 +136,7 @@ A fusão pendente vale para `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copi
 O `install-manifest.json` classifica cada arquivo rastreado do kit em uma, e só uma, destas listas:
 
 - `install`: vai para o projeto (processos, invólucros das ferramentas, `AGENTS.md`, `GEMINI.md`, a referência do projeto, as configurações das ferramentas, os modelos, os documentos de `docs/`, os scripts de horas e a checagem de escopo);
-- `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, o validador e o próprio instalador);
+- `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, o validador, o próprio instalador e esta lista);
 - `adapters`: os adaptadores, que só entram quando escolhidos com `--adaptador`.
 
 A lista `merge` traz os caminhos que o plano marca como fusão pendente. O `validate-kit.py` reprova um arquivo rastreado que não esteja em nenhuma lista, ou que esteja em mais de uma, e uma entrada de `install` que não corresponda a nenhum arquivo. Ao criar um arquivo no kit, classifique-o.
