@@ -1,6 +1,6 @@
 # Aprendizados — Desenvolvimento Assistido por IA "Agressivo"
 
-> Lições generalizadas de uma implementação grande conduzida com IA (workflow brainstorm → spec → design → plano → subagent-driven development). São diretrizes destiladas e neutras de stack/empresa — os exemplos concretos foram trocados por princípios reutilizáveis. Os números entre colchetes mapeiam para os **Princípios** em [`../processes/start-workflow.md`](../processes/start-workflow.md).
+> Lições para desenvolvimento assistido por IA no fluxo brainstorm → spec → design → plano → subagent-driven development. Cada seção descreve um problema comum nesse tipo de trabalho e a recomendação para evitá-lo. Os números entre colchetes mapeiam para os **Princípios** em [`../processes/start-workflow.md`](../processes/start-workflow.md).
 
 ---
 

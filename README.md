@@ -6,7 +6,7 @@
 
 O Symbiote-AI se integra a projetos novos ou existentes e amplia o que a equipe já faz com desenvolvimento assistido por IA. O kit oferece processos portáteis para iniciar trabalho, levantar requisitos, escrever especificações, revisar código, sincronizar horas e acompanhar tarefas no board. Funciona nativamente com **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor** e **VSCode + Copilot**.
 
-> Extraído e generalizado de um workflow real de um time de produto. O core é **neutro de stack**, os dados específicos de projeto usam **placeholders** (`<...>`) e especializações por tecnologia vivem como **adaptadores opcionais** em [`adapters/`](adapters/README.md).
+> O kit é um conjunto de processos em Markdown que o agente lê e segue, com invólucros finos para cada ferramenta de IA, um validador de consistência e scripts de apoio. O core é **neutro de stack**, os dados específicos de projeto usam **placeholders** (`<...>`) e especializações por tecnologia vivem como **adaptadores opcionais** em [`adapters/`](adapters/README.md).
 
 ## Filosofia (por que isto é portátil)
 
