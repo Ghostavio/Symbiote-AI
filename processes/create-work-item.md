@@ -86,7 +86,7 @@ Regras de redação do formato sugerido:
 
 ## 4. Tarefas padrão
 
-Quando a convenção do time definir tarefas padrão por tipo de item (por exemplo, uma primeira tarefa de análise em bugs ou uma última tarefa de evidência), crie-as junto com o item. Sem convenção, liste as ações concretas da entrega. É aceitável antecipar todas ao criar o item ou acrescentá-las conforme o progresso revela necessidades.
+Quando a convenção do time definir tarefas padrão por tipo de item, crie-as junto com o item. Sem convenção, liste as ações concretas da entrega. É aceitável antecipar todas ao criar o item ou acrescentá-las conforme o progresso revela necessidades.
 
 Se o time separa protótipo e entrega de produção em itens diferentes, siga a regra registrada na referência do projeto.
 
@@ -204,7 +204,7 @@ Registrar que não há item vinculado. Para registro de horas, aplique as regras
 ## 7. Casos especiais
 
 ### Componente compartilhado descoberto durante uma feature
-Siga a convenção do time para o item pai de componentes compartilhados (ex.: uma Feature de melhorias gerais, em vez da Feature em curso). Sem convenção, pergunte ao usuário onde vincular antes de mover.
+Siga a convenção do time para o item pai de componentes compartilhados. Sem convenção, pergunte ao usuário onde vincular antes de mover.
 
 ### Discussão vs. Tasks
 Quando houver um esforço/ação, criar uma **Task** ao invés de usar os comentários do item (no Azure DevOps, a seção `Discussion`). Comentários são para detalhes adicionais relevantes que não comportam uma Task própria.

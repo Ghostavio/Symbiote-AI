@@ -43,7 +43,7 @@ Esta informação será usada por todos os processos que criam/buscam work items
 Após configurar e (se necessário) reiniciar a ferramenta, validar que a integração funciona. Cada ferramenta expõe os mesmos verbos sob nomes diferentes; faça duas operações de leitura simples:
 
 1. **Listar projetos da organização** — deve retornar o projeto escolhido no Passo 2 (`<AZURE_PROJECT>`) entre os resultados
-2. **Buscar um work item conhecido** — pedir ao usuário um ID que ele conheça (ex: o WI de "Outras Atividades" da equipe, ou qualquer WI ativo no Board); a operação deve retornar os dados do work item
+2. **Buscar um work item conhecido** — pedir ao usuário um ID que ele conheça (ex: qualquer WI ativo no Board); a operação deve retornar os dados do work item
 
 Se ambas funcionarem, a integração está OK.
 
@@ -74,4 +74,4 @@ Os nomes exatos das ferramentas (ex: `mcp__azure-devops__wit_create_work_item` n
 - **Projeto principal:** `<AZURE_PROJECT>` (escolhido no Passo 2)
 - **Área:** `<AREA_PATH>` (escolhida no Passo 2)
 
-> IDs específicos de work items (Feature umbrella, WI de "Outras Atividades", etc.) variam por equipe/projeto e devem ser armazenados no mecanismo de memória/contexto da ferramenta de AI em uso (não hardcoded nesta skill).
+> IDs específicos de work items variam por equipe/projeto e devem ser armazenados no mecanismo de memória/contexto da ferramenta de AI em uso (não hardcoded nesta skill).

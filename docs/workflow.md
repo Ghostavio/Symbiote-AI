@@ -54,7 +54,7 @@ Ver seção 4 abaixo.
 
 Ajustes visuais e de UX feitos iterativamente com feedback do usuário. Usar **Playwright MCP** para validação visual antes de commitar ajustes CSS.
 
-> Se o time separa o protótipo da entrega de produção em itens diferentes, registre o polimento conforme a convenção da referência do projeto. O [exemplo de convenções](../templates/convencoes-work-items.exemplo.md) mostra uma forma de fazer isso.
+> Se o time separa o protótipo da entrega de produção em itens diferentes, registre o polimento conforme a convenção da referência do projeto.
 
 ---
 

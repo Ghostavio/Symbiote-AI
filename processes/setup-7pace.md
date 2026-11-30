@@ -249,7 +249,7 @@ O teste registra horas e apaga um lançamento, duas ações da [política de aut
 
 Antes de rodar, identificar um **work item de teste** (`<TEST_WI>`):
 
-1. Consultar o mecanismo de memória/contexto da ferramenta de AI por um WI de "Outras Atividades" / Daily container já registrado
+1. Consultar o mecanismo de memória/contexto da ferramenta de AI por um work item container já registrado (o item que o time reserva para atividades sem item específico)
 2. Se não encontrar, perguntar ao usuário:
    > Qual ID de work item o teste pode usar? Ele cria uma entrada de teste e a apaga em seguida, então não fica nenhum registro.
 
