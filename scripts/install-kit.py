@@ -1106,7 +1106,8 @@ def parse_record(raw: bytes) -> Record:
     formato = data.get("formato") if isinstance(data, dict) else None
     if type(formato) is int and formato > RECORD_FORMAT:
         raise RecordError(
-            f"é de um formato mais novo ({formato}) do que este instalador lê ({RECORD_FORMAT}); use um kit mais novo"
+            f"é de um formato mais novo ({_shown(formato)}) do que este instalador lê ({RECORD_FORMAT}); "
+            "use um kit mais novo"
         )
     problems = record_problems(data)
     if problems:

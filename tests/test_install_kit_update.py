@@ -589,6 +589,12 @@ class UntrustedRecordTests(TempCase):
     def test_a_record_of_a_newer_format_asks_for_a_newer_kit(self):
         self.assert_refused(valid_record(formato=2), says="mais novo")
 
+    def test_a_huge_format_number_does_not_flood_the_message(self):
+        with self.assertRaises(installer.RecordError) as caught:
+            installer.parse_record(valid_record(formato=int("9" * 3000)))
+        self.assertIn("mais novo", str(caught.exception))
+        self.assertLess(len(str(caught.exception)), 500)
+
     def test_a_record_with_missing_unknown_or_repeated_keys_is_refused(self):
         data = json.loads(valid_record())
         for key in ("formato", "kit", "adaptadores", "arquivos"):
