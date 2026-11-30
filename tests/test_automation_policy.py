@@ -192,6 +192,7 @@ POLICY_RULES = (
             "Ele explica que a política é gravada quando o `simbiose` gera a referência e oferece rodá-lo;",
             "lá, o valor pedido entra como resposta na pergunta da política.",
             "O agente já segue na conversa um pedido que deixa a linha mais restrita.",
+            "No repositório do próprio kit, o modelo nunca é gerado, e vale a nota do topo dele.",
         ),
         (
             "While the project's reference has not been generated, the project has no `.claude/PROJECT_REFERENCE.md`, or has only the kit's model in it, with the note at the top saying the file is generated per project.",
@@ -199,7 +200,7 @@ POLICY_RULES = (
             "It explains that the policy is recorded when `simbiose` generates the reference, and offers to run it;",
             "there, the requested value becomes the answer to the policy question.",
             "The agent follows a request that makes a row stricter right away, in the conversation.",
-            "In the kit's own repository, the note at the top of this file applies.",
+            "In the kit's own repository, the model is never generated, and the note at its top applies.",
         ),
     ),
 )
@@ -260,12 +261,14 @@ CONTRIBUTING_RULES = (
         (
             "As demais linhas seguem o padrão do kit.",
             "Um ajuste pedido ao agente neste repositório segue as regras de [Como ajustar um valor](templates/project-reference.template.md#como-ajustar-um-valor) e é gravado nesta seção, nas duas metades deste guia, nunca no modelo nem no template.",
+            "O parágrafo sobre a referência não gerada não vale aqui, porque o modelo deste repositório nunca é gerado.",
             "Esta seção não vai para os projetos:",
             "o `CONTRIBUTING.md` fica na lista `kit_only` do [`scripts/install-manifest.json`](scripts/install-manifest.json).",
         ),
         (
             "The other rows follow the kit's defaults.",
             "A change asked of the agent in this repository follows the rules in [How to change a value](.claude/PROJECT_REFERENCE.md#how-to-change-a-value) and is recorded in this section, in both halves of this guide, never in the model or the template.",
+            "The paragraph about a reference that has not been generated does not apply here, because this repository's model is never generated.",
             "This section does not reach projects:",
             "`CONTRIBUTING.md` is in the `kit_only` list of [`scripts/install-manifest.json`](scripts/install-manifest.json).",
         ),
@@ -416,6 +419,7 @@ class AdjustingTests(RuleAssertions):
         template, model = policy_sections()
         for pt, en in POLICY_RULES:
             with self.subTest(regra=pt[0]):
+                self.assertEqual(len(pt), len(en), "as duas línguas dizem a regra com o mesmo número de frases")
                 self.assert_unit(pt, template, "template")
                 self.assert_unit(en, model, "modelo")
 
@@ -443,6 +447,7 @@ class KitRepositoryTests(RuleAssertions):
         contributing = CONTRIBUTING.read_text(encoding="utf-8")
         for pt, en in CONTRIBUTING_RULES:
             with self.subTest(regra=pt[0]):
+                self.assertEqual(len(pt), len(en), "as duas metades dizem a regra com o mesmo número de frases")
                 self.assert_unit(pt, contributing, "CONTRIBUTING.md, metade em pt-BR")
                 self.assert_unit(en, contributing, "CONTRIBUTING.md, metade em inglês")
 
