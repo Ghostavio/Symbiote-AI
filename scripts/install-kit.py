@@ -307,7 +307,14 @@ Como funciona:
 
   Com um kit mais antigo ou de outro ramo que o que gravou o registro,
   nada é gravado, com ou sem --atualizar: nem arquivo novo, nem trocado,
-  nem o registro. Use um kit que tenha o commit do registro.
+  nem o registro. Use um kit que tenha o commit do registro. Num clone
+  raso ou parcial, o kit conta como mais antigo quando o git o acha no
+  histórico do commit do registro. Quando a relação não pode ser
+  calculada, como num kit sem histórico, o --aplicar mantém o commit do
+  registro, que protege contra a volta a uma versão antiga, e anota à
+  parte a versão deste kit, em kit_nao_conferido. O commit do registro só
+  avança. Se ele foi reescrito (amend, rebase ou squash) e não existe em
+  kit nenhum, veja "O kit diante do registro" no scripts/README.md.
 
   Conflitos e fusões pendentes ficam para o processo integrar, com a sua
   aprovação. AGENTS.md, CLAUDE.md, GEMINI.md, as instruções do Copilot, as
@@ -316,7 +323,8 @@ Como funciona:
   projeto tirou não volta, mesmo que o caminho saia do kit e volte depois.
   No arquivo de um adaptador, essa marca vale enquanto o adaptador está no
   registro: ao tirá-lo com --trocar-adaptadores, as marcas dos arquivos
-  dele saem junto, e uma nova escolha do adaptador os traz como novos.
+  dele saem junto, e uma nova escolha do adaptador traz como novos todos
+  os arquivos dele que faltam no projeto.
 
   Com registro, os adaptadores são os dele. Para mudar, liste com
   --adaptador todos os que o projeto deve ter e acrescente
@@ -327,7 +335,10 @@ Como funciona:
   Um arquivo do kit cujo caminho o registro não aceita, como um nome com
   dois pontos ou barra invertida, com espaço ou ponto no fim, com < > " | ? *
   ou com um nome que o Windows reserva (CON, NUL, COM1...), fica bloqueado
-  e não é copiado.
+  e não é copiado. Num registro gravado por um instalador anterior, um
+  caminho com espaço ou ponto no fim, com < > " | ? * ou com um nome
+  reservado fica de lado: o instalador não o usa, e o registro seguinte
+  sai sem ele.
 
 Códigos de saída:
   0  sem conflito, bloqueio nem fusão pendente; no plano, pode haver arquivos novos a copiar ou atualizáveis a trocar
@@ -2363,6 +2374,8 @@ def _relation_lines(plan: Plan) -> list[str]:
             "  antigo ou de outro ramo. Nada deste kit é gravado no projeto: os novos ficam bloqueados, o que",
             "  difere do kit fica como conflito, e o --aplicar não grava nenhum arquivo nem o registro. Para",
             f"  instalar ou atualizar, use um kit que tenha esse commit. O registro foi gravado {where}.",
+            "  Se esse commit foi reescrito (amend, rebase ou squash) e não existe em kit nenhum, veja a",
+            '  saída em "O kit diante do registro", no scripts/README.md do kit.',
         ]
     if plan.kit_relation != RELATION_UNKNOWN:
         return []

@@ -1068,6 +1068,7 @@ class PathsTheRecordRefusesTests(TempCase):
         _, out, _ = run_cli("--help")
         self.assertIn("cujo caminho o registro não aceita", out)
         self.assertIn("fica bloqueado", out)
+        self.assertIn("instalador anterior", " ".join(out.split()))
 
 
 GUIA_V2 = b"guia v2\nlinha dois\nlinha tres\n"
@@ -2309,6 +2310,41 @@ class OlderKitWritesNothingTests(TempCase):
                     _, out, _ = run_cli(str(self.dest), *extra, kit_root=kit)
                     self.assertIn("Aviso: o commit do kit que gravou o registro não está no histórico deste kit", out)
                     self.assertNotIn("não há como saber", out)
+
+    def test_a_rewritten_record_commit_has_a_documented_way_out(self):
+        # O commit do registro foi reescrito, como num amend, e não existe em kit nenhum: até um kit mais
+        # novo aparece como mais antigo ou de outro ramo. O plano aponta a saída, e ela funciona.
+        git(self.kit.root, "tag", "-d", "v3")
+        git(self.kit.root, *COMMITTER, "commit", "-q", "--amend", "--no-verify", "-m", "v3 reescrito")
+        self.kit.write("docs/v4.md", b"v4\n")
+        self.kit.commit("v4")
+        code, data, files = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(data["kit_frente_ao_registro"], "mais_antigo_ou_outro_ramo")
+        self.assertEqual(files["docs/v4.md"]["situacao"], installer.STATUS_BLOCKED)
+        for extra in ((), ("--atualizar",)):
+            with self.subTest(modo=extra):
+                _, out, _ = run_cli(str(self.dest), *extra, kit_root=self.kit.root)
+                self.assertIn("Se esse commit foi reescrito", out)
+                self.assertIn("O kit diante do registro", out)
+        _, out, _ = run_cli("--help")
+        self.assertIn("reescrito", out)
+        # A saída: depois de conferir o projeto, o commit do registro vira null, e o kit seguinte grava o dele.
+        record = read_record(self.dest)
+        record["kit"]["commit"] = None
+        write(self.dest, RECORD, json.dumps(record).encode("utf-8"))
+        code, data, files = run_json(str(self.dest), "--atualizar", "--aplicar", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertTrue(files["docs/v4.md"]["copiado"])
+        self.assertEqual(read_record(self.dest)["kit"]["commit"], self.kit.head())
+        _, data, _ = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(data["kit_frente_ao_registro"], "mesmo_commit")
+
+    def test_help_says_how_a_kit_without_history_keeps_the_reference(self):
+        _, out, _ = run_cli("--help")
+        for word in ("mantém o commit do registro", "kit_nao_conferido", "só avança", "clone raso ou parcial"):
+            with self.subTest(palavra=word):
+                self.assertIn(word, " ".join(out.split()))
 
     def test_the_plan_says_the_kit_without_history_keeps_the_reference(self):
         zip_v2 = copy_without_git(self.clone_at("v2"), self.tmp / "zip-v2")
