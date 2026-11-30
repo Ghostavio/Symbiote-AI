@@ -160,6 +160,8 @@ O registro vem do projeto, e o instalador o lê como entrada não confiável. Um
 
 Com registro, os adaptadores são os dele, e um `--adaptador` com outra lista é recusado. Para mudar, liste com `--adaptador` todos os que o projeto deve ter e acrescente `--trocar-adaptadores`; sozinho, ele tira todos. Os arquivos de um adaptador que saiu da escolha aparecem como saiu do kit e ficam no projeto.
 
+Sem registro, o padrão é nenhum adaptador, e o instalador não escolhe sozinho os que o projeto já tem. O plano mostra os adaptadores do kit que o projeto tem em `adapters/<categoria>/<id>/adapter.json` e que ficam fora da escolha, com a opção que os inclui: sem registro, um `--adaptador` para cada um; com registro, a lista inteira com `--trocar-adaptadores`.
+
 ### O modo de atualizar
 
 Com `--atualizar`, o plano separa, entre os arquivos que existem com conteúdo diferente do kit, os atualizáveis, que o projeto não mexeu, dos conflitos. Com `--aplicar`, o instalador copia os novos, troca os atualizáveis e grava o registro.
@@ -217,7 +219,7 @@ O validador fica no kit porque confere a montagem do próprio kit. Num projeto q
 
 Personalizado, removido pelo projeto e saiu do kit não mudam o código: não pedem nada do instalador. O código não diz quantos arquivos faltam copiar ou trocar. Com `--json`, o `contagem.novo` e o `contagem.atualizavel` do plano dizem quantos o `--aplicar` copiaria e trocaria. O código 3 continua depois da fusão, porque o instalador não sabe se ela foi feita: num projeto com `.gitignore`, ou com um `AGENTS.md` diferente do kit, ele aparece sempre.
 
-Com `--json`, a saída traz também `operacao` (`instalar` ou `atualizar`), `historico_do_kit` (`disponivel`, `sem_git`, `raso`, `parcial`, `sem_commit`, `falhou` ou, sem `--atualizar`, `nao_consultado`), `kit_frente_ao_registro` (`mesmo_commit`, `mais_novo`, `mais_antigo_ou_outro_ramo`, `desconhecido` ou, sem `--atualizar` ou sem registro, `nao_consultado`), `kit_versao`, `registro`, `adaptadores_origem` e `adaptadores_fora_do_kit`. Cada arquivo traz `caminho`, `situacao`, `copiado` (verdadeiro também no atualizável trocado), `kit_traz` e `motivo`, e a `contagem` traz cada situação, `copiado` e `trocado`. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
+Com `--json`, a saída traz também `operacao` (`instalar` ou `atualizar`), `historico_do_kit` (`disponivel`, `sem_git`, `raso`, `parcial`, `sem_commit`, `falhou` ou, sem `--atualizar`, `nao_consultado`), `kit_frente_ao_registro` (`mesmo_commit`, `mais_novo`, `mais_antigo_ou_outro_ramo`, `desconhecido` ou, sem `--atualizar` ou sem registro, `nao_consultado`), `kit_versao`, `registro`, `adaptadores_origem`, `adaptadores_fora_do_kit` e `adaptadores_no_projeto`, os adaptadores do kit que o projeto já tem. Cada arquivo traz `caminho`, `situacao`, `copiado` (verdadeiro também no atualizável trocado), `kit_traz` e `motivo`, e a `contagem` traz cada situação, `copiado` e `trocado`. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
 
 ## Checagem de escopo (`check-scope.py`)
 

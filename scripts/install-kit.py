@@ -355,6 +355,7 @@ class Plan:
     record_adapters: list[str] = field(default_factory=list)
     adapter_source: str = ADAPTERS_DEFAULT
     missing_adapters: list[str] = field(default_factory=list)
+    project_adapters: list[str] = field(default_factory=list)
     record_written: bool = False
     record_error: str = ""
     update: bool = False
@@ -1385,6 +1386,16 @@ def _choose_adapters(plan: Plan, raw: list[str], replace: bool) -> None:
     plan.record_adapters = recorded
 
 
+def _adapters_in_project(dest_root: Path, kit_root: Path, available: list[str]) -> list[str]:
+    """Os adaptadores do kit que o projeto já tem: adapters/<categoria>/<id>/adapter.json, sem seguir links."""
+    found = []
+    for adapter in available:
+        kind, _ = _inspect(dest_root, f"{ADAPTERS_DIR}/{adapter}/adapter.json", kit_root)
+        if kind == "file":
+            found.append(adapter)
+    return found
+
+
 def _kit_side(plan: Plan) -> str:
     """O que o plano pode dizer da versão do kit: nova só quando o histórico ou o commit do registro provam."""
     if plan.history == HISTORY_OK or plan.kit_relation in (RELATION_SAME, RELATION_NEWER):
@@ -1466,6 +1477,7 @@ def build_plan(
     scan = _scan_kit(kit_root, manifest)
     plan = Plan(kit_root, dest, [], _adapters_in(scan), listing=scan.listing, record=record)
     _choose_adapters(plan, list(adapters), replace_adapters)
+    plan.project_adapters = _adapters_in_project(dest, kit_root, plan.available_adapters)
     plan.kit_version = kit_version(kit_root, scan.listing)
     selected = [rel for rel in scan.files if _wanted(rel, manifest, plan.adapters)]
     plan.entries = [_plan_file(kit_root, dest, rel, manifest, record) for rel in selected]
@@ -1767,7 +1779,16 @@ def _adapter_lines(plan: Plan) -> list[str]:
     lines = [f"  Adaptadores: {chosen}"]
     if plan.missing_adapters:
         lines.append(f"  Adaptadores do registro que não existem mais no kit: {', '.join(plan.missing_adapters)}")
-    others = [a for a in plan.available_adapters if a not in plan.adapters]
+    outside = [a for a in plan.project_adapters if a not in plan.adapters]
+    if outside:
+        lines.append(f"  O projeto já tem adaptadores do kit fora da escolha: {', '.join(outside)}.")
+        if plan.record is None:
+            options = " ".join(f"--adaptador {a}" for a in outside)
+            lines.append(f"    Sem registro, o instalador não os escolhe sozinho. Para atualizá-los, acrescente {options}.")
+        else:
+            lines.append("    Para incluí-los, liste com --adaptador todos os que o projeto deve ter e acrescente")
+            lines.append("    --trocar-adaptadores.")
+    others = [a for a in plan.available_adapters if a not in plan.adapters and a not in outside]
     if others:
         lines.append(f"  Outros adaptadores (--adaptador <categoria>/<id>): {', '.join(others)}")
     return lines
@@ -2048,6 +2069,7 @@ def render_json(plan: Plan) -> dict:
         "adaptadores": list(plan.adapters),
         "adaptadores_origem": plan.adapter_source,
         "adaptadores_fora_do_kit": list(plan.missing_adapters),
+        "adaptadores_no_projeto": list(plan.project_adapters),
         "adaptadores_disponiveis": list(plan.available_adapters),
         "lista_do_kit": plan.listing,
         "arquivos": [

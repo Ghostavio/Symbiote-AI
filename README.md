@@ -55,7 +55,7 @@ python3 scripts/install-kit.py /caminho/do/projeto --atualizar            # plan
 python3 scripts/install-kit.py /caminho/do/projeto --atualizar --aplicar  # copia os novos e troca o que o projeto não mexeu
 ```
 
-O instalador troca só os arquivos que o projeto não mexeu, provados pelo registro ou, num projeto sem registro, por uma versão que o kit já publicou, lida no histórico do git do kit. Os que o projeto mexeu aparecem como conflito, e as instruções e configurações que o projeto personaliza continuam como fusão pendente: o `simbiose` os funde pelo procedimento `integrar`, com a sua aprovação. Nada é apagado. Num kit baixado em zip, sem histórico, só vale a prova do registro. Mais detalhes em [O modo de atualizar](scripts/README.md#o-modo-de-atualizar).
+O instalador troca só os arquivos que o projeto não mexeu, provados pelo registro ou, num projeto sem registro, por uma versão que o kit já publicou, lida no histórico do git do kit. Os que o projeto mexeu aparecem como conflito, e as instruções e configurações que o projeto personaliza continuam como fusão pendente: o `simbiose` os funde pelo procedimento `integrar`, com a sua aprovação. Nada é apagado. Num kit baixado em zip, sem histórico, só vale a prova do registro. Com registro, a atualização usa os adaptadores dele. Sem registro, o instalador não os escolhe sozinho: o plano mostra os adaptadores do kit que o projeto já tem, e você acrescenta um `--adaptador` para cada um, como `--adaptador stacks/react`. Mais detalhes em [O modo de atualizar](scripts/README.md#o-modo-de-atualizar).
 
 ## Skills
 

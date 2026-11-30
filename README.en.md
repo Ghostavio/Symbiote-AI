@@ -55,7 +55,7 @@ python3 scripts/install-kit.py /path/to/project --atualizar            # update 
 python3 scripts/install-kit.py /path/to/project --atualizar --aplicar  # copies new files and replaces what the project did not touch
 ```
 
-The installer replaces only the files the project did not touch, as proven by the record or, in a project without a record, by a version the kit has already published, read from the kit's git history. Files the project changed show up as conflicts, and the instructions and settings the project customizes stay as pending merges: `simbiose` merges them through the `integrar` procedure, with your approval. Nothing is deleted. In a kit downloaded as a zip, without history, only the record counts as proof. More details in [O modo de atualizar](scripts/README.md#o-modo-de-atualizar) (in Portuguese).
+The installer replaces only the files the project did not touch, as proven by the record or, in a project without a record, by a version the kit has already published, read from the kit's git history. Files the project changed show up as conflicts, and the instructions and settings the project customizes stay as pending merges: `simbiose` merges them through the `integrar` procedure, with your approval. Nothing is deleted. In a kit downloaded as a zip, without history, only the record counts as proof. With a record, the update uses its adapters. Without a record, the installer does not pick them on its own: the plan shows the kit adapters the project already has, and you add one `--adaptador` for each, such as `--adaptador stacks/react`. More details in [O modo de atualizar](scripts/README.md#o-modo-de-atualizar) (in Portuguese).
 
 ## Skills
 

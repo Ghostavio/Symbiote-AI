@@ -945,6 +945,32 @@ class UpdateTests(TempCase):
         self.assertEqual(code, installer.EXIT_ERROR)
         self.assertIn("--trocar-adaptadores", err)
 
+    def test_the_plan_shows_the_adapters_the_project_already_has(self):
+        dest = self.tmp / "com-adaptador"
+        dest.mkdir()
+        run_cli(str(dest), "--aplicar", "--adaptador", "stacks/demo", kit_root=self.kit.root)
+        (dest / RECORD).unlink()
+        code, data, _ = run_json(str(dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(data["adaptadores"], [])
+        self.assertEqual(data["adaptadores_no_projeto"], ["stacks/demo"])
+        _, out, _ = run_cli(str(dest), "--atualizar", kit_root=self.kit.root)
+        self.assertIn("O projeto já tem adaptadores do kit fora da escolha: stacks/demo", out)
+        self.assertIn("acrescente --adaptador stacks/demo", out)
+        # Aplicado sem a opção, o registro fica sem o adaptador, e o plano diz como incluí-lo.
+        run_cli(str(dest), "--atualizar", "--aplicar", kit_root=self.kit.root)
+        self.assertEqual(read_record(dest)["adaptadores"], [])
+        _, out, _ = run_cli(str(dest), "--atualizar", kit_root=self.kit.root)
+        self.assertIn("fora da escolha: stacks/demo", out)
+        self.assertIn("--trocar-adaptadores", out)
+        args = ("--adaptador", "stacks/demo", "--trocar-adaptadores")
+        code, out, _ = run_cli(str(dest), "--atualizar", "--aplicar", *args, kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_OK, out)
+        _, data, _ = run_json(str(dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(data["adaptadores"], ["stacks/demo"])
+        self.assertEqual(data["adaptadores_no_projeto"], ["stacks/demo"])
+        _, out, _ = run_cli(str(dest), "--atualizar", kit_root=self.kit.root)
+        self.assertNotIn("fora da escolha", out)
+
     def test_line_endings_do_not_hide_an_untouched_file(self):
         write(self.dest, "docs/guia.md", MINI_FILES["docs/guia.md"].replace(b"\n", b"\r\n"))
         for forget in (False, True):
@@ -1437,6 +1463,7 @@ class UpdateDocsTests(unittest.TestCase):
                 self.assertRegex(update, r"python3 scripts/install-kit\.py \S+ --atualizar --aplicar +#")
                 self.assertIn("integrar", update)
                 self.assertTrue(re.search(r"\bzip\b", update))
+                self.assertIn("`--adaptador stacks/react`", update)
 
     def test_kit_only_lists_cite_the_installer_and_the_install_list(self):
         for path, heading, words in (
