@@ -2205,6 +2205,37 @@ class OlderKitWritesNothingTests(TempCase):
                     self.assertEqual((dest / "docs" / "guia.md").read_bytes(), MINI_FILES["docs/guia.md"])
                 self.assertEqual(read_record(dest)["kit"], self.v3)
 
+    def test_a_shallow_or_partial_clone_that_proves_the_kit_older_writes_nothing(self):
+        # O clone tem o commit do registro, e o HEAD do kit está no histórico dele. Essa resposta do git
+        # vale num clone raso ou parcial como num completo: o kit é mais antigo.
+        shallow = self.tmp / "raso-com-v3"
+        subprocess.run(
+            [GIT, "clone", "-q", "--depth", "2", self.kit.root.as_uri(), str(shallow)],
+            check=True,
+            capture_output=True,
+            env=git_env(),
+        )
+        git(shallow, "checkout", "-q", "HEAD~1")
+        partial = self.clone_at("v2")
+        git(partial, "config", "extensions.partialClone", "origin")
+        v2_commit = git(self.kit.root, "rev-parse", "v2^{commit}")
+        for state, kit in (("raso", shallow), ("parcial", partial)):
+            with self.subTest(historico=state):
+                self.assertEqual(git(kit, "rev-parse", "HEAD"), v2_commit)
+                _, data, _ = run_json(str(self.dest), "--atualizar", kit_root=kit)
+                self.assertEqual(data["historico_do_kit"], state)
+                files = self.assert_nothing_written(
+                    kit, (("--aplicar",), ("--atualizar", "--aplicar", "--confiar-no-registro"))
+                )
+                self.assertEqual(files["docs/antigo.md"]["situacao"], installer.STATUS_BLOCKED)
+                self.assertFalse(os.path.lexists(self.dest / "docs" / "antigo.md"))
+                self.assertEqual((self.dest / "docs" / "guia.md").read_bytes(), MINI_FILES["docs/guia.md"])
+                self.assertNotIn("kit_nao_conferido", read_record(self.dest))
+                for extra in ((), ("--atualizar", "--confiar-no-registro")):
+                    _, out, _ = run_cli(str(self.dest), *extra, kit_root=kit)
+                    self.assertIn("Aviso: o commit do kit que gravou o registro não está no histórico deste kit", out)
+                    self.assertNotIn("não há como saber", out)
+
     def test_the_plan_says_the_kit_without_history_keeps_the_reference(self):
         zip_v2 = copy_without_git(self.clone_at("v2"), self.tmp / "zip-v2")
         for extra in ((), ("--atualizar",)):

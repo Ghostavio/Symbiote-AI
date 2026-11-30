@@ -822,8 +822,12 @@ def history_state(kit_root: Path, listing: str) -> str:
 def kit_relation(kit_root: Path, history: str, recorded: str | None, current: str | None) -> str:
     """Diz se o kit é o do commit que gravou o registro, mais novo, mais antigo ou de outro ramo.
 
-    Só lê: git merge-base --is-ancestor. Sem o histórico inteiro, só a
-    resposta "é ancestral" vale; as outras ficam como desconhecido.
+    Só lê: git merge-base --is-ancestor. Sem o histórico inteiro, como num
+    clone raso ou parcial, valem só as duas respostas positivas, que provam
+    um caminho real entre os commits: o commit do registro está no histórico
+    do kit, que é mais novo, ou o kit está no histórico do commit do
+    registro, que o clone tem, e é mais antigo. As outras ficam como
+    desconhecido.
     """
     if recorded is None or current is None:
         return RELATION_UNKNOWN
@@ -833,6 +837,9 @@ def kit_relation(kit_root: Path, history: str, recorded: str | None, current: st
     if result is not None and result.returncode == 0:
         return RELATION_NEWER
     if result is not None and history == HISTORY_OK:
+        return RELATION_OLDER
+    behind = _run_git(kit_root, "merge-base", "--is-ancestor", "HEAD", recorded)
+    if behind is not None and behind.returncode == 0:
         return RELATION_OLDER
     return RELATION_UNKNOWN
 
