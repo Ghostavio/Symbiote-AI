@@ -82,7 +82,7 @@ Confira também que o diff não traz segredo, token, arquivo `.env` nem dado pes
 
 O Symbiote-AI usa a [Apache License 2.0](LICENSE). Pela cláusula 5 da licença, o que você enviar para inclusão no projeto entra sob a mesma licença, sem termos adicionais, a menos que você diga o contrário de forma explícita.
 
-Só contribua com material que você tem o direito de publicar. Não traga código, texto, imagem ou configuração de terceiros (um empregador, um cliente ou outro projeto) sem permissão, nem material sob licença incompatível.
+Só contribua com material que você tem o direito de publicar. Não traga material de terceiros sem permissão, nem material sob licença incompatível.
 
 ## Falhas de segurança
 
@@ -174,7 +174,7 @@ Also check that the diff carries no secret, token, `.env` file, or personal data
 
 Symbiote-AI uses the [Apache License 2.0](LICENSE). Under clause 5 of the license, anything you submit for inclusion in the project falls under the same license, without additional terms, unless you explicitly state otherwise.
 
-Only contribute material you have the right to publish. Do not bring in code, text, images, or configuration from third parties (an employer, a client, or another project) without permission, or material under an incompatible license.
+Only contribute material you have the right to publish. Do not bring in third-party material without permission, or material under an incompatible license.
 
 ## Security flaws
 
