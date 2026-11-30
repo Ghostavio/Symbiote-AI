@@ -33,7 +33,14 @@ Open a checkout of Symbiote-AI and ask your AI tool: `"Use start-workflow in the
 
 With the kit available in your AI tool, invoke the **`simbiose`** skill (e.g. **`$simbiose`** in Codex, **`/simbiose`** in Claude Code, or ask *"Use the simbiose skill"* in Antigravity and Gemini CLI — in Gemini CLI, run `/skills list` to verify discovery). If you are working in another directory, pass the target path. The skill detects an existing project and proposes an adaptation plan (including compatible adapters under `adapters/` and the project's target language for UI, docs, and commits), or prepares a new project setup. When the context is ambiguous, it asks before starting.
 
-To expose the skills directly inside an existing repository, copy the kit contents into that repository's root while preserving existing configuration files.
+To expose the skills directly inside an existing repository, use the kit installer, which runs on Python 3 and shows the plan before writing anything. From the kit folder, run:
+
+```bash
+python3 scripts/install-kit.py /path/to/project            # plan only: writes nothing
+python3 scripts/install-kit.py /path/to/project --aplicar  # copies only new files
+```
+
+The plan lists, by name, the new files, the files that already exist with the same content, the conflicts, and the pending merges. With `--aplicar` ("apply"), the installer copies only the new files. It never overwrites or deletes anything and does not update an already installed kit. `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, the Copilot instructions, the tool settings, and the project's `.gitignore` stay as they are, marked for the merge that `simbiose` does through the `integrar` procedure, with your approval. The kit's own files (README, contributing and security guides, license, NOTICE, CHANGELOG, `.gitignore`, CI, tests, `i18n/`, visual identity, and validator) are not installed, and adapters are added only when chosen with `--adaptador`, for example `--adaptador stacks/react`. If your AI tool cannot write to the project, run the installer yourself in a terminal, or open the tool in the project folder. The installer's options and messages are in Portuguese; more details in [`scripts/README.md`](scripts/README.md).
 
 Configure integrations as you need them. For integrations that use `.env` files, start from the `.env.example` files and keep secrets out of Git. Use the corresponding setup skill, such as `setup-azure-mcp`, `setup-jira`, `setup-7pace`, or `setup-sonarqube-mcp`. On a new machine, `full-setup` installs tools and plugins and configures only the integrations declared in the project reference. When nothing is declared, it asks.
 
@@ -91,8 +98,8 @@ Symbiote-AI/
 ├── i18n/                         ← multilingual manifest (i18n.json) and translated guides (e.g. en/)
 ├── templates/                    ← spec-template, story.template, project-reference (template), work-item conventions example
 ├── docs/                         ← workflow, discovery (template), e2e, integracoes, work-items process, lessons learned
-├── scripts/                      ← validator (`validate-kit.py`) and timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
-└── tests/                        ← automated tests for the validator, adapters, i18n, and timesync scripts
+├── scripts/                      ← validator (`validate-kit.py`), installer (`install-kit.py` and `install-manifest.json`), and timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
+└── tests/                        ← automated tests for the validator, installer, adapters, i18n, and timesync scripts
 ```
 
 ## Tools and integrations
@@ -108,7 +115,7 @@ Symbiote-AI/
 
 ## Local validation
 
-To validate wrapper parity, internal links, shell scripts, adapters, `i18n/` H2 counts and reciprocal README links, and unit tests:
+To validate wrapper parity, internal links, shell scripts, adapters, `i18n/` H2 counts and reciprocal README links, the classification of every file in the install list (`scripts/install-manifest.json`), and unit tests:
 
 ```bash
 python3 -B scripts/validate-kit.py

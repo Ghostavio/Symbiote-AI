@@ -15,7 +15,7 @@ O projeto ainda está antes da versão 1.0, e só a `main` recebe correção.
 
 Antes da 1.0, a versão que traz a correção pode trazer também outras mudanças. Leia o [CHANGELOG](CHANGELOG.md) antes de atualizar.
 
-O kit é copiado para dentro de outros projetos, e a correção não chega sozinha a essas cópias. Quem adotou o kit precisa levar a mudança para o próprio repositório.
+O kit é copiado para dentro de outros projetos, e a correção não chega sozinha a essas cópias. Quem adotou o kit precisa levar a mudança para o próprio repositório. Rodar o instalador de novo não basta: ele nunca sobrescreve arquivo, e um arquivo corrigido no kit aparece como conflito no plano, para a fusão à mão.
 
 ## O que conta como falha de segurança
 
@@ -26,7 +26,7 @@ Num kit de instruções para agentes, o texto também é código: o agente faz o
 - **Comando destrutivo sem confirmação.** Apagar arquivos, reescrever o histórico do Git, forçar um push ou apagar registros num serviço externo sem perguntar antes a quem usa o kit.
 - **Dependência de terceiro sem versão fixa.** Clonar ou instalar a partir de um ramo, rodar um script baixado da internet direto no shell ou instalar um pacote sem versão, de modo que o código executado mude sem aviso.
 - **Texto que possa sequestrar um agente.** Instrução escondida ou ambígua num processo, modelo, adaptador ou invólucro que leve o agente a agir contra quem o usa: ler segredos, mandar dados para fora ou ignorar as regras do projeto.
-- **Validador ou script que lê ou grava fora do repositório.** Um caminho com link simbólico ou com `..` que escape das proteções de `scripts/validate-kit.py`.
+- **Validador, instalador ou script que lê ou grava fora do lugar previsto.** Um caminho com link simbólico ou com `..` que escape das proteções de `scripts/validate-kit.py`, ou que leve o `scripts/install-kit.py` a gravar fora do projeto de destino.
 
 Não é falha de segurança um erro de texto ou um bug que não afeta segredo, dado nem a máquina de quem usa o kit. Para esses casos, abra uma issue comum.
 
@@ -85,7 +85,7 @@ The project is still before version 1.0, and only `main` gets fixes.
 
 Before 1.0, the version that carries a fix may also carry other changes. Read the [CHANGELOG](CHANGELOG.md) before you update.
 
-The kit is copied into other projects, and a fix does not reach those copies on its own. Whoever adopted the kit needs to bring the change into their own repository.
+The kit is copied into other projects, and a fix does not reach those copies on its own. Whoever adopted the kit needs to bring the change into their own repository. Running the installer again is not enough: it never overwrites a file, and a file fixed in the kit shows up as a conflict in the plan, to be merged by hand.
 
 ## What counts as a security flaw
 
@@ -96,7 +96,7 @@ In a kit of instructions for agents, the text is code too: the agent does what i
 - **A destructive command without confirmation.** Deleting files, rewriting Git history, force-pushing, or deleting records in an external service without asking the kit's user first.
 - **A third-party dependency without a pinned version.** Cloning or installing from a branch, piping a downloaded script straight into the shell, or installing a package without a version, so that the code being run can change without notice.
 - **Text that could hijack an agent.** A hidden or ambiguous instruction in a procedure, template, adapter, or wrapper that leads the agent to act against its user: reading secrets, sending data out, or ignoring the project's rules.
-- **A validator or script that reads or writes outside the repository.** A path with a symbolic link or with `..` that escapes the protections in `scripts/validate-kit.py`.
+- **A validator, installer, or script that reads or writes outside its intended place.** A path with a symbolic link or with `..` that escapes the protections in `scripts/validate-kit.py`, or that leads `scripts/install-kit.py` to write outside the destination project.
 
 A typo, or a bug that does not affect secrets, data, or the kit user's machine, is not a security flaw. For those, open a regular issue.
 

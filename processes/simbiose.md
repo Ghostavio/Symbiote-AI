@@ -7,7 +7,7 @@ description: "Use para aplicar o Symbiote-AI a um projeto existente ou iniciar u
 
 Use primeiro a intenção explícita do usuário. Na ausência dela, inspecione o diretório **de destino** indicado no pedido, ou o diretório atual como contexto. Faça essa inspeção sem alterar arquivos. Se dois sinais apontarem para caminhos diferentes, dê preferência ao pedido explícito.
 
-- **Projeto existente:** quando o usuário quiser adotar o kit em um projeto existente ou o destino tiver sinais claros de um projeto, como código, manifestos de dependências ou configuração de build, siga [o procedimento de integração](integrar.md) no destino. Se o kit ainda estiver em outro diretório, inclua no plano de integração os arquivos a copiar e como preservar as configurações existentes. Use a lista de instalação do Passo 3 como referência e aplique a cópia após a aprovação do plano.
+- **Projeto existente:** quando o usuário quiser adotar o kit em um projeto existente ou o destino tiver sinais claros de um projeto, como código, manifestos de dependências ou configuração de build, siga [o procedimento de integração](integrar.md) no destino. Se o kit ainda estiver em outro diretório, inclua no plano de integração o plano do instalador do kit (ver o Passo 3), que mostra os arquivos novos, os que já existem iguais, os conflitos e as fusões pendentes. Rode o instalador com `--aplicar` só depois da aprovação do plano.
 - **Projeto novo:** quando o usuário pedir para criar um projeto, ou já tiver indicado um destino vazio ou ainda inexistente para a criação, siga os passos abaixo. Uma chamada pelo alias legado `scaffold` indica criação de um projeto novo, salvo instrução em contrário.
 - **Contexto ambíguo:** um diretório que contém só `.git`, um README ou os arquivos do próprio kit pode ser um projeto começado ou um ponto de partida. Se a intenção e os sinais disponíveis não resolverem a dúvida, pergunte: “Você quer aplicar o Symbiote-AI a um projeto existente ou iniciar um projeto novo?” Aguarde a resposta antes de alterar arquivos.
 
@@ -49,18 +49,22 @@ Confirme o comando com o usuário antes de rodar. Se ele já tem um boilerplate/
 
 ## Passo 3 — Instalar o kit no projeto novo
 
-Copie a estrutura do kit para a raiz do projeto recém-criado (sem `.env`):
+Use o instalador do kit, `scripts/install-kit.py`. Ele fica no repositório do kit, roda com Python 3 e nunca sobrescreve nem apaga arquivos. Troque `<kit>` pela pasta do kit e `<projeto>` pela pasta do projeto recém-criado. Primeiro, o plano, que não grava nada:
 
-```
-.agents/   .claude/   .cursor/   .github/copilot-instructions.md   AGENTS.md   GEMINI.md
-processes/   templates/   docs/   scripts/   ai-tools-matrix.md   GUIA-DE-EXPANSAO.md
+```bash
+python3 <kit>/scripts/install-kit.py <projeto>
 ```
 
-Crie um `.gitignore` que ignore `.env` e segredos (e adicione as entradas do stack geradas pelo scaffolder). Se adaptadores em `adapters/` tiverem sido selecionados no Passo 1, copie apenas as pastas dos adaptadores aprovados (ex.: `adapters/stacks/angular/`) — sem carregar adaptadores de outras stacks.
+Para cada adaptador aprovado no Passo 1, acrescente `--adaptador <categoria>/<id>` (ex.: `--adaptador stacks/angular`). Sem essa opção, nenhum adaptador entra.
+
+Mostre o plano ao usuário. Ele lista, pelo nome, os arquivos novos, os que já existem iguais, os conflitos e as fusões pendentes. Com a aprovação, rode o mesmo comando com `--aplicar`, que copia só os arquivos novos. O instalador não leva `.env` nem os arquivos do próprio kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual e validador). Um conflito ou uma fusão pendente, como o `.gitignore` criado pelo scaffolder, fica como está e segue para o Passo 4.
+
+Garanta que o `.gitignore` do projeto ignore `.env` e segredos, junto com as entradas do stack geradas pelo scaffolder.
 
 ## Passo 4 — Especializar com `integrar`
 
 Aplique [o procedimento de integração](integrar.md) ao projeto recém-criado, reaproveitando as escolhas do Passo 1. Ele:
+- resolve, com a aprovação do usuário, os conflitos e as fusões pendentes que o plano do instalador listou;
 - substitui os placeholders (`<PROJECT_KEY>`, `<TEST_CMD>`, `<src>`, …) pelos valores reais do projeto recém-criado;
 - acopla os adaptadores selecionados seguindo os caminhos declarados em cada `adapter.json` (`files.conventions` em `.claude/PROJECT_REFERENCE.md`, `files.review_checks` em `phase-code-review`, `files.editor_settings` quando presente e aprovado, e eventuais `files.skills` instaladas como canônicos em `processes/` + wrappers finos após checar colisões de nome);
 - mantém só os wrappers das ferramentas de IA escolhidas;

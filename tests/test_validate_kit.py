@@ -1,13 +1,13 @@
 import importlib.util
 import json
 from pathlib import Path
-import re
-import shutil
+import sys
 import tempfile
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 VALIDATOR_PATH = REPO_ROOT / "scripts" / "validate-kit.py"
+INSTALLER_PATH = REPO_ROOT / "scripts" / "install-kit.py"
 
 
 def load_validator():
@@ -17,7 +17,38 @@ def load_validator():
     return module
 
 
+def load_installer():
+    spec = importlib.util.spec_from_file_location("install_kit_for_validator_tests", INSTALLER_PATH)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 validator = load_validator()
+installer = load_installer()
+
+
+def install_kit_into(dst: Path, adapters=()) -> None:
+    """Install the kit into an empty folder with scripts/install-kit.py."""
+    plan = installer.build_plan(REPO_ROOT, dst, list(adapters))
+    installer.apply_plan(plan)
+    not_copied = [entry.path for entry in plan.entries if not entry.copied]
+    if not_copied:
+        raise AssertionError(f"installer left files behind: {not_copied}")
+
+
+def write_install_manifest(root: Path, **overrides) -> None:
+    data = {
+        "version": 1,
+        "install": ["processes/*.md"],
+        "kit_only": ["README.md"],
+        "adapters": ["adapters/*/*/**"],
+        "merge": ["AGENTS.md"],
+    }
+    data.update(overrides)
+    (root / "scripts").mkdir(parents=True, exist_ok=True)
+    (root / "scripts" / "install-manifest.json").write_text(json.dumps(data), encoding="utf-8")
 
 
 def create_minimal_valid_repo(root: Path, process_name: str = "demo") -> None:
@@ -73,30 +104,86 @@ class ValidateKitTests(unittest.TestCase):
         errors = validator.validate_repo(REPO_ROOT)
         self.assertEqual(errors, [], "\n".join(errors))
 
-    def test_installed_layout_from_simbiose_passes_validation(self):
-        simbiose_text = (REPO_ROOT / "processes" / "simbiose.md").read_text(encoding="utf-8")
-        match = re.search(
-            r"## Passo 3 — Instalar o kit no projeto novo.*?```\n(.*?)\n```",
-            simbiose_text,
-            re.DOTALL,
-        )
-        self.assertIsNotNone(match, "Could not locate Step 3 install layout in processes/simbiose.md")
-        entries = match.group(1).split()
-        self.assertTrue(entries, "Step 3 install layout is empty")
+    def test_installed_layout_from_installer_passes_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
             dst = Path(tmp)
-            for rel in entries:
-                clean = rel.rstrip("/")
-                src = REPO_ROOT / clean
-                self.assertTrue(src.exists(), f"Documented install path does not exist: {rel}")
-                target = dst / clean
-                if src.is_dir():
-                    shutil.copytree(src, target)
-                else:
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(src, target)
+            install_kit_into(dst)
+            self.assertFalse((dst / "scripts" / "validate-kit.py").exists())
+            self.assertFalse((dst / "README.md").exists())
             errors = validator.validate_repo(dst)
             self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_install_manifest_of_the_kit_classifies_every_tracked_file(self):
+        self.assertTrue((REPO_ROOT / "scripts" / "install-manifest.json").is_file())
+        errors = validator.validate_install_manifest(REPO_ROOT)
+        self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_install_manifest_is_optional(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root)
+            self.assertEqual(validator.validate_install_manifest(root), [])
+
+    def test_detects_unclassified_and_doubly_classified_tracked_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_install_manifest(root, kit_only=["README.md", "processes/demo.md"])
+            tracked = [
+                "README.md",
+                "processes/demo.md",
+                "processes/other.md",
+                "docs/novo.md",
+                "adapters/stacks/demo/adapter.json",
+            ]
+            errors = validator.validate_install_manifest(root, tracked)
+            joined = "\n".join(errors)
+            self.assertIn("docs/novo.md: tracked file not classified", joined)
+            self.assertIn("processes/demo.md: classified in more than one list", joined)
+            self.assertNotIn("processes/other.md", joined)
+            self.assertNotIn("adapters/stacks/demo/adapter.json", joined)
+            self.assertEqual(len(errors), 2, joined)
+
+    def test_detects_install_entry_without_tracked_files_and_env_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_install_manifest(root, install=["processes/*.md", "docs/sumiu.md", "config/*"])
+            tracked = ["README.md", "processes/demo.md", "config/.env", "config/app.ini"]
+            joined = "\n".join(validator.validate_install_manifest(root, tracked))
+            self.assertIn("install entry 'docs/sumiu.md' matches no tracked file", joined)
+            self.assertIn("config/.env: .env file cannot be installed", joined)
+            self.assertNotIn("config/app.ini", joined)
+
+    def test_reports_invalid_install_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_install_manifest(root, install=["../fora.md"])
+            errors = validator.validate_install_manifest(root, ["README.md"])
+            self.assertTrue(errors)
+            self.assertTrue(
+                all(e.startswith("scripts/install-manifest.json: invalid install manifest: ") for e in errors),
+                errors,
+            )
+            (root / "scripts" / "install-manifest.json").write_text("{", encoding="utf-8")
+            errors = validator.validate_install_manifest(root, ["README.md"])
+            self.assertTrue(errors)
+
+    def test_validate_repo_runs_install_manifest_check_without_git(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root)
+            write_install_manifest(
+                root,
+                install=["processes/*.md", ".claude/skills/*/SKILL.md", ".agents/skills/*/SKILL.md"],
+                kit_only=[
+                    ".cursor/rules/*.mdc",
+                    "AGENTS.md",
+                    "GEMINI.md",
+                    ".github/copilot-instructions.md",
+                    "scripts/install-manifest.json",
+                ],
+            )
+            joined = "\n".join(validator.validate_repo(root))
+            self.assertIn("scripts/ok.sh: tracked file not classified", joined)
 
     def test_minimal_synthetic_repo_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -561,33 +648,19 @@ class ValidateKitTests(unittest.TestCase):
             self.assertEqual(validator.validate_repo(root), [])
 
     def test_installed_layout_with_selected_adapter_passes_validation(self):
-        simbiose_text = (REPO_ROOT / "processes" / "simbiose.md").read_text(encoding="utf-8")
-        match = re.search(
-            r"## Passo 3 — Instalar o kit no projeto novo.*?```\n(.*?)\n```",
-            simbiose_text,
-            re.DOTALL,
-        )
-        self.assertIsNotNone(match)
-        entries = match.group(1).split()
         official_adapters = sorted(
             p for p in (REPO_ROOT / "adapters").glob("*/*") if p.is_dir()
         )
         self.assertTrue(official_adapters, "Expected at least one official adapter under adapters/")
         for adapter_src in official_adapters:
             rel_adapter = adapter_src.relative_to(REPO_ROOT)
+            adapter_id = adapter_src.relative_to(REPO_ROOT / "adapters").as_posix()
             with self.subTest(adapter=rel_adapter.as_posix()):
                 with tempfile.TemporaryDirectory() as tmp:
                     dst = Path(tmp)
-                    for rel in entries:
-                        clean = rel.rstrip("/")
-                        src = REPO_ROOT / clean
-                        target = dst / clean
-                        if src.is_dir():
-                            shutil.copytree(src, target)
-                        else:
-                            target.parent.mkdir(parents=True, exist_ok=True)
-                            shutil.copy2(src, target)
-                    shutil.copytree(adapter_src, dst / rel_adapter)
+                    install_kit_into(dst, [adapter_id])
+                    installed = sorted(p for p in (dst / "adapters").glob("*/*") if p.is_dir())
+                    self.assertEqual(installed, [dst / rel_adapter])
                     errors = validator.validate_repo(dst)
                     self.assertEqual(errors, [], "\n".join(errors))
 
@@ -643,14 +716,6 @@ class ValidateKitTests(unittest.TestCase):
                 self.assertNotIn("main.tf", manifest["detect"].get("files", []))
 
     def test_installed_layout_with_orthogonal_adapter_composition_passes_validation(self):
-        simbiose_text = (REPO_ROOT / "processes" / "simbiose.md").read_text(encoding="utf-8")
-        match = re.search(
-            r"## Passo 3 — Instalar o kit no projeto novo.*?```\n(.*?)\n```",
-            simbiose_text,
-            re.DOTALL,
-        )
-        self.assertIsNotNone(match)
-        entries = match.group(1).split()
         combos = [
             ("stacks/react", "cloud/cloudflare", "observability/opentelemetry"),
             ("stacks/angular", "cloud/aws", "observability/opentelemetry"),
@@ -659,20 +724,7 @@ class ValidateKitTests(unittest.TestCase):
             with self.subTest(combo="+".join(combo)):
                 with tempfile.TemporaryDirectory() as tmp:
                     dst = Path(tmp)
-                    for rel in entries:
-                        clean = rel.rstrip("/")
-                        src = REPO_ROOT / clean
-                        target = dst / clean
-                        if src.is_dir():
-                            shutil.copytree(src, target)
-                        else:
-                            target.parent.mkdir(parents=True, exist_ok=True)
-                            shutil.copy2(src, target)
-                    for adapter_rel in combo:
-                        shutil.copytree(
-                            REPO_ROOT / "adapters" / adapter_rel,
-                            dst / "adapters" / adapter_rel,
-                        )
+                    install_kit_into(dst, combo)
                     errors = validator.validate_repo(dst)
                     self.assertEqual(errors, [], "\n".join(errors))
                     collisions = validator.find_adapter_skill_collisions(dst)

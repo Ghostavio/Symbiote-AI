@@ -44,6 +44,8 @@ O contrato dos scripts é comum (`--description --start --end [--work-item-id] [
 
 Passos: copie `sync-7pace.sh`/`sync-clockify.sh` como molde → ajuste auth/endpoint/payload → atualize `processes/timesync.md` com os exemplos da ferramenta → se houver MCP, adicione à matrix. (Clockify já vem pronto em `.claude/integrations/timetracking/`.)
 
+No repositório do kit, acrescente também o script novo à lista `install` de `scripts/install-manifest.json`. Os scripts não têm curinga na lista, e o validador reprova um arquivo sem classificação.
+
 > **Adaptador candidato (Jira):** [Tempo Timesheets for Jira](https://marketplace.atlassian.com/apps/6572/timesheets-by-tempo-jira-time-tracking?hosting=cloud&tab=overview) está listado como candidato no kit para times que usam Jira, até que uma integração verificada seja entregue.
 
 ---
@@ -72,6 +74,7 @@ Siga [`processes/docs-target.md`](processes/docs-target.md):
 3. Adicione uma linha à tabela *Ferramentas suportadas* em `ai-tools-matrix.md` e, se a ferramenta usa um entry-point único (como `AGENTS.md`), liste os processos lá.
 4. Mapeie os nomes de tool-call de MCP da ferramenta nas seções da matrix.
 5. Instale o **Superpowers** na ferramenta (a matrix lista o comando por ferramenta).
+6. No repositório do kit, se os wrappers novos ficarem num formato que a lista ainda não cobre, acrescente-os à lista `install` de `scripts/install-manifest.json`, com um curinga como os das outras ferramentas (ex.: `.cursor/rules/*.mdc`). Os wrappers em `.agents/skills/` já são cobertos.
 
 ---
 
@@ -91,7 +94,7 @@ Para especializar o kit para uma tecnologia (ex.: React, Cloudflare, AWS, OpenTe
 1. Crie a pasta `adapters/<categoria_dir>/<id>/`, onde `<categoria_dir>` é `stacks`, `cloud` ou `observability`.
 2. Crie `adapter.json` com `id`, `name`, `category`, `description`, sinais `detect` (`files`, `packages` ou `directories`), `commands` opcionais e mapa `files` (`conventions`, `review_checks`, e opcionais `editor_settings`/`skills`).
 3. Escreva os arquivos apontados em `files.conventions` (convenções para `.claude/PROJECT_REFERENCE.md`) e `files.review_checks` (checks para `phase-code-review`) — os nomes podem ser personalizados, desde que declarados no `adapter.json` e contidos na pasta do adaptador.
-4. Valide o manifesto e links com `python3 -B scripts/validate-kit.py` e `python3 -B -m unittest discover -s tests -v`.
+4. No repositório do kit, valide o manifesto e links com `python3 -B scripts/validate-kit.py` e `python3 -B -m unittest discover -s tests -v`.
 
 ---
 
@@ -103,7 +106,8 @@ O Symbiote-AI mantém `pt-BR` como idioma canônico em `processes/` (fonte únic
 2. Adicione o link para `README.<codigo>.md` no seletor de idioma no topo de `README.md`.
 3. Crie `i18n/<codigo>/` com as traduções dos guias de entrada mantendo a mesma estrutura de seções (`## `) dos documentos canônicos em `pt-BR`.
 4. Registre o novo idioma e seus pares `source` → `target` em `i18n/i18n.json`.
-5. Rode `python3 -B scripts/validate-kit.py` e `python3 -B -m unittest discover -s tests -v` para checar contagem de seções `## ` (H2), links recíprocos entre os READMEs e links internos (a correspondência semântica das seções e a posição do seletor ficam para a revisão de conteúdo).
+5. Acrescente o `README.<codigo>.md` à lista `kit_only` de `scripts/install-manifest.json`. A pasta `i18n/<codigo>/` já é coberta pelo curinga `i18n/**`.
+6. No repositório do kit, rode `python3 -B scripts/validate-kit.py` e `python3 -B -m unittest discover -s tests -v` para checar contagem de seções `## ` (H2), links recíprocos entre os READMEs e links internos (a correspondência semântica das seções e a posição do seletor ficam para a revisão de conteúdo).
 
 ---
 

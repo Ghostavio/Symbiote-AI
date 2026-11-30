@@ -1,4 +1,4 @@
-# Scripts — Timetracking (7pace)
+# Scripts: registro de horas no 7pace e instalador do kit
 
 ## sync-7pace.sh
 
@@ -92,4 +92,79 @@ Este script é chamado automaticamente pelo orquestrador durante o workflow de i
 1. Antes de despachar subagente → registra start time no diário
 2. Após entrega + code review → consulta `git log -1 --format=%aI` para end time ISO 8601 com offset
 3. Chama `sync-7pace.sh` com os timestamps para registrar no 7pace
+
+## Instalador do kit (`install-kit.py`)
+
+O `install-kit.py` fica no repositório do kit e não é copiado para o projeto. Ele instala o kit num projeto a partir de uma lista única, o `install-manifest.json`, que também fica no kit. Roda com Python 3, só com a biblioteca padrão, em Linux, macOS e Windows (no Windows, use `py` no lugar de `python3` se o `python3` não existir).
+
+### Uso
+
+Os comandos abaixo rodam na pasta do kit. De outra pasta, use o caminho do script: `python3 <kit>/scripts/install-kit.py <projeto>`.
+
+```bash
+# Plano: mostra o que faria e não grava nada
+python3 scripts/install-kit.py /caminho/do/projeto
+
+# Com adaptadores (o padrão é nenhum)
+python3 scripts/install-kit.py /caminho/do/projeto --adaptador stacks/react --adaptador cloud/aws
+
+# Aplicar: copia só os arquivos novos
+python3 scripts/install-kit.py /caminho/do/projeto --aplicar
+
+# Saída estruturada, para scripts e agentes
+python3 scripts/install-kit.py /caminho/do/projeto --json
+```
+
+Rode o plano primeiro e só aplique depois de ler a lista. No `simbiose`, o plano do instalador entra no plano que a pessoa aprova.
+
+### O que o plano mostra
+
+Cada arquivo aparece pelo nome, em uma destas situações:
+
+| Situação | O que quer dizer | Com `--aplicar` |
+| --- | --- | --- |
+| novo | não existe no projeto | é copiado |
+| igual | existe com o mesmo conteúdo | nada muda |
+| conflito | existe com conteúdo diferente | fica como está |
+| fusão pendente | arquivo de instrução ou de configuração que o projeto já tem | fica como está; o `integrar` funde com a sua aprovação |
+| bloqueado | o caminho passa por um link simbólico, por uma pasta `.git` ou pela pasta do kit, o lugar já tem algo que não é arquivo, o instalador não conseguiu ler o lugar ou o arquivo do kit, ou o sistema de arquivos do projeto não permite publicar a cópia inteira sem risco de sobrescrever | nada é gravado |
+
+A fusão pendente vale para `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.claude/settings.json`, `.cursor/settings.json` e o `.gitignore` do projeto. Esses arquivos nunca são sobrescritos.
+
+### A lista de instalação
+
+O `install-manifest.json` classifica cada arquivo rastreado do kit em uma, e só uma, destas listas:
+
+- `install`: vai para o projeto (processos, invólucros das ferramentas, `AGENTS.md`, `GEMINI.md`, a referência do projeto, as configurações das ferramentas, os modelos, os documentos de `docs/` e os scripts de horas);
+- `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, o validador e o próprio instalador);
+- `adapters`: os adaptadores, que só entram quando escolhidos com `--adaptador`.
+
+A lista `merge` traz os caminhos que o plano marca como fusão pendente. O `validate-kit.py` reprova um arquivo rastreado que não esteja em nenhuma lista, ou que esteja em mais de uma, e uma entrada de `install` que não corresponda a nenhum arquivo. Ao criar um arquivo no kit, classifique-o.
+
+Quando o kit é um checkout git, o instalador e o validador leem a mesma lista: os arquivos rastreados pelo git. Um arquivo local que não está no git, como um rascunho ou um `.dev.vars` dentro de um adaptador, não vai para o projeto. Fora do git, por exemplo num kit baixado em zip, a lista vem das pastas do kit, e o plano avisa. Nesse caso ficam de fora também `.dev.vars`, `.envrc`, `*.pem`, `credentials*.json` e `node_modules/`, mas um outro arquivo deixado nas pastas entra: confira os novos antes de aplicar.
+
+O validador fica no kit porque confere a montagem do próprio kit. Num projeto que seguiu o `integrar`, sem os invólucros das ferramentas que não usa ou com `node_modules`, ele daria erros que não são do projeto.
+
+### Garantias
+
+- O destino precisa ser uma pasta existente. O próprio kit, uma pasta dentro dele e uma pasta `.git` são recusados.
+- Nada é gravado fora do destino, e o instalador não segue link simbólico nem, no Windows, junction.
+- Nunca sobrescreve e nunca apaga. Não existe opção de forçar.
+- Não toca na pasta `.git`, não copia arquivo `.env` e não mexe em manifesto de pacote do projeto (`package.json`, `pyproject.toml` e afins).
+- Rodar de novo dá o mesmo resultado: o que foi copiado aparece como igual.
+- Cada arquivo é gravado num temporário da mesma pasta e só então publicado, com um hard link ou, num sistema de arquivos sem hard link, com uma troca de nome que falha se o arquivo já existir. Se o processo for morto no meio da cópia, o arquivo do kit fica inteiro ou não fica, e pode sobrar um `.install-kit-*.tmp`, que você apaga à mão. Num sistema de arquivos sem nenhum dos dois, como o exFAT no macOS, o arquivo fica bloqueado: copie à mão ou instale com o projeto num disco que aceite hard link. Com Ctrl-C, o instalador para, mostra o que já copiou e sai com o código 130; rode de novo para copiar o resto.
+- Não oferece escolha por ferramenta de IA. Todos os invólucros entram, e o `integrar` retira os que o time não usa, preservando os arquivos neutros que ficam em `.claude/`.
+- Não atualiza um kit já instalado. Depois do `integrar`, os arquivos do projeto mudam e aparecem como conflito; trazer uma versão nova do kit é trabalho de comparação, feito à mão.
+
+### Códigos de saída
+
+| Código | Quando |
+| --- | --- |
+| 0 | sem conflito, bloqueio nem fusão pendente; no plano, pode haver arquivos novos a copiar |
+| 1 | há conflito ou arquivo bloqueado |
+| 2 | erro de uso ou destino recusado; nada foi gravado |
+| 3 | sem conflito, mas com fusão pendente |
+| 130 | interrompido com Ctrl-C; o resumo mostra o que já foi copiado |
+
+O código não diz quantos arquivos faltam copiar. Com `--json`, o `contagem.novo` do plano diz quantos o `--aplicar` copiaria. O código 3 continua depois da fusão, porque o instalador não sabe se ela foi feita: num projeto com `.gitignore`, ou com um `AGENTS.md` diferente do kit, ele aparece sempre. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
 

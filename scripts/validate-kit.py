@@ -18,11 +18,18 @@ Checks:
    paths inside the repo, reciprocal links between canonical and translated
    READMEs, and H2 section count checks against canonical pt-BR docs
    (semantic section correspondence and switcher placement are checked in review).
+6. Optional install manifest under scripts/install-manifest.json: every tracked
+   file (git ls-files, or a walk outside git) is classified in exactly one of
+   install, kit_only and adapters, and every install entry still matches a file.
+   The manifest format, the matching rules and the file listing come from
+   scripts/install-kit.py, so the validator and the installer read the same list.
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
+import importlib.util
 import json
 import os
 import re
@@ -924,6 +931,58 @@ def validate_i18n(root: Path) -> list[str]:
     return errors
 
 
+INSTALL_MANIFEST_REL = "scripts/install-manifest.json"
+INSTALLER_PATH = Path(__file__).resolve().with_name("install-kit.py")
+
+
+@functools.lru_cache(maxsize=1)
+def _load_installer():
+    if not INSTALLER_PATH.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("symbiote_install_kit", INSTALLER_PATH)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def validate_install_manifest(root: Path, tracked: list[str] | None = None) -> list[str]:
+    manifest_path = root / INSTALL_MANIFEST_REL
+    if not manifest_path.exists() and not manifest_path.is_symlink():
+        return []
+    installer = _load_installer()
+    if installer is None:
+        return [f"{INSTALL_MANIFEST_REL}: scripts/install-kit.py not found next to the validator"]
+    try:
+        manifest = installer.load_manifest(root)
+    except installer.ManifestError as exc:
+        # The problem text comes from install-kit.py, whose messages are in Portuguese.
+        return [f"{INSTALL_MANIFEST_REL}: invalid install manifest: {problem}" for problem in exc.problems]
+
+    files = installer.kit_files(root)[0] if tracked is None else sorted(tracked)
+    errors: list[str] = []
+    for rel in files:
+        classes = installer.classes_of(rel, manifest)
+        if not classes:
+            errors.append(
+                f"{rel}: tracked file not classified in {INSTALL_MANIFEST_REL} "
+                "(install, kit_only or adapters)"
+            )
+        elif len(classes) > 1:
+            errors.append(
+                f"{rel}: classified in more than one list of {INSTALL_MANIFEST_REL} "
+                f"({', '.join(classes)})"
+            )
+        elif classes == ["install"] and installer.is_env_file(rel.rsplit("/", 1)[-1]):
+            errors.append(f"{rel}: .env file cannot be installed")
+    for pattern in manifest.install:
+        if not any(installer.match(pattern, rel) for rel in files):
+            errors.append(f"{INSTALL_MANIFEST_REL}: install entry '{pattern}' matches no tracked file")
+    return errors
+
+
 def validate_repo(root: Path) -> list[str]:
     errors: list[str] = []
     errors.extend(validate_wrappers(root))
@@ -931,6 +990,7 @@ def validate_repo(root: Path) -> list[str]:
     errors.extend(validate_shell_scripts(root))
     errors.extend(validate_adapters(root))
     errors.extend(validate_i18n(root))
+    errors.extend(validate_install_manifest(root))
     return errors
 
 

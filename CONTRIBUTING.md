@@ -49,6 +49,16 @@ Este guia e o [`SECURITY.md`](SECURITY.md) têm as duas versões no mesmo arquiv
 
 Os scripts ficam em `scripts/` e em `.claude/integrations/`, e os testes em `tests/`. Todo script `.sh` precisa de shebang e de permissão de execução. Se mudar um script, cubra a mudança com teste em `tests/`.
 
+### Lista de instalação
+
+O [`scripts/install-manifest.json`](scripts/install-manifest.json) diz o que o instalador leva para o projeto que adota o kit. Quem cria um arquivo no kit precisa classificá-lo numa das listas:
+
+- `install`, se o projeto que adota o kit precisa dele;
+- `kit_only`, se ele é só do kit, como os documentos do próprio repositório e os testes;
+- `adapters`, que já cobre tudo o que fica em `adapters/<categoria>/<id>/`.
+
+Os curingas da lista já cobrem os processos, os invólucros em `.agents/skills/`, `.claude/skills/` e `.cursor/rules/`, os testes e o `i18n/`. Um arquivo novo fora deles, como um script, um modelo ou um documento de `docs/`, precisa de uma linha própria. O validador reprova um arquivo rastreado sem classificação ou em mais de uma lista. Os detalhes estão em [A lista de instalação](scripts/README.md#a-lista-de-instalação), no `scripts/README.md`.
+
 ## Antes de abrir o PR
 
 Rode, da raiz do repositório:
@@ -58,7 +68,7 @@ python3 -B scripts/validate-kit.py
 python3 -B -m unittest discover -s tests -v
 ```
 
-Os dois precisam passar. O validador confere a paridade dos invólucros, os links locais, os scripts shell, os adaptadores e, nos pares de idioma, a contagem de seções `##` e, entre os READMEs, os links do seletor de idioma. Ele não confere se a tradução diz o mesmo que o original: isso fica para a revisão.
+Os dois precisam passar. O validador confere a paridade dos invólucros, os links locais, os scripts shell, os adaptadores, a classificação de cada arquivo na lista de instalação e, nos pares de idioma, a contagem de seções `##` e, entre os READMEs, os links do seletor de idioma. Ele não confere se a tradução diz o mesmo que o original: isso fica para a revisão.
 
 Confira também que o diff não traz segredo, token, arquivo `.env` nem dado pessoal. Use exemplos sintéticos, como a Discussion #3 combina.
 
@@ -141,6 +151,16 @@ This guide and [`SECURITY.md`](SECURITY.md#security-policy) keep both versions i
 
 Scripts live in `scripts/` and `.claude/integrations/`, and tests in `tests/`. Every `.sh` script needs a shebang and the executable bit. If you change a script, cover the change with a test in `tests/`.
 
+### Install list
+
+[`scripts/install-manifest.json`](scripts/install-manifest.json) says what the installer takes to the project that adopts the kit. Whoever creates a file in the kit needs to classify it in one of the lists:
+
+- `install`, if the project that adopts the kit needs it;
+- `kit_only`, if it belongs only to the kit, like the repository's own documents and the tests;
+- `adapters`, which already covers everything under `adapters/<category>/<id>/`.
+
+The list's wildcards already cover the procedures, the wrappers in `.agents/skills/`, `.claude/skills/`, and `.cursor/rules/`, the tests, and `i18n/`. A new file outside them, such as a script, a template, or a document in `docs/`, needs its own entry. The validator rejects a tracked file with no classification or in more than one list. The details are in [A lista de instalação](scripts/README.md#a-lista-de-instalação), in `scripts/README.md` (in Portuguese).
+
 ## Before you open a pull request
 
 Run, from the repository root:
@@ -150,7 +170,7 @@ python3 -B scripts/validate-kit.py
 python3 -B -m unittest discover -s tests -v
 ```
 
-Both must pass. The validator checks wrapper parity, local links, shell scripts, adapters, and, for language pairs, the `##` section count and, between the READMEs, the language switcher links. It does not check that a translation says the same thing as the original: that is left to review.
+Both must pass. The validator checks wrapper parity, local links, shell scripts, adapters, the classification of every file in the install list, and, for language pairs, the `##` section count and, between the READMEs, the language switcher links. It does not check that a translation says the same thing as the original: that is left to review.
 
 Also check that the diff carries no secret, token, `.env` file, or personal data. Use synthetic examples, as agreed in Discussion #3.
 
