@@ -114,10 +114,12 @@ Task [título](https://<AZURE_ORG>.visualstudio.com/<AZURE_PROJECT>/_workitems/e
 
 ## 7. Como registrar na referência do projeto
 
+Copie as regras por extenso para a referência do projeto, sem apontar para as seções deste arquivo. Assim, uma versão nova do kit que mude o exemplo não muda a regra do time. Para adotar o corpo de PR da seção 6, copie-o para o template de PR/MR do projeto (ex.: `.github/pull_request_template.md`, no GitHub) e registre só o caminho.
+
 Exemplo de preenchimento da seção **Board e Fluxo de Trabalho**:
 
 ```markdown
-- **Convenções de itens:** títulos de US na forma nominal, até 70 caracteres; Tasks no infinitivo; tarefas padrão e formatação de listas conforme `templates/convencoes-work-items.exemplo.md` (seções 2 e 3); protótipo e produção em USs separadas.
+- **Convenções de itens:** títulos de User Story na forma nominal, sem verbo no infinitivo e com até 70 caracteres; títulos de Task com verbo no infinitivo; títulos de Bug com a camada afetada entre colchetes. Todo Bug começa pela Task `Analisar problema` e termina com `Gerar evidências de correção`; toda User Story termina com `Gerar evidência da estória`. Nas listas, a introdução termina com `:`, os itens com `;` e o último item com `.`. Protótipo e produção ficam em User Stories separadas: a de prototipação vai para `Resolved` quando o protótipo fica pronto, e a de produção cobre o polimento. Componentes compartilhados têm como pai a Feature `Melhorias`.
 - **Link do item em PR/MR:** seção `### Task` com a URL do work item no Azure DevOps.
-- **Template de PR/MR:** corpo da seção 6 deste exemplo.
+- **Template de PR/MR:** `.github/pull_request_template.md`
 ```
