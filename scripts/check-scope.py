@@ -224,7 +224,8 @@ def _git_executable() -> str:
 
 def _git(git: str, repo: Path, *args: str) -> subprocess.CompletedProcess:
     env = {key: value for key, value in os.environ.items() if key not in GIT_REDIRECT_VARS}
-    # Sem as travas opcionais, o git não regrava o índice como efeito colateral.
+    # Sem as travas opcionais, o git status não regrava o índice. O git diff da
+    # árvore de trabalho regrava mesmo assim, e por isso o script não o usa.
     env["GIT_OPTIONAL_LOCKS"] = "0"
     try:
         return subprocess.run(
@@ -271,20 +272,38 @@ def _base_commit(git: str, top: Path, base: str) -> str:
     return common.stdout.decode().strip()
 
 
+def _status_paths(data: bytes) -> list[str]:
+    """Lê os caminhos dos registros do git status --porcelain=v1 -z."""
+    records = _names(data)
+    paths: list[str] = []
+    index = 0
+    while index < len(records):
+        record = records[index]
+        index += 1
+        if len(record) < 4 or record[2] != " ":
+            raise UsageError(f"o git status devolveu um registro que o script não entende: {record!r}")
+        paths.append(record[3:])
+        # Com --no-renames não há renomeação; se houver, o registro seguinte é o caminho antigo.
+        if record[0] in "RC" and index < len(records):
+            paths.append(records[index])
+            index += 1
+    return paths
+
+
+def _run_git(git: str, top: Path, args: list[str]) -> bytes:
+    result = _git(git, top, *args)
+    if result.returncode != 0:
+        raise UsageError(f"o git {args[0]} falhou ({_first_line(result.stderr)})")
+    return result.stdout
+
+
 def _changed_files(git: str, top: Path, base_commit: str, uncommitted: bool) -> list[str]:
-    commands = [["diff", "--name-only", "-z", "--no-renames", base_commit, "HEAD"]]
+    found = set(_names(_run_git(git, top, ["diff", "--name-only", "-z", "--no-renames", base_commit, "HEAD"])))
     if uncommitted:
-        commands += [
-            ["diff", "--cached", "--name-only", "-z", "--no-renames", "HEAD"],
-            ["diff", "--name-only", "-z", "--no-renames"],
-            ["ls-files", "--others", "--exclude-standard", "-z"],
-        ]
-    found: set[str] = set()
-    for args in commands:
-        result = _git(git, top, *args)
-        if result.returncode != 0:
-            raise UsageError(f"o git {args[0]} falhou ({_first_line(result.stderr)})")
-        found.update(_names(result.stdout))
+        # O índice, a árvore de trabalho e os arquivos novos que o .gitignore não ignora.
+        # O git status não conta o arquivo que só mudou de carimbo de tempo.
+        status = ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"]
+        found.update(_status_paths(_run_git(git, top, status)))
     return sorted(found)
 
 

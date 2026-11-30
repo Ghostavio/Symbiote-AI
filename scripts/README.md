@@ -211,7 +211,7 @@ Se o arquivo não tem o campo, ou o campo não tem nenhum caminho entre crases, 
 ### O que conta como mudado
 
 - Sem opção, os arquivos que mudaram entre o último commit em comum da base com o HEAD e o HEAD, como em `git diff --name-only <base>...HEAD`. O que mudou só na base, depois que o ramo saiu dela, não conta.
-- Com `--nao-commitados`, também o que está no índice, o que mudou na árvore de trabalho e os arquivos novos que o `.gitignore` não ignora.
+- Com `--nao-commitados`, também o que está no índice, o que mudou na árvore de trabalho e os arquivos novos que o `.gitignore` não ignora, como no `git status`. Um arquivo que só mudou de carimbo de tempo, sem mudar o conteúdo, não conta.
 - Um arquivo renomeado conta pelos dois caminhos, o antigo e o novo.
 - O próprio arquivo da story ou do plano, se mudou no ramo e não está na lista, aparece fora da lista.
 
@@ -224,7 +224,7 @@ Se o arquivo não tem o campo, ou o campo não tem nenhum caminho entre crases, 
 | na lista e mudados | mudou e algum item da lista o cobre |
 | avisos | itens que o script não leu, com o motivo |
 
-Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista. Quem decide é a pessoa. O script só informa: não desfaz nada e não muda arquivo, índice nem ramo. Ele roda o git sem as travas opcionais (`GIT_OPTIONAL_LOCKS=0`), para que nenhum comando regrave o índice.
+Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista. Quem decide é a pessoa. O script só informa: não desfaz nada e não muda arquivo, índice nem ramo. O que não foi commitado vem do `git status`, rodado sem as travas opcionais (`GIT_OPTIONAL_LOCKS=0`), que assim não regrava o índice e não conta o arquivo que só mudou de carimbo de tempo. O script não usa o `git diff` da árvore de trabalho, que regrava o índice mesmo com essa variável.
 
 ### Códigos de saída
 

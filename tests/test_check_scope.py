@@ -123,6 +123,12 @@ def repo_with_branch(tmp):
     return repo, story
 
 
+def touch_only(path):
+    """Muda o carimbo de tempo do arquivo sem mudar o conteúdo."""
+    info = path.stat()
+    os.utime(path, (info.st_atime, info.st_mtime - 3600))
+
+
 def snapshot(root):
     """Tudo o que existe na pasta, inclusive dentro de .git, com o conteúdo de cada arquivo."""
     result = {}
@@ -304,6 +310,18 @@ class CheckTests(unittest.TestCase):
                 self.assertIn(name, outside)
             self.assertNotIn("depuracao.log", out)
 
+    def test_a_file_with_only_its_timestamp_changed_does_not_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            repo.git("status", "--porcelain=v1")
+            touch_only(repo.root / "src" / "pedidos" / "listar.py")
+            index_before = (repo.root / ".git" / "index").read_bytes()
+            code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root), "--nao-commitados", "--json")
+            data = json.loads(out)
+            self.assertNotIn("src/pedidos/listar.py", data["mudados"])
+            self.assertEqual(code, checker.EXIT_OUT_OF_SCOPE)
+            self.assertEqual((repo.root / ".git" / "index").read_bytes(), index_before)
+
     def test_a_rename_counts_the_old_and_the_new_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo, story = repo_with_branch(tmp)
@@ -366,6 +384,9 @@ class CheckTests(unittest.TestCase):
             repo.write("solto.txt", "x\n")
             # O git status pode regravar o índice; ele roda antes da foto, não entre as duas.
             status_before = repo.git("status", "--porcelain=v1", "-uall")
+            # Um arquivo rastreado só com o carimbo de tempo mudado, como depois de um
+            # formatador ou de um checkout: o git diff da árvore regravaria o índice.
+            touch_only(repo.root / "README.md")
             before = snapshot(repo.root)
             for extra in ((), ("--nao-commitados",), ("--json",), ("--nao-commitados", "--json")):
                 run_cli(str(story), "--base", "main", "--repo", str(repo.root), *extra)
