@@ -19,7 +19,7 @@ Garante:
 
 - O token não passa pela conversa. Você o cola num prompt do terminal ou no app do gerenciador de senhas. O `setup-7pace.sh` e o `setup-7pace.ps1` escondem o que você digita, e o `security ... -w`, com o `-w` por último, pergunta o valor. Nesses caminhos o token não fica no histórico do shell.
 - Os comandos que a IA roda citam a variável pelo nome (`$SEVENPACE_API_TOKEN`). O valor não aparece no texto do comando nem na saída dos scripts do kit.
-- O `sync-7pace.sh` entrega o cabeçalho com o token ao `curl` pela entrada padrão, então o token não aparece na lista de processos (`ps`) durante o envio.
+- O `sync-7pace.sh` entrega o cabeçalho com o token ao `curl` pela entrada padrão, então o token não aparece nos argumentos do `curl`, que são o que o `ps` lista. Ele continua no ambiente do processo (ver abaixo).
 - No modo arquivo, o `~/.7pace` é criado com permissão 600, e só o seu usuário o lê.
 
 Não garante:
@@ -239,7 +239,7 @@ printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | \
 
 Esperado: `HTTP 200`. Se 401: token inválido (regenerar). Se 403: permissões. Se outro: VPN ou conectividade.
 
-> **Nota:** o comando cita `$SEVENPACE_API_TOKEN` pelo nome, e o cabeçalho chega ao `curl` pela entrada padrão (`-H @-`). O valor não aparece no texto do comando, na saída nem na lista de processos. Ele continua no ambiente da sessão (ver "O que este setup garante e o que não garante").
+> **Nota:** o comando cita `$SEVENPACE_API_TOKEN` pelo nome, e o cabeçalho chega ao `curl` pela entrada padrão (`-H @-`). O valor não aparece no texto do comando, na saída nem nos argumentos do `curl`, que são o que o `ps` lista. Ele continua no ambiente da sessão (ver "O que este setup garante e o que não garante").
 
 ## Passo 6 — Teste end-to-end (criar + deletar worklog)
 

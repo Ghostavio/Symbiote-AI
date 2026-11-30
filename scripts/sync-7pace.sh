@@ -19,9 +19,9 @@
 #   1. Variáveis de ambiente já exportadas no shell:
 #        SEVENPACE_API_TOKEN, SEVENPACE_BASE_URL (recomendado).
 #      O token não passa pela conversa com a IA, e o script o entrega
-#      ao curl pela entrada padrão, fora da lista de processos. A
-#      variável continua no ambiente da sessão, que a ferramenta de IA
-#      herda. Ver processes/setup-7pace.md.
+#      ao curl pela entrada padrão, fora dos argumentos do curl, que
+#      são o que o ps lista. A variável continua no ambiente da sessão,
+#      que a ferramenta de IA herda. Ver processes/setup-7pace.md.
 #      Setup via skill `setup-7pace` que oferece macOS Keychain,
 #      1Password, Bitwarden ou arquivo ~/.7pace.
 #
@@ -75,7 +75,7 @@ START_UTC=$(INTERVAL_JSON="$INTERVAL" python3 -c 'import json, os; print(json.lo
 
 # --- Activity Type IDs ---
 # Os IDs abaixo são específicos do SEU tenant 7pace. Obtenha-os via API:
-#   curl -s -H "Authorization: Bearer $SEVENPACE_API_TOKEN" \
+#   printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | curl -s -H @- \
 #     "$SEVENPACE_BASE_URL/api/rest/activityTypes?api-version=3.2" | python3 -m json.tool
 # Em seguida, substitua os placeholders abaixo. Os nomes são exemplos comuns —
 # ajuste à taxonomia de atividades do seu time.
@@ -139,7 +139,8 @@ if $DRY_RUN; then
   echo "$BODY" | python3 -m json.tool
 else
   # O cabeçalho com o token vai pela entrada padrão (-H @-), e não como
-  # argumento: assim ele não aparece na lista de processos (ps).
+  # argumento: assim ele não aparece nos argumentos do curl, que são o
+  # que o ps lista. O token continua no ambiente do processo.
   RESPONSE=$(printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | curl -s -w "\n%{http_code}" \
     -X POST \
     -H @- \

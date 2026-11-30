@@ -77,15 +77,15 @@ Se puser o token no `.env`, ele fica em texto puro dentro da pasta do projeto, o
 
 No `--dry-run`, o `sync-clockify.sh` não lê o `.env` nem chama a API. O `projectId` só aparece no payload simulado se `CLOCKIFY_PROJECT_ID` estiver exportado no shell.
 
-**Como obter os IDs do Clockify** (com `CLOCKIFY_API_TOKEN` já exportado, para o token não ficar no histórico do shell):
+**Como obter os IDs do Clockify** (com `CLOCKIFY_API_TOKEN` já exportado, para o token não ficar no histórico do shell; o cabeçalho vai ao `curl` pela entrada padrão, fora dos argumentos que o `ps` lista):
 ```bash
 # Workspace ID
-curl -s -H "X-Api-Key: $CLOCKIFY_API_TOKEN" \
+printf 'X-Api-Key: %s\n' "$CLOCKIFY_API_TOKEN" | curl -s -H @- \
   https://api.clockify.me/api/v1/workspaces \
   | python3 -c "import sys,json; [print(f'{w[\"id\"]}  {w[\"name\"]}') for w in json.load(sys.stdin)]"
 
 # Project ID (substituir <CLOCKIFY_WORKSPACE_ID> e <CLOCKIFY_PROJECT_NAME>, o nome do projeto no Clockify)
-curl -s -H "X-Api-Key: $CLOCKIFY_API_TOKEN" \
+printf 'X-Api-Key: %s\n' "$CLOCKIFY_API_TOKEN" | curl -s -H @- \
   "https://api.clockify.me/api/v1/workspaces/<CLOCKIFY_WORKSPACE_ID>/projects?name=<CLOCKIFY_PROJECT_NAME>" \
   | python3 -c "import sys,json; [print(f'{p[\"id\"]}  {p[\"name\"]}') for p in json.load(sys.stdin)]"
 ```

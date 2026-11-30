@@ -100,7 +100,8 @@ if $DRY_RUN; then
 fi
 
 # O cabeçalho com o token vai pela entrada padrão (-H @-), e não como
-# argumento: assim ele não aparece na lista de processos (ps).
+# argumento: assim ele não aparece nos argumentos do curl, que são o que
+# o ps lista. O token continua no ambiente do processo.
 RESPONSE=$(printf 'X-Api-Key: %s\n' "$CLOCKIFY_API_TOKEN" | curl -s -w "\n%{http_code}" \
   -X POST \
   -H @- \
