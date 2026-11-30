@@ -9,8 +9,9 @@
 # do ambiente. Fora do --dry-run, e só se faltar alguma das três, o
 # .env do mesmo diretório completa o que não estiver exportado no
 # shell. O que está exportado vale mais. O --dry-run não executa o
-# .env: se o projeto não estiver exportado, lê do arquivo só a linha
-# CLOCKIFY_PROJECT_ID, como texto.
+# .env: se o projeto não estiver exportado, lê o arquivo como texto e
+# só mostra o projeto dele se o arquivo inteiro for declarativo (ver o
+# comentário antes da prévia, mais abaixo). Senão, avisa.
 # ============================================================
 
 set -euo pipefail
@@ -80,37 +81,57 @@ fi
 
 PROJECT_ID="${CLOCKIFY_PROJECT_ID:-}"
 
-# No dry-run o .env não roda, mas o envio real tiraria dele o projeto que
-# não está exportado. A prévia lê do .env só a linha CLOCKIFY_PROJECT_ID,
-# como texto: não executa o arquivo nem guarda o token. Se a linha não
-# for uma atribuição simples, a prévia avisa que o projeto não foi conferido.
+# No dry-run o .env não roda, mas o envio real o carregaria com source e
+# tiraria dele o projeto que não está exportado. A prévia lê o .env como
+# texto, sem executá-lo e sem guardar o token, e só confia no projeto se o
+# arquivo inteiro for declarativo: cada linha vazia, comentário ou uma
+# atribuição simples de valor literal a uma variável CLOCKIFY_* ou
+# SEVENPACE_*. Aí vale a última atribuição do projeto, como no shell. Com
+# qualquer outra coisa em qualquer linha (if, função, source, ;, $, \ no
+# fim, aspas abertas, CR, byte nulo...), o shell pode chegar a outro valor:
+# a prévia não mostra projeto e avisa, com o número da linha e nunca o
+# conteúdo dela. Só as variáveis CLOCKIFY_* e SEVENPACE_* são aceitas porque
+# outros nomes (PATH, PYTHONPATH, as variáveis SHELL_CLOCKIFY_* acima) mudam
+# o que o envio real faz.
 PROJECT_UNVERIFIED=false
+UNVERIFIED_LINE=""
 if $DRY_RUN && [[ -z "$PROJECT_ID" && -f "$SCRIPT_DIR/.env" ]]; then
-  if ! PROJECT_ID=$(python3 -c '
+  if DOTENV_PROJECT=$(python3 -c '
 import re, sys
-mention = re.compile(rb"\bCLOCKIFY_PROJECT_ID\b")
-simple = re.compile(
-    rb"[ \t]*(?:export[ \t]+)?CLOCKIFY_PROJECT_ID="
-    rb"(?:([\w.-]*)|\x27([\w.-]*)\x27|\x22([\w.-]*)\x22)"
-    rb"(?:[ \t]+#.*)?[ \t]*\n?"
+comment = rb"#[^\x00]*"
+assignment = (
+    rb"(?:export[ \t]+)?(?P<name>(?:CLOCKIFY|SEVENPACE)_[A-Z0-9_]*)="
+    rb"(?:(?P<bare>[A-Za-z0-9_.,:/@%+=-]*)"
+    rb"|\x27(?P<single>[\x20-\x26\x28-\x7e]*)\x27"
+    rb"|\x22(?P<double>[\x20\x23\x25-\x5b\x5d-\x5f\x61-\x7e]*)\x22)"
+    rb"(?:[ \t]+(?:" + comment + rb")?)?"
 )
-value = b""
+line_form = re.compile(rb"[ \t]*(?:(?:" + comment + rb")?|" + assignment + rb")")
+project = b""
 try:
     with open(sys.argv[1], "rb") as env_file:
-        for line in env_file:
-            if line.lstrip(b" \t").startswith(b"#") or not mention.search(line):
-                continue
-            match = simple.fullmatch(line)
+        for number, line in enumerate(env_file, 1):
+            match = line_form.fullmatch(line[:-1] if line.endswith(b"\n") else line)
             if not match:
+                print(number)
                 sys.exit(3)
-            value = next(group for group in match.groups() if group is not None)
-except OSError:
+            if match.group("name") == b"CLOCKIFY_PROJECT_ID":
+                project = next(
+                    value for value in match.group("bare", "single", "double")
+                    if value is not None
+                )
+    print(project.decode("ascii"))
+except Exception:
     sys.exit(3)
-print(value.decode("ascii"))
 ' "$SCRIPT_DIR/.env"); then
-    PROJECT_ID=""
+    PROJECT_ID="$DOTENV_PROJECT"
+  else
     PROJECT_UNVERIFIED=true
+    if [[ "$DOTENV_PROJECT" =~ ^[0-9]+$ ]]; then
+      UNVERIFIED_LINE="$DOTENV_PROJECT"
+    fi
   fi
+  unset DOTENV_PROJECT
 fi
 
 BODY=$(CLOCKIFY_START="$START_UTC" CLOCKIFY_END="$END_UTC" \
@@ -132,8 +153,14 @@ if $DRY_RUN; then
   echo "[Clockify] DRY RUN — POST /time-entries"
   echo "$BODY" | python3 -m json.tool
   if $PROJECT_UNVERIFIED; then
-    echo "[Clockify] AVISO: o projeto não foi conferido. A prévia não leu CLOCKIFY_PROJECT_ID do .env sem executar o arquivo."
-    echo "  Escreva no .env a forma CLOCKIFY_PROJECT_ID=valor, ou exporte CLOCKIFY_PROJECT_ID no shell, e rode o dry-run de novo."
+    if [[ -n "$UNVERIFIED_LINE" ]]; then
+      echo "[Clockify] AVISO: o projeto não foi conferido. A linha $UNVERIFIED_LINE do .env não é vazia, nem comentário, nem uma atribuição simples, e a prévia não executa o arquivo."
+    else
+      echo "[Clockify] AVISO: o projeto não foi conferido. A prévia não conseguiu ler o .env."
+    fi
+    echo "  O envio real executa o .env e pode mandar outro projeto ou nenhum. Para conferir, exporte CLOCKIFY_PROJECT_ID no ambiente,"
+    echo "  ou deixe no .env só linhas vazias, comentários e atribuições simples de valor literal a variáveis CLOCKIFY_* ou SEVENPACE_*,"
+    echo "  como CLOCKIFY_PROJECT_ID=valor. Depois rode o dry-run de novo."
   fi
   exit 0
 fi
