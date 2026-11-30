@@ -247,7 +247,7 @@ Para garantir que escrita funciona, criar uma entrada de teste e deletar em segu
 
 Antes de rodar, identificar um **work item de teste** (`<TEST_WI>`):
 
-1. Consultar o mecanismo de memória/contexto da ferramenta de AI por um WI de "Outras Atividades" / Daily container já registrado
+1. Consultar o mecanismo de memória/contexto da ferramenta de AI por um work item container já registrado (o item que o time reserva para atividades sem item específico)
 2. Se não encontrar, perguntar ao usuário:
    > Qual ID de work item posso usar para criar uma entrada de teste (vou criar e deletar imediatamente, então não fica nenhum registro)?
 
