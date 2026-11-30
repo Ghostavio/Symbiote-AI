@@ -30,6 +30,7 @@ Inspecione o repositório host (sem alterar nada ainda):
 - **Qualidade de código:** `sonar-project.properties` → SonarQube; ESLint/etc.
 - **Plataforma de docs:** wiki do repo, Confluence, Outline, Notion? (ver Passo 2.4).
 - **Instruções de IA existentes:** já há `CLAUDE.md`/`AGENTS.md`/`.cursor/rules`/`.github/copilot-instructions.md`? (fundir, não sobrescrever cegamente).
+- **Kit já instalado:** há o registro de instalação `.symbiote-ai/instalacao.json` ou os processos do kit em `processes/`? Se o pedido é trazer uma versão nova do kit, siga [Atualizar um projeto que já tem o kit](#atualizar-um-projeto-que-já-tem-o-kit) em vez da integração inteira.
 - **Adaptadores compatíveis:** compare arquivos e dependências detectados com os sinais `detect` nos manifestos `adapters/*/*/adapter.json` disponíveis no kit (ver `adapters/README.md`) para sugerir adaptadores de stack, cloud e observabilidade.
 - **Regras sobre ações que não se desfazem:** o que as instruções do projeto (`CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md` e afins) já dizem sobre commit, push, PR/MR, merge, deploy, apagar, estado de itens no board e registro de horas.
 - **Idioma do projeto:** verifique o idioma predominante em README, documentação, textos de UI, histórico de commits e configuração de i18n (`pt-BR` é o padrão canônico do kit, ajustável para `en`, `es` ou outro idioma do time).
@@ -88,12 +89,12 @@ Mostre, e peça aprovação explícita:
 6. **Onde a documentação vai morar** (repo vs externo).
 7. **Fluxo do board:** mostre o mapeamento detectado ou sugerido, onde ficam os critérios de aceite e quem executa cada transição. Se depender de mudanças no board, liste-as separadamente para aprovação.
 8. **Idioma do projeto:** idioma configurado para UI, documentação e mensagens de commit em `.claude/PROJECT_REFERENCE.md`, `AGENTS.md` e `.github/copilot-instructions.md` (quando mantido).
-9. **Plano do instalador:** quando os arquivos do kit ainda não estiverem no projeto, rode `python3 <kit>/scripts/install-kit.py <projeto>`, com um `--adaptador <categoria>/<id>` para cada adaptador do item 2 (troque `<kit>` e `<projeto>` pelas pastas). O comando só mostra o plano e não grava nada; com `--json`, a saída é estruturada. Inclua no plano de adaptação a lista dele: arquivos novos, iguais, em conflito e com fusão pendente. Para cada conflito, proponha manter o arquivo do projeto ou fundir à mão o conteúdo do kit. As fusões pendentes (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.claude/settings.json`, `.cursor/settings.json` e `.gitignore`) entram no item 3, com a proposta de fusão de cada arquivo.
+9. **Plano do instalador:** quando o projeto já tiver o kit, use o plano com `--atualizar`, como em [Atualizar um projeto que já tem o kit](#atualizar-um-projeto-que-já-tem-o-kit). Quando os arquivos do kit ainda não estiverem no projeto, rode `python3 <kit>/scripts/install-kit.py <projeto>`, com um `--adaptador <categoria>/<id>` para cada adaptador do item 2 (troque `<kit>` e `<projeto>` pelas pastas). O comando só mostra o plano e não grava nada; com `--json`, a saída é estruturada. Inclua no plano de adaptação a lista dele: arquivos novos, iguais, em conflito e com fusão pendente. Para cada conflito, proponha manter o arquivo do projeto ou fundir à mão o conteúdo do kit. As fusões pendentes (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.claude/settings.json`, `.cursor/settings.json` e `.gitignore`) entram no item 3, com a proposta de fusão de cada arquivo.
 10. **Política de automação:** a tabela com o valor de cada ação, do passo 2.9, e a regra do projeto que motivou cada valor diferente do padrão.
 
 ## Passo 4 — Aplicar (após aprovação)
 
-Se o plano incluiu o instalador, comece rodando o mesmo comando com `--aplicar`. Ele copia só os arquivos novos e não toca nos conflitos nem nas fusões pendentes, que você resolve no item 1, conforme o plano aprovado.
+Se o plano incluiu o instalador, comece rodando o mesmo comando com `--aplicar`. Ele copia só os arquivos novos, grava o registro de instalação `.symbiote-ai/instalacao.json`, que entra no commit com o resto, e não toca nos conflitos nem nas fusões pendentes, que você resolve no item 1, conforme o plano aprovado.
 
 1. Resolver os conflitos e as fusões pendentes do plano do instalador, como foram aprovados: fundir à mão, trecho a trecho, sem trocar o arquivo do projeto inteiro, e deixar como está o arquivo do projeto quando essa foi a escolha. No `.gitignore`, só acrescentar as linhas de `.env` que faltarem (`.env`, `.env.*` e `!.env.example`).
 2. Substituir placeholders em `processes/`, wrappers, `ai-tools-matrix.md`, scripts (use busca/substituição consistente; valide que nenhum `<PLACEHOLDER>` ficou para trás onde deveria ter valor). Ajustar também `.cursor/settings.json` conforme formatador, linter e extensões do projeto (mesclando o arquivo declarado em `files.editor_settings` de cada adaptador apenas quando presente e aprovado).
@@ -110,6 +111,22 @@ Se o plano incluiu o instalador, comece rodando o mesmo comando com `--aplicar`.
 - `git status` / `git diff` — apresente um resumo do que mudou (rede de segurança).
 - Liste os **próximos passos manuais**: preencher `.env` (a partir do `.env.example`), rodar `full-setup`/`setup-*`, autenticar MCPs.
 - Aponte qualquer placeholder que **propositalmente** ficou para o usuário preencher.
+
+## Atualizar um projeto que já tem o kit
+
+Para trazer uma versão nova do kit a um projeto que já o tem, não repita a integração inteira. O HARD-GATE do início vale aqui: plano primeiro, aprovação explícita antes de gravar e git do projeto limpo, para que a troca de cada arquivo apareça no diff e possa ser revista.
+
+1. **Kit na versão desejada.** Confirme com o usuário a pasta do kit e a versão que ele quer trazer. Num projeto sem o registro de instalação, só um clone completo do kit prova, pelo histórico, os arquivos que o projeto não mexeu; num kit baixado em zip ou num clone raso, o que difere fica como conflito.
+2. **Plano da atualização.** Rode `python3 <kit>/scripts/install-kit.py <projeto> --atualizar` (troque `<kit>` e `<projeto>` pelas pastas). O comando só mostra o plano e não grava nada; com `--json`, a saída é estruturada. Os adaptadores são os do registro; mude-os só se o usuário pedir, listando com `--adaptador` todos os que o projeto deve ter e acrescentando `--trocar-adaptadores`. Sem registro, acrescente um `--adaptador <categoria>/<id>` para cada adaptador que o projeto já tem em `adapters/`.
+3. **Apresentar o plano** e pedir aprovação explícita, arquivo por arquivo:
+   - **atualizáveis:** o projeto não mexeu, e o kit tem versão nova; o `--aplicar` os troca;
+   - **novos:** o `--aplicar` os copia. Sem registro, um arquivo que o projeto apagou de propósito, como um invólucro de uma ferramenta que o time não usa, também aparece aqui e volta; inclua no plano tirá-lo de novo depois do `--aplicar`;
+   - **conflitos:** o projeto mexeu, ou não há como provar que não mexeu. Para cada um, proponha manter o arquivo do projeto ou trazer para ele, trecho a trecho, as mudanças da versão nova do kit;
+   - **fusões pendentes:** instruções e configurações que o projeto personaliza (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.claude/settings.json`, `.cursor/settings.json` e `.gitignore`). Nunca são trocadas. Quando o motivo diz que o kit mudou o arquivo, proponha a fusão da versão nova;
+   - **personalizados e removidos pelo projeto:** ficam como estão;
+   - **saíram do kit:** o kit não traz mais esses arquivos, e o instalador não os apaga. Proponha manter ou tirar cada um.
+4. **Aplicar, depois da aprovação.** Rode o mesmo comando com `--aplicar`. Ele copia os novos, troca os atualizáveis e grava o registro. Depois, faça só o que foi aprovado: as fusões, trecho a trecho, como no item 1 do Passo 4; os placeholders dos arquivos novos, como no item 2; e a retirada dos arquivos que o plano mandou tirar, que segue a Política de automação da referência do projeto.
+5. **Verificar e resumir** como no Passo 5. O commit, com o registro de instalação e os arquivos trocados, segue a linha de commit da Política de automação.
 
 ---
 
