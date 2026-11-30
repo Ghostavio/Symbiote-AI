@@ -48,6 +48,7 @@
     "adapters/README.md",
     "docs/brand/**",
     "i18n/**",
+    "scripts/check-wiki.py",
     "scripts/install-kit.py",
     "scripts/install-manifest.json",
     "scripts/validate-kit.py",
