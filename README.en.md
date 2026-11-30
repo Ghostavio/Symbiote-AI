@@ -55,7 +55,7 @@ By default, the agent checks with you before commits, pushes, PRs, and time entr
 
 ## What it costs in tokens
 
-Specs, designs, plans, and per-phase reviews and tests use far more tokens than asking for the code directly. The kit does not measure or log it.
+Specs, designs, plans, and per-phase reviews and tests use considerably more tokens than asking for the code directly. The kit does not measure or log it.
 
 To manage the cost:
 
