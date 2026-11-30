@@ -30,7 +30,7 @@ Expanding = editing (2), (3), and placeholders — almost never touching (1).
 4. **Workflows:** map the review stage to your team's actual Jira transition, following [the integration procedure](../../processes/integrar.md#21-tracker-de-work-items). Use the issue types and hierarchy configured by the team (e.g. Epic → Story → Sub-task).
 5. **Env:** `JIRA_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN` (Option B) — always from environment variables.
 
-> The same official Atlassian MCP also enables publishing docs to **Confluence** (see Recipe C).
+> The same official Atlassian MCP also enables publishing docs to **Confluence** (see Recipe C). For **Linear** or **GitHub Projects v2 / GitHub Issues**, the kit already ships dedicated setup skills: [`processes/setup-linear.md`](../../processes/setup-linear.md) and [`processes/setup-github-projects.md`](../../processes/setup-github-projects.md) (with matching command mappings in [`ai-tools-matrix.md`](../../ai-tools-matrix.md)).
 
 ---
 

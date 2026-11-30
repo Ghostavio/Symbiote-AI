@@ -142,7 +142,7 @@ The installer replaces only the files the project did not touch, as proven by th
 | `phase-code-review` | Risk-proportional code review with static analysis and tests, applying fixes only when authorized |
 | `timesync` | Logs hours to one or more time-tracking tools configured for the project |
 | `docs-target` | Configures whether process docs live in-repo or in an external platform (Confluence/Outline/Notion) |
-| `setup-azure-mcp` / `setup-jira` | Configures the tracker MCP (Azure DevOps or Jira/Atlassian) |
+| `setup-azure-mcp` / `setup-jira` / `setup-linear` / `setup-github-projects` | Configures the tracker/board (Azure DevOps, Jira/Atlassian, Linear, or GitHub Projects/Issues) |
 | `setup-sonarqube-mcp` | Configures the SonarQube MCP (via Docker) |
 | `setup-7pace` | Configures 7pace Timetracker integration |
 | `full-setup` | Full environment setup on a new machine |
@@ -189,7 +189,7 @@ Symbiote-AI/
 ## Tools and integrations
 
 - **AI tools:** native support for **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor**, and **VSCode + Copilot** (via wrappers + `ai-tools-matrix.md`). Additional tools follow Recipe E in [`i18n/en/expansion-guide.md`](i18n/en/expansion-guide.md).
-- **Tracker / Board:** Azure DevOps, Jira/Atlassian (`setup-jira`), or any board configured in `.claude/PROJECT_REFERENCE.md` (see [`docs/integracoes.md`](docs/integracoes.md); teams without a board can run locally with the journal).
+- **Tracker / Board:** Azure DevOps (`setup-azure-mcp`), Jira/Atlassian (`setup-jira`), Linear (`setup-linear`), GitHub Projects/Issues (`setup-github-projects`), or any board configured in `.claude/PROJECT_REFERENCE.md` (see [`docs/integracoes.md`](docs/integracoes.md); teams without a board can run locally with the journal).
 - **Quality:** local static analysis such as [SonarJS via ESLint](https://github.com/SonarSource/SonarJS/blob/master/packages/analysis/src/jsts/rules/README.md) for JS/TS, plus SonarQube via MCP when already configured.
 - **Time tracking:** 7pace and Clockify (explicit-offset ISO 8601 timestamps normalized to UTC), extensible to **Toggl/Harvest** per [`i18n/en/expansion-guide.md`](i18n/en/expansion-guide.md).
 - **Documentation:** in-repo **or** external (Confluence/Outline/Notion) via `docs-target` — keeping PRs clean.

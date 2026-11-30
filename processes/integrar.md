@@ -41,7 +41,13 @@ Resuma o que detectou e o que ficou incerto.
 
 ### 2.1 Tracker de work items
 
-Confirme o tracker e o board quando ainda estiverem indefinidos. Exemplos de escolha incluem Azure DevOps, Jira, GitHub Issues/Projects, Linear, GitLab, outro tracker ou nenhum. Use o conector disponível para o projeto (MCP, CLI ou API). Para Jira, use `setup-jira`; para Azure, `setup-azure-mcp`. Se faltar uma integração, indique a operação manual no plano.
+Confirme o tracker e o board quando ainda estiverem indefinidos. Exemplos de escolha incluem Azure DevOps, Jira, GitHub Projects/Issues, Linear, GitLab, outro tracker ou nenhum. Use o conector disponível para o projeto (MCP, CLI ou API):
+
+- **Azure DevOps:** `setup-azure-mcp`
+- **Jira:** `setup-jira`
+- **Linear:** [`setup-linear`](setup-linear.md) (MCP oficial `https://mcp.linear.app/mcp` ou `/mcp/readonly` na configuração HTTP nativa do cliente; registre workspace, time, projeto/iniciativa, estados via `list_issue_statuses` e convenção de vínculo com PR)
+- **GitHub Projects v2 e/ou GitHub Issues:** [`setup-github-projects`](setup-github-projects.md) (registre o modo adotado — somente Issues, somente Projects v2 com `DraftIssue`, ou combinado — separando o repositório das Issues dos campos/status e dos built-in workflows do Project v2; um projeto pode usar GitHub Projects mesmo com o código em outro repositório ou host Git)
+- **Outro board:** siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração); se faltar uma integração, indique a operação manual no plano.
 
 - **Fluxo existente:** preserve os tipos de item, vínculos, campos de aceite, estados e regras do time. Mapeie os eventos de desenvolvimento (início, PR/MR aberto para revisão, merge e encerramento) às transições que já existem. Registre quais ações o agente pode executar e quais já são feitas por automação ou dependem de uma pessoa. Esse registro detalha a linha de mudar estado da política de automação (passo 2.9). Um PR/MR aberto como rascunho só entra em revisão quando o fluxo do time indicar.
 - **Sem fluxo definido:** proponha **A fazer → Em andamento → Em revisão → Concluído**. Para trabalho com PR/MR, vincule o item ao pedido de revisão, mova para **Em revisão** quando estiver pronto para review e proponha **Concluído** após merge e verificação dos critérios de aceite. Para trabalho sem PR/MR, proponha revisão ou validação conforme o risco. Ajuste a proposta ao tamanho da equipe e peça confirmação antes de aplicar. Quem faz cada transição segue a linha de mudar estado da política de automação (passo 2.9).
@@ -84,7 +90,7 @@ Mostre, e peça aprovação explícita:
 1. **Mapa de placeholders → valores** (tabela): `<AZURE_ORG>`→…, `<PROJECT_KEY>`→…, `<TEST_CMD>`→…, etc.
 2. **Adaptadores a acoplar:** lista de adaptadores selecionados (stack/cloud/observabilidade), usando os caminhos declarados em cada `adapter.json` (`files.conventions`, `files.review_checks` e, quando presentes, `files.editor_settings` e `files.skills`). Antes de propor qualquer gravação, compare os nomes (`name`) de todas as skills em `files.skills` **entre si** e com os processos já existentes em `processes/<name>.md`: se duas skills apontarem para o mesmo `processes/<name>.md` ou se esse destino já existir, destaque a colisão no plano e preserve os arquivos existentes até o usuário decidir como seguir (renomear, pular ou substituir).
 3. **Arquivos a reescrever:** processos, wrappers (por ferramenta de IA), `ai-tools-matrix.md`, scripts.
-4. **Skills a manter / remover / adicionar** (ex.: trocar `setup-azure-mcp`↔`setup-jira`; remover `timesync` se sem time tracking).
+4. **Skills a manter / remover / adicionar** (ex.: manter só a skill de setup do tracker escolhido — `setup-azure-mcp`, `setup-jira`, `setup-linear` ou `setup-github-projects`; remover `timesync` se sem time tracking).
 5. **Integrações por operação:** indique os provedores, destinos, clientes, conectores e permissões conforme o [contrato de integração](../docs/integracoes.md#contrato-de-integração). Mostre a alternativa quando uma operação não estiver disponível e quais conexões precisam ser configuradas.
 6. **Onde a documentação vai morar** (repo vs externo).
 7. **Fluxo do board:** mostre o mapeamento detectado ou sugerido, onde ficam os critérios de aceite e quem executa cada transição. Se depender de mudanças no board, liste-as separadamente para aprovação.

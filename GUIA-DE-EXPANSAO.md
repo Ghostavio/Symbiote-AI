@@ -28,7 +28,7 @@ Expandir = mexer em (2), (3) e nos placeholders — quase nunca na lógica (1).
 4. **Fluxos:** mapeie a etapa de revisão para a transição que o time usa no Jira, conforme [o procedimento de integração](processes/integrar.md#21-tracker-de-work-items). Use os tipos e vínculos configurados no projeto (por exemplo, Epic → Story → Sub-task).
 5. **Env:** `JIRA_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN` (Opção B) — sempre de variável de ambiente.
 
-> O mesmo MCP oficial da Atlassian habilita publicar docs no **Confluence** (ver Receita C).
+> O mesmo MCP oficial da Atlassian habilita publicar docs no **Confluence** (ver Receita C). Para **Linear** ou **GitHub Projects v2 / GitHub Issues**, o kit já traz skills dedicadas: [`processes/setup-linear.md`](processes/setup-linear.md) e [`processes/setup-github-projects.md`](processes/setup-github-projects.md) (com tabelas de comandos equivalentes em `ai-tools-matrix.md`).
 
 ---
 

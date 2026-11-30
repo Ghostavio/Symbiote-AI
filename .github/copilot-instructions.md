@@ -6,7 +6,7 @@ This repository supports AI-assisted development across multiple tools. The proc
 
 - **Project:** `<PROJECT_NAME>` — stack, arquitetura e comandos definidos pela skill `simbiose` e documentados em `.claude/PROJECT_REFERENCE.md`
 - **Repository:** `<ORG>/<PROJECT_KEY>`
-- **Tracker:** Azure DevOps nos exemplos; para Jira use `setup-jira`
+- **Tracker:** Azure DevOps nos exemplos; para Jira use `setup-jira`, para Linear use `setup-linear`, para GitHub Projects/Issues use `setup-github-projects`
 - **Architecture overview:** `.claude/PROJECT_REFERENCE.md` (preenchido pela skill `simbiose` a partir de `templates/project-reference.template.md`)
 - **Codebase snapshot for discovery:** `docs/discovery.md` (template to fill in)
 - **Workflow with AI:** `docs/workflow.md`
@@ -38,6 +38,8 @@ When the user requests one of these by name, open the corresponding canonical an
 | `integrar` *(depreciado)*                | [processes/integrar.md](../processes/integrar.md)             | Procedimento de integração para projetos existentes, acionado por `simbiose`         |
 | `figma-requirements`      | [processes/figma-requirements.md](../processes/figma-requirements.md) | Levantar requisitos a partir de um design no Figma (MCP local ou online)        |
 | `setup-jira`              | [processes/setup-jira.md](../processes/setup-jira.md)         | Configurar MCP do Jira (Atlassian) — alternativa ao `setup-azure-mcp`                    |
+| `setup-linear`            | [processes/setup-linear.md](../processes/setup-linear.md)     | Configurar MCP oficial do Linear (OAuth) e API — alternativa para times no Linear       |
+| `setup-github-projects`   | [processes/setup-github-projects.md](../processes/setup-github-projects.md) | Configurar GitHub Projects v2 e GitHub Issues via `gh`/GraphQL, separando issue e board |
 | `docs-target`             | [processes/docs-target.md](../processes/docs-target.md)       | Destino da documentação: repo ou plataforma externa (Confluence/Outline/Notion)         |
 
 ## Idioma e convenções de código

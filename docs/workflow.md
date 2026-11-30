@@ -300,7 +300,7 @@ Trocar de sessão quando o contexto atingir ~80% de uso:
 | **Typecheck / Build check** | Checagem estática de tipos ou compilação (`<TYPECHECK_CMD>`)                                                |
 | **SonarQube MCP (opcional)**| Análise complementar via `mcp__sonarqube__analyze_code_snippet` (requer Docker) quando o projeto já usa     |
 | **Mock server local**       | Dados mockados para desenvolvimento local (`<DEV_CMD>`), quando aplicável                                   |
-| **Tracker MCP**             | Criação/leitura/atualização de work items (ex.: Azure DevOps `mcp__azure-devops__wit_*` ou Jira via `setup-jira`) |
+| **Tracker / Board**         | Consulta, criação, vínculo, roadmap e status de itens (ex.: Azure DevOps `setup-azure-mcp`, Jira `setup-jira`, Linear `setup-linear` ou GitHub Projects/Issues `setup-github-projects`) |
 | **Registro de horas**       | `timesync`, com os provedores declarados no projeto (7pace, Clockify ou outro adaptador), quando houver     |
 
 ---

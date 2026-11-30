@@ -253,10 +253,10 @@ AUTH_CLIENT_ID=<client id público>
 
 ## Board e Fluxo de Trabalho
 
-- **Tracker e board:** (preencha: ferramenta, URL e conector, ou nenhum)
-- **Tipos e vínculos:** (preencha: como o time representa iniciativas, entregas, tarefas e bugs)
+- **Tracker e board:** (preencha: ferramenta, URL e conector, ou nenhum. Para Linear, registre workspace, time e endpoint MCP; para GitHub Projects v2, registre separadamente o repositório das Issues e a URL/dono/número do Project)
+- **Tipos e vínculos:** (preencha: como o time representa iniciativas, entregas, tarefas e bugs — ex.: no Linear, `Project → Issue → Sub-issue`; no GitHub Projects, `Issue` de repositório vinculada ao Project vs. `DraftIssue` de roadmap)
 - **Critérios de aceite:** (preencha: campo, seção da descrição ou template usado por tipo de item)
-- **Estados e transições:** (preencha: etapa inicial, início do trabalho, revisão e conclusão)
+- **Estados e transições:** (preencha: etapa inicial, início do trabalho, revisão e conclusão; no GitHub, registre o modo adotado, o estado da Issue — `OPEN`/`CLOSED` e eventual status próprio —, as opções de `Status` e demais campos do Project v2 e quais built-in workflows estão ativos)
 - **Responsáveis pelas transições:** (preencha: agente, automação ou pessoa, incluindo condições para concluir; o agente só faz as transições que a linha de mudar o estado da **Política de automação** deixa com ele)
 - **Convenções de itens:** (preencha: padrão de título por tipo de item, estrutura mínima da descrição e demais regras do time, como tarefas padrão, ou "nenhuma". O [exemplo de convenções](../templates/convencoes-work-items.exemplo.md) mostra também o que registrar nos campos de critérios de aceite, estados e link do item em PR/MR)
 - **Link do item em PR/MR:** (preencha: como o PR/MR referencia o item, ex.: URL do item ou palavra-chave de fechamento do host Git)
