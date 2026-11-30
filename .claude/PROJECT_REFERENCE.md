@@ -23,11 +23,11 @@ Who performs the actions that leave the session or cannot be undone. The kit's p
 | Action | Who does it |
 | --- | --- |
 | Commit, including bringing commits from another branch into the task's branch | the agent after confirmation |
-| Push to the remote | the agent after confirmation |
+| Push to the remote, without forcing | the agent after confirmation |
 | Open a PR or MR | the agent after confirmation |
 | Merge a PR or MR, or bring commits from another branch into the main branch | the person only |
 | Publish or deploy (a release, a package, a site, an environment) | the person only |
-| Delete branches, files, or data | the person only |
+| Delete branches, files, or data, or rewrite history already on the remote (force push) | the person only |
 | Change the state of board items (transition or column) | the person only |
 | Log time | the agent after confirmation |
 
@@ -35,4 +35,8 @@ Who performs the actions that leave the session or cannot be undone. The kit's p
 - **The agent after confirmation:** the agent asks before each time and acts only on a yes. A plan approved by the person that lists the action counts as confirmation.
 - **The agent alone:** the agent acts without asking. It applies only when the project writes this value in the action's row.
 
-An empty row, or a missing section, means the kit's default. If another project instruction is stricter for an action, the stricter one applies. The main branch separates the commit row from the merge row: bringing commits from another branch into it, by merge, cherry-pick, or any other means, follows the merge row, even when it is the task's branch. A commit made on the main branch itself, as in a project that works without branches or in the first commit of a new repository, follows the commit row. Deleting covers what neither git nor the kit's installer can bring back, such as a branch, a file outside version control, or a record in an external service; removing a tracked file as part of the requested change shows in the diff and follows the commit row.
+An empty row, or a missing section, means the kit's default. If another project instruction is stricter for an action, the stricter one applies.
+
+The main branch separates the commit row from the merge row: bringing commits from another branch into it, by merge, cherry-pick, or any other means, follows the merge row, even when it is the task's branch. A commit made on the main branch itself, as in a project that works without branches or in the first commit of a new repository, follows the commit row.
+
+Deleting covers what neither git nor the kit's installer can bring back, such as a branch, a file outside version control, or a record in an external service; removing a tracked file as part of the requested change shows in the diff and follows the commit row. A force push, or any other rewrite of history already on the remote, deletes commits there and follows the delete row. Removing the temporary files the agent itself created in the session, such as screenshots and debug output, which should not be left at the end of the work, does not count as deleting.

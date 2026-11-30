@@ -23,11 +23,11 @@ Diz quem faz as ações que saem da sessão ou que não se desfazem. Os processo
 | Ação | Quem faz |
 | --- | --- |
 | Fazer commit, inclusive trazer commits de outro ramo para o ramo da tarefa | o agente depois de confirmação |
-| Enviar ao remoto (push) | o agente depois de confirmação |
+| Enviar ao remoto (push), sem forçar | o agente depois de confirmação |
 | Abrir PR ou MR | o agente depois de confirmação |
 | Mesclar um PR ou MR, ou trazer para o ramo principal commits de outro ramo | só a pessoa |
 | Publicar ou fazer deploy (uma versão, um pacote, um site, um ambiente) | só a pessoa |
-| Apagar ramos, arquivos ou dados | só a pessoa |
+| Apagar ramos, arquivos ou dados, ou reescrever o histórico que já está no remoto (push forçado) | só a pessoa |
 | Mudar o estado de itens no board (transição ou coluna) | só a pessoa |
 | Registrar horas | o agente depois de confirmação |
 
@@ -35,7 +35,13 @@ Diz quem faz as ações que saem da sessão ou que não se desfazem. Os processo
 - **O agente depois de confirmação:** o agente pergunta antes de cada vez e só faz com um sim. Um plano aprovado pela pessoa que liste a ação conta como confirmação.
 - **O agente sozinho:** o agente faz sem perguntar. Só vale quando o projeto escreve este valor na linha da ação.
 
-Uma linha vazia, ou a falta desta seção, vale o padrão do kit. Se outra instrução do projeto for mais restrita para uma ação, vale a mais restrita. O ramo principal separa a linha de commit da de mesclar: trazer para ele commits de outro ramo, por merge, cherry-pick ou outro meio, segue a linha de mesclar, mesmo quando ele é o ramo da tarefa. Um commit feito no próprio ramo principal, como num projeto que trabalha sem ramos ou no primeiro commit de um repositório novo, segue a linha de commit. Apagar conta o que não volta pelo git nem pelo instalador do kit, como um ramo, um arquivo fora do controle de versão ou um registro num serviço externo; tirar um arquivo rastreado como parte da mudança pedida aparece no diff e segue a linha de commit. No board, esta tabela diz se o agente pode mudar o estado de um item, e o campo **Responsáveis pelas transições**, em **Board e Fluxo de Trabalho**, diz quais transições.
+Uma linha vazia, ou a falta desta seção, vale o padrão do kit. Se outra instrução do projeto for mais restrita para uma ação, vale a mais restrita.
+
+O ramo principal separa a linha de commit da de mesclar: trazer para ele commits de outro ramo, por merge, cherry-pick ou outro meio, segue a linha de mesclar, mesmo quando ele é o ramo da tarefa. Um commit feito no próprio ramo principal, como num projeto que trabalha sem ramos ou no primeiro commit de um repositório novo, segue a linha de commit.
+
+Apagar conta o que não volta pelo git nem pelo instalador do kit, como um ramo, um arquivo fora do controle de versão ou um registro num serviço externo; tirar um arquivo rastreado como parte da mudança pedida aparece no diff e segue a linha de commit. Um push forçado, ou outra reescrita do histórico que já está no remoto, apaga commits de lá e segue a linha de apagar. Não conta como apagar tirar os arquivos temporários que o próprio agente criou na sessão, como capturas de tela e saídas de depuração, que não devem sobrar no fim do trabalho.
+
+No board, esta tabela diz se o agente pode mudar o estado de um item, e o campo **Responsáveis pelas transições**, em **Board e Fluxo de Trabalho**, diz quais transições.
 
 ---
 
