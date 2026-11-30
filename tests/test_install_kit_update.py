@@ -809,7 +809,7 @@ class UpdateTests(TempCase):
         # Um kit extraído sem o bit de execução, como o de um zip aberto por uma ferramenta que não o guarda.
         kit = copy_without_git(self.kit.root, self.tmp / "kit-sem-modo")
         (kit / "scripts" / "tarefa.sh").chmod(0o644)
-        code, _, files = run_json(str(self.dest), "--atualizar", "--aplicar", kit_root=kit)
+        code, _, files = run_json(str(self.dest), "--atualizar", "--aplicar", "--confiar-no-registro", kit_root=kit)
         self.assertEqual(code, installer.EXIT_OK)
         for rel, mode in (("docs/guia.md", 0o750), ("scripts/tarefa.sh", 0o755)):
             with self.subTest(arquivo=rel):
@@ -894,6 +894,66 @@ class UpdateTests(TempCase):
         self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_CONFLICT)
         self.assertIn("nunca publicou", files["docs/guia.md"]["motivo"])
         self.assertEqual(self.guia(), b"guia do projeto\n")
+
+    def test_with_history_the_option_changes_nothing(self):
+        _, without, _ = self.update()
+        _, trusting, _ = self.update("--confiar-no-registro")
+        self.assertFalse(without["confiar_no_registro"])
+        self.assertTrue(trusting["confiar_no_registro"])
+        self.assertEqual(trusting["historico_do_kit"], "disponivel")
+        self.assertEqual(trusting["arquivos"], without["arquivos"])
+        self.assertEqual(trusting["contagem"], without["contagem"])
+        self.assertEqual(trusting["contagem"]["so_pelo_registro"], 0)
+        _, out, _ = run_cli(str(self.dest), "--atualizar", "--confiar-no-registro", kit_root=self.kit.root)
+        self.assertIn("--confiar-no-registro não muda nada", out)
+
+    def test_with_history_the_option_never_accepts_a_record_the_kit_never_published(self):
+        write(self.dest, "docs/guia.md", b"guia do projeto\n")
+        record = read_record(self.dest)
+        record["arquivos"]["docs/guia.md"] = lf_hash(b"guia do projeto\n")
+        write(self.dest, RECORD, json.dumps(record).encode("utf-8"))
+        code, data, files = self.update("--aplicar", "--confiar-no-registro")
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertTrue(data["confiar_no_registro"])
+        self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_CONFLICT)
+        self.assertIn("nunca publicou", files["docs/guia.md"]["motivo"])
+        self.assertEqual(self.guia(), b"guia do projeto\n")
+
+    def test_a_history_the_git_cannot_read_is_not_skipped_by_the_option(self):
+        # O kit tem histórico, mas o git falhou ao lê-lo: a opção não vale, e nada é trocado só pelo registro.
+        with mock.patch.object(installer, "kit_versions", return_value=None):
+            code, data, files = self.update("--aplicar", "--confiar-no-registro")
+            _, out, _ = run_cli(str(self.dest), "--atualizar", "--confiar-no-registro", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(data["historico_do_kit"], "falhou")
+        self.assertEqual(data["contagem"]["so_pelo_registro"], 0)
+        item = files["docs/guia.md"]
+        self.assertEqual(item["situacao"], installer.STATUS_CONFLICT)
+        self.assertIn("não conseguiu ler o histórico", item["motivo"])
+        self.assertFalse(item["copiado"])
+        self.assertEqual(self.guia(), MINI_FILES["docs/guia.md"])
+        self.assertIn("--confiar-no-registro não vale", out)
+
+    def test_the_option_without_update_is_a_usage_error(self):
+        before = snapshot(self.dest)
+        for extra in ((), ("--aplicar",)):
+            with self.subTest(modo=extra):
+                code, out, err = run_cli(str(self.dest), "--confiar-no-registro", *extra, kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_ERROR, out)
+                self.assertIn("--confiar-no-registro só vale com --atualizar", err)
+                code, data, _ = run_json(str(self.dest), "--confiar-no-registro", *extra, kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_ERROR)
+                self.assertEqual(data["codigo_saida"], installer.EXIT_ERROR)
+                self.assertIn("--atualizar", data["erro"])
+        self.assertEqual(snapshot(self.dest), before)
+        with mock.patch.dict(os.environ, ISOLATED_GIT), self.assertRaises(installer.UsageError):
+            installer.build_plan(self.kit.root, self.dest, [], trust_record=True)
+
+    def test_help_documents_the_option_to_trust_the_record(self):
+        code, out, _ = run_cli("--help")
+        self.assertEqual(code, 0)
+        self.assertIn("--confiar-no-registro", out)
+        self.assertIn("sem histórico", out)
 
     def test_merge_files_are_never_replaced(self):
         self.kit.write("AGENTS.md", b"# instrucoes do kit v2\n")
@@ -1226,17 +1286,100 @@ class UpdateWithoutHistoryTests(TempCase):
         self.kit.write("docs/guia.md", GUIA_V2)
         self.kit.commit("v2 do guia")
 
-    def test_a_kit_without_git_still_updates_with_the_record(self):
+    def test_without_history_the_record_alone_replaces_nothing(self):
+        # Sem o histórico, um registro mudado à mão seria a única prova: sozinho, ele não troca nada.
+        self.kit.write("docs/novo.md", b"novo\n")
+        self.kit.write("AGENTS.md", b"# instrucoes do kit v2\n")
+        self.kit.commit("v2 com um arquivo novo e o AGENTS")
         kit = copy_without_git(self.kit.root, self.tmp / "kit-em-zip")
         code, data, files = run_json(str(self.dest), "--atualizar", kit_root=kit)
-        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(code, installer.EXIT_PENDING)
         self.assertEqual(data["historico_do_kit"], "sem_git")
-        self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_UPDATABLE)
+        self.assertFalse(data["confiar_no_registro"])
+        self.assertEqual(data["contagem"]["so_pelo_registro"], 1)
+        self.assertEqual(data["contagem"][installer.STATUS_UPDATABLE], 0)
+        item = files["docs/guia.md"]
+        self.assertEqual(item["situacao"], installer.STATUS_CONFLICT)
+        for word in ("registro", "clone do kit com histórico", "--confiar-no-registro"):
+            self.assertIn(word, item["motivo"])
         _, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=kit)
         self.assertIn("Histórico do kit: indisponível", out)
-        _, out, _ = run_cli(str(self.dest), "--atualizar", "--aplicar", kit_root=kit)
+        self.assertIn("sozinho, não troca nenhum arquivo", out)
+        self.assertIn("Aviso: sem o histórico do kit, só o registro prova", out)
+        self.assertIn("clone do kit com histórico", out)
+        self.assertIn("--confiar-no-registro", out)
+
+        code, data, files = run_json(str(self.dest), "--atualizar", "--aplicar", kit_root=kit)
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertFalse(files["docs/guia.md"]["copiado"])
+        self.assertEqual((self.dest / "docs" / "guia.md").read_bytes(), MINI_FILES["docs/guia.md"])
+        self.assertEqual(read_record(self.dest)["arquivos"]["docs/guia.md"], lf_hash(MINI_FILES["docs/guia.md"]))
+        # O que não depende do registro segue igual: o novo entra, o igual fica, a fusão fica e nada sai.
+        self.assertTrue(files["docs/novo.md"]["copiado"])
+        self.assertEqual((self.dest / "docs" / "novo.md").read_bytes(), b"novo\n")
+        self.assertEqual(files["docs/extra.md"]["situacao"], installer.STATUS_SAME)
+        self.assertEqual(files["AGENTS.md"]["situacao"], installer.STATUS_MERGE)
+        self.assertEqual((self.dest / "AGENTS.md").read_bytes(), MINI_FILES["AGENTS.md"])
+        self.assertTrue(INSTALLED_BY_DEFAULT <= project_files(self.dest))
+
+    def test_with_the_option_a_kit_without_git_still_updates_with_the_record(self):
+        kit = copy_without_git(self.kit.root, self.tmp / "kit-em-zip")
+        code, data, files = run_json(str(self.dest), "--atualizar", "--confiar-no-registro", kit_root=kit)
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(data["historico_do_kit"], "sem_git")
+        self.assertTrue(data["confiar_no_registro"])
+        self.assertEqual(data["contagem"]["so_pelo_registro"], 1)
+        item = files["docs/guia.md"]
+        self.assertEqual(item["situacao"], installer.STATUS_UPDATABLE)
+        self.assertIn("não pôde ser conferido", item["motivo"])
+        self.assertIn("--confiar-no-registro", item["motivo"])
+        _, out, _ = run_cli(str(self.dest), "--atualizar", "--confiar-no-registro", kit_root=kit)
+        self.assertIn("Histórico do kit: indisponível", out)
+        self.assertIn("a prova de que o projeto não mexeu é só o registro", out)
+        self.assertIn("não pode ser conferido", out)
+        self.assertIn("Aviso: com --confiar-no-registro", out)
+        _, out, _ = run_cli(str(self.dest), "--atualizar", "--aplicar", "--confiar-no-registro", kit_root=kit)
         self.assertIn("Trocados pela versão do kit (1)", out)
         self.assertEqual((self.dest / "docs" / "guia.md").read_bytes(), GUIA_V2)
+
+    def test_a_shallow_or_partial_clone_needs_the_option_too(self):
+        shallow = self.tmp / "clone-raso"
+        subprocess.run(
+            [GIT, "clone", "-q", "--depth", "1", self.kit.root.as_uri(), str(shallow)],
+            check=True,
+            capture_output=True,
+            env=git_env(),
+        )
+        partial = self.tmp / "clone-parcial"
+        subprocess.run(
+            [GIT, "clone", "-q", self.kit.root.as_uri(), str(partial)], check=True, capture_output=True, env=git_env()
+        )
+        git(partial, "config", "extensions.partialClone", "origin")
+        for state, clone in (("raso", shallow), ("parcial", partial)):
+            with self.subTest(historico=state):
+                code, data, files = run_json(str(self.dest), "--atualizar", "--aplicar", kit_root=clone)
+                self.assertEqual(data["historico_do_kit"], state)
+                self.assertEqual(code, installer.EXIT_PENDING)
+                self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_CONFLICT)
+                self.assertIn("--confiar-no-registro", files["docs/guia.md"]["motivo"])
+                self.assertEqual((self.dest / "docs" / "guia.md").read_bytes(), MINI_FILES["docs/guia.md"])
+                _, data, files = run_json(str(self.dest), "--atualizar", "--confiar-no-registro", kit_root=clone)
+                self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_UPDATABLE)
+                self.assertTrue(data["confiar_no_registro"])
+
+    def test_without_the_record_the_option_changes_nothing(self):
+        (self.dest / RECORD).unlink()
+        kit = copy_without_git(self.kit.root, self.tmp / "kit-em-zip")
+        code, data, files = run_json(str(self.dest), "--atualizar", "--aplicar", "--confiar-no-registro", kit_root=kit)
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertTrue(data["confiar_no_registro"])
+        self.assertEqual(data["contagem"]["so_pelo_registro"], 0)
+        self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_CONFLICT)
+        self.assertIn("sem registro e sem o histórico", files["docs/guia.md"]["motivo"])
+        self.assertEqual((self.dest / "docs" / "guia.md").read_bytes(), MINI_FILES["docs/guia.md"])
+        (self.dest / RECORD).unlink()
+        _, out, _ = run_cli(str(self.dest), "--atualizar", "--confiar-no-registro", kit_root=kit)
+        self.assertIn("Sem registro, --confiar-no-registro não muda nada", out)
 
     def test_without_record_and_without_history_what_differs_is_a_conflict(self):
         (self.dest / RECORD).unlink()
@@ -1354,17 +1497,36 @@ class KitAgainstRecordTests(TempCase):
         self.assertNotIn("versão nova", reason)
 
     def test_a_kit_without_history_warns_it_cannot_tell_which_is_newer(self):
+        # O zip do v2 é mais antigo que o v3 do registro: com a opção, ele voltaria o fluxo à versão dele.
         old = copy_without_git(self.clone_at("v2"), self.tmp / "zip-v2")
         code, data, files = run_json(str(self.dest), "--atualizar", kit_root=old)
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(data["kit_frente_ao_registro"], "desconhecido")
+        self.assertEqual(files["processes/fluxo.md"]["situacao"], installer.STATUS_CONFLICT)
+        _, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=old)
+        self.assertIn("um kit mais antigo voltaria", out)
+        code, data, files = run_json(str(self.dest), "--atualizar", "--confiar-no-registro", kit_root=old)
         self.assertEqual(data["kit_frente_ao_registro"], "desconhecido")
         item = files["processes/fluxo.md"]
         self.assertEqual(item["situacao"], installer.STATUS_UPDATABLE)
         self.assertIn("não pôde ser conferido", item["motivo"])
         self.assertIn("versão diferente", item["motivo"])
         self.assertNotIn("versão nova", item["motivo"])
-        _, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=old)
+        _, out, _ = run_cli(str(self.dest), "--atualizar", "--confiar-no-registro", kit_root=old)
         self.assertIn("não há como saber", out)
         self.assertIn("um kit mais antigo voltaria", out)
+
+    def test_the_option_does_not_override_an_older_kit_with_history(self):
+        old = self.clone_at("v2")
+        before = snapshot(self.dest)
+        code, data, files = run_json(str(self.dest), "--atualizar", "--aplicar", "--confiar-no-registro", kit_root=old)
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(data["kit_frente_ao_registro"], "mais_antigo_ou_outro_ramo")
+        for rel in ("docs/guia.md", "processes/fluxo.md"):
+            with self.subTest(arquivo=rel):
+                self.assertEqual(files[rel]["situacao"], installer.STATUS_CONFLICT)
+                self.assertIn("mais antigo ou de outro ramo", files[rel]["motivo"])
+        self.assertEqual(snapshot(self.dest), before)
 
     def test_a_run_that_copies_or_replaces_nothing_keeps_the_kit_of_the_record(self):
         same = copy_without_git(self.kit.root, self.tmp / "zip-v3")
@@ -1567,13 +1729,27 @@ class ZipOfTheRealKitTests(unittest.TestCase):
         e2e.write_bytes(e2e.read_bytes() + b"\nLinha nova da versao 2.\n")
         git(self.repo, *COMMITTER, "commit", "-q", "--no-verify", "-am", "v2")
         kit_v2 = self.zip_kit("v2")
+        installed = (dest / "docs" / "e2e.md").read_bytes()
+        # Sem o histórico do kit, o registro sozinho não troca nada.
         code, data, files = run_json(str(dest), "--atualizar", kit_root=kit_v2)
-        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(code, installer.EXIT_PENDING)
         self.assertEqual(data["historico_do_kit"], "sem_git")
-        self.assertEqual(files["docs/e2e.md"]["situacao"], installer.STATUS_UPDATABLE)
+        self.assertFalse(data["confiar_no_registro"])
+        self.assertEqual(files["docs/e2e.md"]["situacao"], installer.STATUS_CONFLICT)
+        self.assertIn("--confiar-no-registro", files["docs/e2e.md"]["motivo"])
         changed = [rel for rel, item in files.items() if item["situacao"] != installer.STATUS_SAME]
         self.assertEqual(changed, ["docs/e2e.md"])
         code, out, _ = run_cli(str(dest), "--atualizar", "--aplicar", kit_root=kit_v2)
+        self.assertEqual(code, installer.EXIT_PENDING, out)
+        self.assertEqual((dest / "docs" / "e2e.md").read_bytes(), installed)
+        # Com a opção, o registro vale como prova, como antes.
+        code, data, files = run_json(str(dest), "--atualizar", "--confiar-no-registro", kit_root=kit_v2)
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertTrue(data["confiar_no_registro"])
+        self.assertEqual(files["docs/e2e.md"]["situacao"], installer.STATUS_UPDATABLE)
+        changed = [rel for rel, item in files.items() if item["situacao"] != installer.STATUS_SAME]
+        self.assertEqual(changed, ["docs/e2e.md"])
+        code, out, _ = run_cli(str(dest), "--atualizar", "--aplicar", "--confiar-no-registro", kit_root=kit_v2)
         self.assertEqual(code, installer.EXIT_OK, out)
         self.assertEqual((dest / "docs" / "e2e.md").read_bytes(), e2e.read_bytes())
 

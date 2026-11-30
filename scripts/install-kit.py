@@ -11,9 +11,10 @@ existe, e nunca apaga.
 
 Com --atualizar, o plano mostra também os arquivos que o projeto não mexeu e
 que mudaram no kit, e o --aplicar os troca. O arquivo intocado se prova pelo
-registro ou, sem ele, por uma versão que o kit já publicou, lida no histórico
-do git do kit, só para leitura. Um arquivo que o projeto mexeu nunca é
-trocado.
+registro, conferido com o histórico do git do kit, ou, sem ele, por uma
+versão que o kit já publicou, lida nesse histórico, só para leitura. Num kit
+sem histórico, o registro sozinho só troca um arquivo com
+--confiar-no-registro. Um arquivo que o projeto mexeu nunca é trocado.
 
 O registro vem do projeto e é lido como entrada não confiável: um registro
 ilegível, de formato mais novo ou com caminho que sai do projeto é um erro,
@@ -118,6 +119,10 @@ HISTORY_TEXT = {
     HISTORY_EMPTY: "o kit ainda não tem commit",
     HISTORY_FAILED: "o git não conseguiu ler o histórico do kit",
 }
+# O kit não tem histórico. "falhou" fica de fora: ali o histórico pode existir,
+# e a opção que aceita o registro sozinho não vale.
+HISTORY_ABSENT = frozenset({HISTORY_NO_GIT, HISTORY_SHALLOW, HISTORY_PARTIAL, HISTORY_EMPTY})
+TRUST_OPTION = "--confiar-no-registro"
 
 # O kit que atualiza diante do commit do kit que gravou o registro.
 RELATION_UNUSED = "nao_consultado"
@@ -158,6 +163,15 @@ CONFLICT_NOT_PUBLISHED = (
 CONFLICT_NO_PROOF = (
     "sem registro e sem o histórico do git do kit, não há como provar que o projeto não mexeu; "
     f"fica como está: {MERGE_BY_HAND}"
+)
+RECORD_CLAIM = "o registro diz que o projeto não mexeu"
+CONFLICT_RECORD_ALONE = (
+    f"{RECORD_CLAIM}, mas sem o histórico do kit ele não pode ser conferido e, sozinho, não troca o arquivo; "
+    f"fica como está: use um clone do kit com histórico ou, se você confia no registro, rode de novo com {TRUST_OPTION}"
+)
+CONFLICT_HISTORY_UNREAD = (
+    f"{RECORD_CLAIM}, mas o git não conseguiu ler o histórico do kit para conferir o registro; "
+    "fica como está: rode o plano de novo e, se o erro continuar, confira o git do clone do kit"
 )
 LEFT_TAIL = "fica como está, e o instalador nunca apaga"
 LEFT_NEVER_PUBLISHED = (
@@ -253,11 +267,15 @@ Como funciona:
   Sem --atualizar, o instalador não atualiza um kit já instalado: um arquivo
   que já existe nunca é trocado, e só o registro é regravado quando muda.
   Com --atualizar, o --aplicar troca só os arquivos que o projeto não mexeu
-  e que mudaram no kit. O arquivo intocado se prova pelo registro ou, num
-  projeto sem registro, por uma versão que o kit já publicou, lida no
-  histórico do git do kit. Num kit sem histórico (baixado em zip, ou clone
-  raso), sem registro, o que difere fica como conflito. Com um kit mais
-  antigo ou de outro ramo que o que gravou o registro, nada é trocado.
+  e que mudaram no kit. O arquivo intocado se prova pelo registro,
+  conferido com as versões que o kit publicou, lidas no histórico do git
+  do kit, ou, num projeto sem registro, por uma dessas versões. Num kit sem
+  histórico (baixado em zip, ou clone raso ou parcial), o registro não pode
+  ser conferido e, sozinho, não troca nenhum arquivo: use um clone do kit
+  com histórico, ou acrescente --confiar-no-registro para aceitar o
+  registro como única prova. Sem registro e sem histórico, o que difere
+  fica como conflito. Com um kit mais antigo ou de outro ramo que o que
+  gravou o registro, nada é trocado.
 
   Conflitos e fusões pendentes ficam para o processo integrar, com a sua
   aprovação. AGENTS.md, CLAUDE.md, GEMINI.md, as instruções do Copilot, as
@@ -321,6 +339,8 @@ class Entry:
     copied: bool = False
     kit_hash: str = ""
     found_hash: str = ""
+    # Só o registro prova que o projeto não mexeu, sem o histórico do kit para conferi-lo.
+    record_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -376,6 +396,7 @@ class Plan:
     record_written: bool = False
     record_error: str = ""
     update: bool = False
+    trust_record: bool = False
     history: str = HISTORY_UNUSED
     kit_relation: str = RELATION_UNUSED
     kit_local_changes: list[str] = field(default_factory=list)
@@ -386,7 +407,13 @@ class Plan:
             result[entry.status] += 1
         result["copiado"] = sum(1 for entry in self.entries if entry.copied and entry.status == STATUS_NEW)
         result["trocado"] = sum(1 for entry in self.entries if entry.copied and entry.status == STATUS_UPDATABLE)
+        result["so_pelo_registro"] = sum(1 for entry in self.entries if entry.record_only)
         return result
+
+    @property
+    def trusts_record_alone(self) -> bool:
+        """A opção --confiar-no-registro vale: há registro, e o kit não tem histórico para conferi-lo."""
+        return self.trust_record and self.record is not None and self.history in HISTORY_ABSENT
 
     @property
     def exit_code(self) -> int:
@@ -1460,20 +1487,40 @@ def _prove_by_record(plan: Plan, entry: Entry, recorded: str, published: set[str
         entry.reason = f"{ALTERED}; {tail}"
     elif behind:
         entry.reason = CONFLICT_KIT_BEHIND
-    elif published is not None and recorded not in published:
+    elif published is None:
+        _accept_record_alone(plan, entry)
+    elif recorded not in published:
         entry.reason = CONFLICT_UNPUBLISHED
     else:
-        proof = BY_RECORD if published is not None else f"{BY_RECORD}, {RECORD_UNCHECKED}"
-        entry.status, entry.reason = STATUS_UPDATABLE, f"{proof}, e {_kit_side(plan)}"
+        entry.status, entry.reason = STATUS_UPDATABLE, f"{BY_RECORD}, e {_kit_side(plan)}"
+
+
+def _accept_record_alone(plan: Plan, entry: Entry) -> None:
+    """Sem o histórico do kit, o registro é a única prova e não pode ser conferido.
+
+    Sozinho, ele não troca o arquivo. Só a opção --confiar-no-registro o aceita,
+    e só num kit sem histórico: se o histórico existe e o git não conseguiu
+    lê-lo, a opção não vale.
+    """
+    if plan.history not in HISTORY_ABSENT:
+        entry.reason = CONFLICT_HISTORY_UNREAD
+        return
+    entry.record_only = True
+    if not plan.trust_record:
+        entry.reason = CONFLICT_RECORD_ALONE
+        return
+    entry.status = STATUS_UPDATABLE
+    entry.reason = f"{BY_RECORD} aceito com {TRUST_OPTION}, {RECORD_UNCHECKED}; {_kit_side(plan)}"
 
 
 def _prove_untouched(plan: Plan, entry: Entry, recorded: str | None, published: set[str] | None) -> None:
     """Decide se um arquivo diferente do kit é atualizável ou conflito.
 
-    Com o arquivo no registro, vale o registro, conferido com o histórico do kit
-    quando ele existe, e nunca com um kit mais antigo ou de outro ramo que o que
-    gravou o registro. Sem ele, vale uma versão que o kit já publicou. Na
-    dúvida, fica como conflito.
+    Com o arquivo no registro, vale o registro, conferido com o histórico do kit,
+    e nunca com um kit mais antigo ou de outro ramo que o que gravou o registro.
+    Num kit sem histórico, o registro sozinho só vale com --confiar-no-registro.
+    Sem registro, vale uma versão que o kit já publicou. Na dúvida, fica como
+    conflito.
     """
     if recorded is not None:
         _prove_by_record(plan, entry, recorded, published)
@@ -1520,14 +1567,23 @@ def build_plan(
     *,
     replace_adapters: bool = False,
     update: bool = False,
+    trust_record: bool = False,
 ) -> Plan:
-    """Monta o plano sem gravar nada. Com update, prova o que o projeto não mexeu."""
+    """Monta o plano sem gravar nada. Com update, prova o que o projeto não mexeu.
+
+    Com trust_record, num kit sem histórico, o registro sozinho prova o arquivo
+    intocado. Ela só vale com update.
+    """
+    if trust_record and not update:
+        raise UsageError(
+            f"{TRUST_OPTION} só vale com --atualizar: sem ele, o instalador não troca nenhum arquivo que já existe"
+        )
     kit_root = Path(kit_root).resolve()
     manifest = load_manifest(kit_root)
     dest = check_destination(dest_root, kit_root)
     record = read_record(dest, kit_root)
     scan = _scan_kit(kit_root, manifest)
-    plan = Plan(kit_root, dest, [], _adapters_in(scan), listing=scan.listing, record=record)
+    plan = Plan(kit_root, dest, [], _adapters_in(scan), listing=scan.listing, record=record, trust_record=trust_record)
     _choose_adapters(plan, list(adapters), replace_adapters)
     plan.project_adapters = _adapters_in_project(dest, kit_root, plan.available_adapters)
     plan.kit_version = kit_version(kit_root, scan.listing)
@@ -1922,15 +1978,55 @@ def _adapter_lines(plan: Plan) -> list[str]:
     return lines
 
 
+def _record_proof_lines(plan: Plan) -> list[str]:
+    """O que o registro prova num kit sem o histórico para conferi-lo."""
+    if plan.record is None:
+        return [f"    Sem registro, {TRUST_OPTION} não muda nada."] if plan.trust_record else []
+    if plan.trusts_record_alone:
+        return [
+            f"    Com {TRUST_OPTION}, a prova de que o projeto não mexeu é só o registro,",
+            "    que não pode ser conferido com as versões que o kit publicou.",
+        ]
+    lines = ["    Sem o histórico, o registro não pode ser conferido e, sozinho, não troca nenhum arquivo."]
+    if plan.trust_record:
+        lines.append(f"    {TRUST_OPTION} não vale: o kit tem histórico, e o git não conseguiu lê-lo. Rode o plano de novo.")
+    return lines
+
+
+def _record_alone_lines(plan: Plan) -> list[str]:
+    """O aviso dos arquivos que só o registro prova, sem o histórico do kit."""
+    alone = [entry for entry in plan.entries if entry.record_only]
+    if not alone:
+        return []
+    if plan.trusts_record_alone:
+        return [
+            "",
+            f"Aviso: com {TRUST_OPTION}, {len(alone)} arquivo(s) têm só o registro como prova, sem conferência",
+            "  com as versões que o kit publicou. Um registro mudado à mão faria o instalador trocar um arquivo",
+            "  que o projeto mexeu. Confira o registro pelo histórico do git do projeto antes de aplicar.",
+        ]
+    return [
+        "",
+        f"Aviso: sem o histórico do kit, só o registro prova que o projeto não mexeu em {len(alone)} arquivo(s),",
+        "  e ele não pode ser conferido. Esses arquivos ficam como conflito. Para trocá-los, use um",
+        f"  clone do kit com histórico ou, se você confia no registro, rode de novo com {TRUST_OPTION}.",
+        "  Antes de usar a opção, confira o registro pelo histórico do git do projeto e a versão do kit:",
+        "  um kit mais antigo voltaria esses arquivos para a versão dele.",
+    ]
+
+
 def _history_lines(plan: Plan) -> list[str]:
     if not plan.update:
         return []
     if plan.history == HISTORY_OK:
-        return ["  Histórico do kit: disponível"]
+        lines = ["  Histórico do kit: disponível"]
+        if plan.trust_record:
+            lines.append(f"    {TRUST_OPTION} não muda nada: o registro é conferido com as versões que o kit publicou.")
+        return lines
     text = HISTORY_TEXT.get(plan.history, HISTORY_TEXT[HISTORY_FAILED])
     lines = [f"  Histórico do kit: indisponível ({text})"]
-    if plan.record is not None:
-        lines.append("    O registro vale como prova, mas não pode ser conferido com as versões que o kit publicou.")
+    lines.extend(_record_proof_lines(plan))
+    lines.extend(_record_alone_lines(plan))
     unproven = [
         entry
         for entry in plan.entries
@@ -1961,7 +2057,8 @@ def _relation_lines(plan: Plan) -> list[str]:
             "  antigo ou de outro ramo. O registro não prova nada com ele, e o que difere do kit fica",
             f"  como conflito. Para atualizar, use um kit que tenha esse commit. O registro foi gravado {where}.",
         ]
-    if plan.kit_relation == RELATION_UNKNOWN and plan.history != HISTORY_OK:
+    # Sem o histórico, só o registro aceito com --confiar-no-registro torna um arquivo atualizável.
+    if plan.kit_relation == RELATION_UNKNOWN and plan.trusts_record_alone:
         return [
             "",
             "Aviso: sem o histórico deste kit, não há como saber se ele é mais novo que o kit que gravou",
@@ -2151,9 +2248,10 @@ def _closing(plan: Plan) -> list[str]:
             "Rode de novo com --aplicar para copiar o resto; o que já foi copiado aparece como igual."
         )
     if not plan.applied and plan.update:
+        trust = f" {TRUST_OPTION}" if plan.trust_record else ""
         lines.append(
             "Nada foi gravado. Para copiar os novos, trocar os atualizáveis e gravar o registro, "
-            "rode de novo com --atualizar --aplicar."
+            f"rode de novo com --atualizar --aplicar{trust}."
         )
         return lines
     if not plan.applied:
@@ -2205,6 +2303,7 @@ def render_json(plan: Plan) -> dict:
         "modo": "aplicar" if plan.applied else "plano",
         "operacao": "atualizar" if plan.update else "instalar",
         "historico_do_kit": plan.history,
+        "confiar_no_registro": plan.trust_record,
         "kit_frente_ao_registro": plan.kit_relation,
         "kit": str(plan.kit_root),
         "kit_versao": plan.kit_version.as_json(),
@@ -2274,6 +2373,14 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        TRUST_OPTION,
+        action="store_true",
+        help=(
+            "só com --atualizar: num kit sem histórico do git (zip, clone raso ou parcial), aceita o registro de "
+            "instalação como única prova de que o projeto não mexeu num arquivo; com histórico, não muda nada"
+        ),
+    )
+    parser.add_argument(
         "--adaptador",
         action="append",
         default=[],
@@ -2324,7 +2431,12 @@ def main(argv: list[str] | None = None, *, kit_root: Path | None = None) -> int:
     kit = Path(kit_root) if kit_root is not None else Path(__file__).resolve().parents[1]
     try:
         plan = build_plan(
-            kit, args.destino, args.adaptador, replace_adapters=args.trocar_adaptadores, update=args.atualizar
+            kit,
+            args.destino,
+            args.adaptador,
+            replace_adapters=args.trocar_adaptadores,
+            update=args.atualizar,
+            trust_record=args.confiar_no_registro,
         )
     except UsageError as exc:
         return _fail(str(exc), args.json)
