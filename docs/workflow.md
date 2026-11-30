@@ -172,7 +172,7 @@ Se o vínculo estiver indefinido e houver um board configurado, confirme se o ti
 
 ### 5.5 Registrar horas
 
-Após atualizar o diário e o board, registre as horas pelo [`timesync`](../processes/timesync.md), nos provedores declarados na referência do projeto. Os timestamps vêm do diário (seção 4.4: start time registrado antes de despachar, end time via `git log`). O `timesync` traz o comando de cada provedor e as regras de jornada, rituais e tipos de atividade configuradas no projeto. Antes do envio real, mostre o resultado do `--dry-run` e confirme com o usuário. Sem provedor de horas, o registro fica só no diário.
+Após atualizar o diário e o board, registre as horas pelo [`timesync`](../processes/timesync.md), nos provedores declarados na referência do projeto. Os timestamps vêm do diário (seção 4.4: start time registrado antes de despachar, end time via `git log`). O `timesync` traz o comando de cada provedor, o link para o setup das credenciais e as regras de jornada, rituais e tipos de atividade configuradas no projeto. Antes do envio real, mostre o resultado do `--dry-run` e confirme com o usuário. Sem provedor de horas, o registro fica só no diário.
 
 Exemplo de lançamento de uma fase:
 
