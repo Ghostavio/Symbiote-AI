@@ -1,0 +1,471 @@
+import contextlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import sys
+import tempfile
+import unittest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+INSTALLER_PATH = REPO_ROOT / "scripts" / "install-kit.py"
+VALIDATOR_PATH = REPO_ROOT / "scripts" / "validate-kit.py"
+
+
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+installer = load_module("install_kit_under_test", INSTALLER_PATH)
+validator = load_module("validate_kit_for_installer_tests", VALIDATOR_PATH)
+
+KIT_OWN_FILES = (
+    "README.md",
+    "README.en.md",
+    "LICENSE",
+    "NOTICE",
+    "CHANGELOG.md",
+    ".gitignore",
+    ".github/workflows/ci.yml",
+    "adapters/README.md",
+    "docs/brand/symbiote-ai.png",
+    "i18n/i18n.json",
+    "scripts/validate-kit.py",
+    "scripts/install-kit.py",
+    "scripts/install-manifest.json",
+)
+
+
+def run_cli(*args, kit_root=None):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = installer.main(list(args), kit_root=kit_root)
+        except SystemExit as exc:
+            code = exc.code
+    return code, out.getvalue(), err.getvalue()
+
+
+def snapshot(root):
+    result = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        for name in dirnames + filenames:
+            full = Path(dirpath) / name
+            rel = full.relative_to(root).as_posix()
+            if full.is_symlink():
+                result[rel] = ("link", os.readlink(full))
+            elif full.is_dir():
+                result[rel] = ("dir",)
+            else:
+                result[rel] = ("file", full.read_bytes(), stat.S_IMODE(full.stat().st_mode))
+    return result
+
+
+def copy_kit(target):
+    shutil.copytree(
+        REPO_ROOT,
+        target,
+        ignore=shutil.ignore_patterns(".git", "__pycache__", ".DS_Store"),
+    )
+    return target
+
+
+def statuses(plan):
+    return {entry.path: entry.status for entry in plan.entries}
+
+
+def try_symlink(link, target, *, is_dir=False):
+    try:
+        os.symlink(target, link, target_is_directory=is_dir)
+    except (OSError, NotImplementedError) as exc:  # Windows sem permissão de criar links
+        raise unittest.SkipTest(f"symlinks indisponíveis: {exc}") from exc
+
+
+class PlanTests(unittest.TestCase):
+    def test_plan_mode_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "projeto"
+            dest.mkdir()
+            code, out, _ = run_cli(str(dest))
+            self.assertEqual(list(dest.iterdir()), [])
+            self.assertEqual(code, installer.EXIT_OK, out)
+            self.assertIn("Nada foi gravado", out)
+
+            (dest / "docs").mkdir()
+            (dest / "docs" / "e2e.md").write_bytes(b"do projeto\n")
+            (dest / "AGENTS.md").write_bytes(b"# instrucoes do projeto\n")
+            (dest / ".gitignore").write_bytes(b"node_modules/\n")
+            before = snapshot(dest)
+            run_cli(str(dest), "--adaptador", "stacks/react")
+            run_cli(str(dest), "--json")
+            self.assertEqual(snapshot(dest), before)
+
+    def test_plan_classifies_new_equal_conflict_and_pending_merge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            (dest / "docs").mkdir()
+            shutil.copyfile(REPO_ROOT / "docs" / "workflow.md", dest / "docs" / "workflow.md")
+            (dest / "docs" / "e2e.md").write_bytes(b"e2e do projeto\n")
+            (dest / "AGENTS.md").write_bytes(b"# instrucoes do projeto\n")
+            (dest / "CLAUDE.md").write_bytes(b"# claude do projeto\n")
+            (dest / ".gitignore").write_bytes(b"dist/\n")
+
+            plan = installer.build_plan(REPO_ROOT, dest, [])
+            found = statuses(plan)
+            self.assertEqual(found["docs/workflow.md"], installer.STATUS_SAME)
+            self.assertEqual(found["docs/e2e.md"], installer.STATUS_CONFLICT)
+            self.assertEqual(found["AGENTS.md"], installer.STATUS_MERGE)
+            self.assertEqual(found["CLAUDE.md"], installer.STATUS_MERGE)
+            self.assertEqual(found[".gitignore"], installer.STATUS_MERGE)
+            self.assertEqual(found["processes/simbiose.md"], installer.STATUS_NEW)
+            self.assertEqual(found["GEMINI.md"], installer.STATUS_NEW)
+
+            code, out, _ = run_cli(str(dest))
+            self.assertEqual(code, installer.EXIT_PENDING)
+            for name in ("docs/workflow.md", "docs/e2e.md", "AGENTS.md", "CLAUDE.md", "processes/simbiose.md"):
+                self.assertIn(name, out)
+            self.assertRegex(out, r"novos \d+, iguais 1, conflitos 1, fusões pendentes 3, bloqueados 0")
+
+    def test_plan_lists_every_install_file_by_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = installer.build_plan(REPO_ROOT, Path(tmp), [])
+            code, out, _ = run_cli(tmp)
+            self.assertEqual(code, installer.EXIT_OK)
+            self.assertTrue(plan.entries)
+            for entry in plan.entries:
+                self.assertEqual(entry.status, installer.STATUS_NEW, entry.path)
+                self.assertIn(entry.path, out)
+
+    def test_kit_own_files_are_never_installed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            planned = set(statuses(installer.build_plan(REPO_ROOT, Path(tmp), [])))
+            for name in KIT_OWN_FILES:
+                self.assertNotIn(name, planned)
+            self.assertFalse([p for p in planned if p.startswith(("tests/", "i18n/", "adapters/"))])
+            self.assertIn("scripts/sync-7pace.sh", planned)
+            self.assertIn(".claude/PROJECT_REFERENCE.md", planned)
+            self.assertIn(".claude/integrations/timetracking/.env.example", planned)
+
+
+class ApplyTests(unittest.TestCase):
+    def test_apply_copies_only_new_files_and_keeps_conflicts_byte_for_byte(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            conflict = b"conte\xfado do projeto\r\nsem utf-8\x00\n"
+            (dest / "docs").mkdir()
+            (dest / "docs" / "e2e.md").write_bytes(conflict)
+            (dest / "AGENTS.md").write_bytes(b"# do projeto\n")
+            (dest / "src").mkdir()
+            (dest / "src" / "app.py").write_bytes(b"print('oi')\n")
+            (dest / "package.json").write_bytes(b'{"name": "projeto"}\n')
+
+            code, out, _ = run_cli(str(dest), "--aplicar")
+            self.assertEqual(code, installer.EXIT_PENDING, out)
+            self.assertEqual((dest / "docs" / "e2e.md").read_bytes(), conflict)
+            self.assertEqual((dest / "AGENTS.md").read_bytes(), b"# do projeto\n")
+            self.assertEqual((dest / "src" / "app.py").read_bytes(), b"print('oi')\n")
+            self.assertEqual((dest / "package.json").read_bytes(), b'{"name": "projeto"}\n')
+            self.assertEqual(
+                (dest / "processes" / "simbiose.md").read_bytes(),
+                (REPO_ROOT / "processes" / "simbiose.md").read_bytes(),
+            )
+            self.assertTrue((dest / "GEMINI.md").is_file())
+            if os.name == "posix":
+                self.assertTrue(os.access(dest / "scripts" / "sync-7pace.sh", os.X_OK))
+            self.assertIn("Copiados", out)
+            self.assertIn("docs/e2e.md", out)
+
+    def test_second_run_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            (dest / ".gitignore").write_bytes(b"dist/\n")
+            (dest / "docs").mkdir()
+            (dest / "docs" / "e2e.md").write_bytes(b"do projeto\n")
+            first_code, _, _ = run_cli(str(dest), "--aplicar")
+            first = snapshot(dest)
+            second_code, out, _ = run_cli(str(dest), "--aplicar", "--json")
+            self.assertEqual(snapshot(dest), first)
+            self.assertEqual(first_code, second_code)
+            data = json.loads(out)
+            self.assertEqual(data["contagem"]["copiado"], 0)
+            self.assertEqual(data["contagem"]["novo"], 0)
+            plan_code, _, _ = run_cli(str(dest))
+            self.assertEqual(plan_code, first_code)
+            self.assertEqual(snapshot(dest), first)
+
+
+class ManifestTests(unittest.TestCase):
+    def test_manifest_classifies_every_tracked_file_of_the_kit(self):
+        errors = validator.validate_install_manifest(REPO_ROOT)
+        self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_each_kit_file_belongs_to_exactly_one_class(self):
+        manifest = installer.load_manifest(REPO_ROOT)
+        files = validator._tracked_files(REPO_ROOT)
+        self.assertTrue(files)
+        for rel in files:
+            with self.subTest(rel=rel):
+                self.assertEqual(len(installer.classes_of(rel, manifest)), 1)
+
+    def test_manifest_rejects_unsafe_entries(self):
+        base = {"version": 1, "install": ["a.md"], "kit_only": [], "adapters": [], "merge": []}
+        bad_install = [
+            "../fora.md",
+            "/absoluto.md",
+            ".git/config",
+            "docs/**/x.md",
+            "docs//x.md",
+            "docs\\x.md",
+            "C:/x.md",
+            "package.json",
+            "app/pyproject.toml",
+            ".env",
+            "config/.env.local",
+            "adapters/stacks/react/adapter.json",
+        ]
+        for entry in bad_install:
+            with self.subTest(entry=entry):
+                data = dict(base, install=[entry])
+                self.assertTrue(installer.manifest_problems(data), entry)
+        self.assertTrue(installer.manifest_problems(dict(base, merge=["*.md"])))
+        self.assertTrue(installer.manifest_problems(dict(base, adapters=["outros/*/**"])))
+        self.assertTrue(installer.manifest_problems(dict(base, extra=[])))
+        self.assertTrue(installer.manifest_problems(dict(base, version=2)))
+        self.assertTrue(installer.manifest_problems(dict(base, kit_only=["a.md"])))
+        self.assertEqual(installer.manifest_problems(base), [])
+
+    def test_pattern_matching_is_by_segment(self):
+        self.assertTrue(installer.match("processes/*.md", "processes/simbiose.md"))
+        self.assertFalse(installer.match("processes/*.md", "x/processes/simbiose.md"))
+        self.assertFalse(installer.match("processes/*.md", "processes/sub/simbiose.md"))
+        self.assertTrue(installer.match("tests/**", "tests/a/b.py"))
+        self.assertFalse(installer.match("tests/**", "tests"))
+        self.assertTrue(installer.match("adapters/*/*/**", "adapters/stacks/react/adapter.json"))
+        self.assertFalse(installer.match("adapters/*/*/**", "adapters/README.md"))
+
+
+class AdapterTests(unittest.TestCase):
+    def test_no_adapter_by_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = installer.build_plan(REPO_ROOT, Path(tmp), [])
+            self.assertEqual(plan.adapters, [])
+            self.assertFalse([e.path for e in plan.entries if e.path.startswith("adapters/")])
+            self.assertIn("stacks/react", plan.available_adapters)
+
+    def test_only_chosen_adapters_are_planned_and_copied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            code, out, _ = run_cli(
+                str(dest), "--aplicar", "--adaptador", "adapters/stacks/react/", "--adaptador", "cloud/aws"
+            )
+            self.assertEqual(code, installer.EXIT_OK, out)
+            copied = sorted(
+                p.relative_to(dest / "adapters").as_posix()
+                for p in (dest / "adapters").rglob("*")
+                if p.is_file()
+            )
+            self.assertIn("stacks/react/adapter.json", copied)
+            self.assertIn("cloud/aws/review-checks.md", copied)
+            self.assertFalse([p for p in copied if not p.startswith(("stacks/react/", "cloud/aws/"))])
+            self.assertFalse((dest / "adapters" / "README.md").exists())
+
+    def test_unknown_or_unsafe_adapter_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for raw in ("stacks/vue", "../stacks/react", "stacks/../cloud/aws", "react", "/stacks/react"):
+                with self.subTest(raw=raw):
+                    code, _, err = run_cli(tmp, "--aplicar", "--adaptador", raw)
+                    self.assertEqual(code, installer.EXIT_ERROR)
+                    self.assertIn("stacks/react", err)
+                    self.assertEqual(list(Path(tmp).iterdir()), [])
+
+
+class SafetyTests(unittest.TestCase):
+    def test_refuses_missing_destination_and_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "nao-existe"
+            code, _, err = run_cli(str(missing), "--aplicar")
+            self.assertEqual(code, installer.EXIT_ERROR)
+            self.assertIn("não existe", err)
+            self.assertFalse(missing.exists())
+            arquivo = Path(tmp) / "arquivo.txt"
+            arquivo.write_text("x", encoding="utf-8")
+            code, _, err = run_cli(str(arquivo), "--aplicar")
+            self.assertEqual(code, installer.EXIT_ERROR)
+            self.assertIn("não é uma pasta", err)
+
+    def test_refuses_the_kit_and_folders_inside_it(self):
+        for target in (REPO_ROOT, REPO_ROOT / "docs", REPO_ROOT / "adapters" / "stacks"):
+            with self.subTest(target=target):
+                code, _, err = run_cli(str(target))
+                self.assertEqual(code, installer.EXIT_ERROR)
+                self.assertIn("kit", err)
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = copy_kit(Path(tmp) / "kit")
+            before = snapshot(kit)
+            for target in (kit, kit / "processes", kit / "scripts"):
+                code, _, _ = run_cli(str(target), "--aplicar", kit_root=kit)
+                self.assertEqual(code, installer.EXIT_ERROR)
+            self.assertEqual(snapshot(kit), before)
+
+    def test_refuses_a_git_folder_as_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            git_dir = Path(tmp) / ".git"
+            git_dir.mkdir()
+            code, _, err = run_cli(str(git_dir), "--aplicar")
+            self.assertEqual(code, installer.EXIT_ERROR)
+            self.assertIn(".git", err)
+            self.assertEqual(list(git_dir.iterdir()), [])
+
+    def test_never_writes_inside_the_kit_when_it_lives_in_the_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            kit = copy_kit(dest / "docs")
+            before = snapshot(kit)
+            plan = installer.build_plan(kit, dest, [])
+            self.assertEqual(statuses(plan)["docs/workflow.md"], installer.STATUS_BLOCKED)
+            installer.apply_plan(plan)
+            self.assertEqual(snapshot(kit), before)
+            self.assertTrue((dest / "processes" / "simbiose.md").is_file())
+
+    def test_symlinked_directory_in_destination_is_not_followed(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside_tmp:
+            dest = Path(tmp)
+            outside = Path(outside_tmp)
+            try_symlink(dest / "docs", outside, is_dir=True)
+            code, _, _ = run_cli(str(dest), "--aplicar")
+            self.assertEqual(code, installer.EXIT_PENDING)
+            self.assertEqual(list(outside.iterdir()), [])
+            plan = installer.build_plan(REPO_ROOT, dest, [])
+            self.assertEqual(statuses(plan)["docs/workflow.md"], installer.STATUS_BLOCKED)
+
+    def test_symlinked_file_in_destination_is_not_followed(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside_tmp:
+            dest = Path(tmp)
+            target = Path(outside_tmp) / "alvo.md"
+            target.write_bytes(b"fora do destino\n")
+            (dest / "processes").mkdir()
+            try_symlink(dest / "processes" / "simbiose.md", target)
+            try_symlink(dest / "AGENTS.md", target)
+            code, _, _ = run_cli(str(dest), "--aplicar")
+            self.assertEqual(code, installer.EXIT_PENDING)
+            self.assertEqual(target.read_bytes(), b"fora do destino\n")
+            found = statuses(installer.build_plan(REPO_ROOT, dest, []))
+            self.assertEqual(found["processes/simbiose.md"], installer.STATUS_BLOCKED)
+            self.assertEqual(found["AGENTS.md"], installer.STATUS_MERGE)
+
+    def test_git_folder_of_the_project_is_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            (dest / ".git" / "refs").mkdir(parents=True)
+            (dest / ".git" / "HEAD").write_bytes(b"ref: refs/heads/main\n")
+            before = snapshot(dest / ".git")
+            plan = installer.build_plan(REPO_ROOT, dest, [])
+            self.assertFalse([e.path for e in plan.entries if ".git" in e.path.split("/")])
+            installer.apply_plan(plan)
+            self.assertEqual(snapshot(dest / ".git"), before)
+
+    def test_env_files_are_never_copied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = copy_kit(Path(tmp) / "kit")
+            secrets = (
+                ".claude/integrations/timetracking/.env",
+                ".claude/integrations/timetracking/.env.local",
+                "docs/.env",
+                ".env",
+            )
+            for rel in secrets:
+                (kit / rel).write_text("TOKEN=segredo\n", encoding="utf-8")
+            dest = Path(tmp) / "projeto"
+            dest.mkdir()
+            plan = installer.build_plan(kit, dest, [])
+            planned = set(statuses(plan))
+            for rel in secrets:
+                self.assertNotIn(rel, planned)
+            self.assertIn(".claude/integrations/timetracking/.env.example", planned)
+            installer.apply_plan(plan)
+            leaked = [p for p in dest.rglob(".env*") if p.name != ".env.example"]
+            self.assertEqual(leaked, [])
+
+    def test_kit_symlinks_are_not_copied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = copy_kit(Path(tmp) / "kit")
+            outside = Path(tmp) / "fora.md"
+            outside.write_text("fora do kit\n", encoding="utf-8")
+            (kit / "docs" / "e2e.md").unlink()
+            try_symlink(kit / "docs" / "e2e.md", outside)
+            dest = Path(tmp) / "projeto"
+            dest.mkdir()
+            plan = installer.build_plan(kit, dest, [])
+            self.assertEqual(statuses(plan)["docs/e2e.md"], installer.STATUS_BLOCKED)
+            installer.apply_plan(plan)
+            self.assertFalse(os.path.lexists(dest / "docs" / "e2e.md"))
+
+
+class ExitCodeAndOutputTests(unittest.TestCase):
+    def test_exit_codes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            empty = Path(tmp) / "vazio"
+            empty.mkdir()
+            self.assertEqual(run_cli(str(empty))[0], installer.EXIT_OK)
+
+            merge_only = Path(tmp) / "com-gitignore"
+            merge_only.mkdir()
+            (merge_only / ".gitignore").write_bytes(b"dist/\n")
+            self.assertEqual(run_cli(str(merge_only))[0], installer.EXIT_MERGE)
+
+            conflict = Path(tmp) / "com-conflito"
+            (conflict / "docs").mkdir(parents=True)
+            (conflict / "docs" / "e2e.md").write_bytes(b"outro\n")
+            self.assertEqual(run_cli(str(conflict))[0], installer.EXIT_PENDING)
+
+            self.assertEqual(run_cli(str(Path(tmp) / "nao-existe"))[0], installer.EXIT_ERROR)
+            self.assertEqual(run_cli(str(empty), "--forcar")[0], installer.EXIT_ERROR)
+        self.assertEqual(
+            (installer.EXIT_OK, installer.EXIT_PENDING, installer.EXIT_ERROR, installer.EXIT_MERGE),
+            (0, 1, 2, 3),
+        )
+
+    def test_json_output_is_structured(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            (dest / "AGENTS.md").write_bytes(b"# do projeto\n")
+            code, out, _ = run_cli(str(dest), "--json")
+            data = json.loads(out)
+            self.assertEqual(data["modo"], "plano")
+            self.assertEqual(data["codigo_saida"], code)
+            self.assertEqual(code, installer.EXIT_MERGE)
+            self.assertEqual(data["adaptadores"], [])
+            counts = {}
+            for item in data["arquivos"]:
+                self.assertEqual(
+                    set(item), {"caminho", "situacao", "copiado", "kit_traz", "motivo"}
+                )
+                counts[item["situacao"]] = counts.get(item["situacao"], 0) + 1
+            for key in ("novo", "igual", "conflito", "fusao_pendente", "bloqueado"):
+                self.assertEqual(data["contagem"][key], counts.get(key, 0), key)
+            self.assertIn("README.md", data["so_no_kit"])
+
+            code, out, _ = run_cli(str(dest / "nao-existe"), "--json")
+            self.assertEqual(code, installer.EXIT_ERROR)
+            data = json.loads(out)
+            self.assertEqual(data["codigo_saida"], installer.EXIT_ERROR)
+            self.assertIn("não existe", data["erro"])
+
+    def test_help_explains_limits(self):
+        code, out, _ = run_cli("--help")
+        self.assertEqual(code, 0)
+        self.assertIn("não atualiza um kit já instalado", out)
+        self.assertIn("--aplicar", out)
+        self.assertNotIn("--forcar", out)
+        self.assertNotIn("--ferramenta", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

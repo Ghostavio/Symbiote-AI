@@ -1,0 +1,776 @@
+#!/usr/bin/env python3
+"""Instala o Symbiote-AI num projeto, com o plano primeiro.
+
+A lista do que vai para o projeto fica em scripts/install-manifest.json.
+Sem --aplicar, o script só mostra o plano: o que é novo, o que já existe
+igual, o que está em conflito e o que fica para a fusão do processo
+integrar. Com --aplicar, copia só os arquivos novos. Nunca sobrescreve,
+nunca apaga e não atualiza um kit já instalado.
+
+Usa só a biblioteca padrão e roda em Linux, macOS e Windows.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fnmatch
+import json
+import os
+import shutil
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+MANIFEST_REL = "scripts/install-manifest.json"
+MANIFEST_VERSION = 1
+MANIFEST_KEYS = ("install", "kit_only", "adapters", "merge")
+CLASS_KEYS = ("install", "kit_only", "adapters")
+ADAPTERS_DIR = "adapters"
+
+EXIT_OK = 0
+EXIT_PENDING = 1
+EXIT_ERROR = 2
+EXIT_MERGE = 3
+
+STATUS_NEW = "novo"
+STATUS_SAME = "igual"
+STATUS_CONFLICT = "conflito"
+STATUS_MERGE = "fusao_pendente"
+STATUS_BLOCKED = "bloqueado"
+STATUSES = (STATUS_NEW, STATUS_SAME, STATUS_CONFLICT, STATUS_MERGE, STATUS_BLOCKED)
+
+SKIPPED_DIR_NAMES = frozenset({".git", "__pycache__"})
+SKIPPED_FILE_NAMES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})
+WILDCARD_CHARS = frozenset("*?[")
+PACKAGE_MANIFEST_NAMES = frozenset(
+    {
+        "package.json",
+        "package-lock.json",
+        "npm-shrinkwrap.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "bun.lock",
+        "bun.lockb",
+        "deno.json",
+        "deno.jsonc",
+        "pyproject.toml",
+        "requirements.txt",
+        "setup.py",
+        "setup.cfg",
+        "Pipfile",
+        "Pipfile.lock",
+        "poetry.lock",
+        "uv.lock",
+        "go.mod",
+        "go.sum",
+        "Cargo.toml",
+        "Cargo.lock",
+        "pom.xml",
+        "build.gradle",
+        "build.gradle.kts",
+        "settings.gradle",
+        "settings.gradle.kts",
+        "Gemfile",
+        "Gemfile.lock",
+        "composer.json",
+        "composer.lock",
+        "mix.exs",
+        "mix.lock",
+        "Package.swift",
+        "pubspec.yaml",
+        "packages.config",
+        "Directory.Packages.props",
+    }
+)
+PACKAGE_MANIFEST_SUFFIXES = (".csproj", ".fsproj", ".vbproj", ".sln")
+
+EPILOG = """\
+Como funciona:
+  Sem --aplicar, mostra o plano e não grava nada.
+  Com --aplicar, copia só os arquivos novos. Nunca sobrescreve e nunca apaga.
+  Não existe opção de forçar.
+
+  O instalador não atualiza um kit já instalado: um arquivo que já existe
+  nunca é trocado. Conflitos e fusões pendentes ficam para o processo
+  integrar, com a sua aprovação. AGENTS.md, CLAUDE.md, GEMINI.md, as
+  instruções do Copilot, as configurações das ferramentas e o .gitignore
+  do projeto nunca são sobrescritos.
+
+  A lista do que vai para o projeto fica em scripts/install-manifest.json.
+
+Códigos de saída:
+  0  nada pendente
+  1  há conflito ou arquivo bloqueado
+  2  erro de uso ou destino recusado; nada foi gravado
+  3  sem conflito, mas com fusão pendente
+"""
+
+
+class UsageError(Exception):
+    """Erro de uso ou destino recusado. Nada é gravado."""
+
+
+class ManifestError(Exception):
+    """O manifesto de instalação do kit está ausente ou inválido."""
+
+    def __init__(self, problems: list[str]) -> None:
+        self.problems = list(problems)
+        super().__init__("; ".join(self.problems))
+
+
+class _Blocked(Exception):
+    """Um caminho do destino não pode ser gravado com segurança."""
+
+
+@dataclass(frozen=True)
+class Manifest:
+    install: tuple[str, ...]
+    kit_only: tuple[str, ...]
+    adapters: tuple[str, ...]
+    merge: tuple[str, ...]
+
+
+@dataclass
+class Entry:
+    path: str
+    status: str
+    reason: str = ""
+    shipped: bool = True
+    copied: bool = False
+
+
+@dataclass
+class Plan:
+    kit_root: Path
+    dest_root: Path
+    adapters: list[str]
+    available_adapters: list[str]
+    entries: list[Entry] = field(default_factory=list)
+    kit_only: list[str] = field(default_factory=list)
+    applied: bool = False
+
+    def counts(self) -> dict[str, int]:
+        result = {status: 0 for status in STATUSES}
+        for entry in self.entries:
+            result[entry.status] += 1
+        result["copiado"] = sum(1 for entry in self.entries if entry.copied)
+        return result
+
+    @property
+    def exit_code(self) -> int:
+        found = {entry.status for entry in self.entries}
+        if STATUS_CONFLICT in found or STATUS_BLOCKED in found:
+            return EXIT_PENDING
+        if STATUS_MERGE in found:
+            return EXIT_MERGE
+        return EXIT_OK
+
+
+@dataclass
+class _KitScan:
+    files: list[str]
+    file_links: list[str]
+    dir_links: list[str]
+
+
+def is_env_file(name: str) -> bool:
+    """Diz se o nome é de um arquivo .env (o modelo .env.example é a exceção)."""
+    return name == ".env" or (name.startswith(".env.") and name != ".env.example")
+
+
+def is_package_manifest(name: str) -> bool:
+    return name in PACKAGE_MANIFEST_NAMES or name.endswith(PACKAGE_MANIFEST_SUFFIXES)
+
+
+def pattern_problem(pattern: object, *, wildcards: bool = True) -> str | None:
+    """Devolve o problema de uma entrada do manifesto, ou None se ela for válida."""
+    if not isinstance(pattern, str) or not pattern.strip():
+        return "precisa ser um caminho não vazio"
+    segments = pattern.split("/")
+    checks = (
+        (pattern != pattern.strip(), "tem espaço no começo ou no fim"),
+        ("\\" in pattern or ":" in pattern, "precisa usar barra normal (/) e não pode ter letra de unidade"),
+        (pattern.startswith("/"), "precisa ser relativo à raiz do kit"),
+        (any(s in ("", ".", "..") for s in segments), "tem trecho vazio, '.' ou '..'"),
+        (".git" in segments, "não pode apontar para a pasta .git"),
+        (segments == ["**"], "'**' sozinho cobriria o kit inteiro"),
+        (
+            "**" in segments[:-1] or any("**" in s and s != "**" for s in segments),
+            "'**' só vale como último trecho",
+        ),
+        (
+            not wildcards and any(char in WILDCARD_CHARS for char in pattern),
+            "precisa ser um caminho exato, sem curingas",
+        ),
+    )
+    return next((message for failed, message in checks if failed), None)
+
+
+def _entry_problems(key: str, entry: str) -> list[str]:
+    name = entry.rsplit("/", 1)[-1]
+    first = entry.split("/", 1)[0]
+    problems: list[str] = []
+    if key == "install":
+        if is_env_file(name):
+            problems.append(f"install: '{entry}' é um arquivo .env e não pode ser instalado")
+        if is_package_manifest(name):
+            problems.append(f"install: '{entry}' é um manifesto de pacote e não pode ser instalado")
+        if first == ADAPTERS_DIR:
+            problems.append(f"install: '{entry}' fica em adapters/; adaptadores vão na lista adapters")
+    if key == "adapters" and (first != ADAPTERS_DIR or len(entry.split("/")) < 4):
+        problems.append(f"adapters: '{entry}' precisa ficar dentro de adapters/<categoria>/<id>/")
+    return problems
+
+
+def manifest_problems(data: object) -> list[str]:
+    """Confere a estrutura do manifesto e devolve a lista de problemas."""
+    if not isinstance(data, dict):
+        return ["o manifesto precisa ser um objeto JSON"]
+    problems: list[str] = []
+    unknown = sorted(set(data) - {"version", "description", *MANIFEST_KEYS})
+    if unknown:
+        problems.append(f"chave desconhecida: {', '.join(unknown)}")
+    if data.get("version") != MANIFEST_VERSION:
+        problems.append(f"'version' precisa ser {MANIFEST_VERSION}")
+    if "description" in data and not isinstance(data["description"], str):
+        problems.append("'description' precisa ser um texto")
+    owner: dict[str, str] = {}
+    for key in MANIFEST_KEYS:
+        entries = data.get(key)
+        if isinstance(entries, list):
+            problems.extend(_list_problems(key, entries, owner))
+        else:
+            problems.append(f"'{key}' precisa ser uma lista de caminhos")
+    return problems
+
+
+def _list_problems(key: str, entries: list[object], owner: dict[str, str]) -> list[str]:
+    """Confere uma lista do manifesto; owner registra em que lista cada entrada já apareceu."""
+    problems: list[str] = []
+    seen: set[str] = set()
+    for entry in entries:
+        problem = pattern_problem(entry, wildcards=key != "merge")
+        if problem:
+            problems.append(f"{key}: '{entry}' {problem}")
+            continue
+        if entry in seen:
+            problems.append(f"{key}: '{entry}' aparece duas vezes")
+        seen.add(entry)
+        if key in CLASS_KEYS and entry in owner:
+            problems.append(f"'{entry}' aparece em {owner[entry]} e em {key}")
+        elif key in CLASS_KEYS:
+            owner[entry] = key
+        problems.extend(_entry_problems(key, entry))
+    return problems
+
+
+def load_manifest(kit_root: Path) -> Manifest:
+    path = Path(kit_root) / MANIFEST_REL
+    if path.is_symlink() or not path.is_file():
+        raise ManifestError([f"{MANIFEST_REL} não encontrado em {kit_root}"])
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ManifestError([f"não foi possível ler o manifesto ({exc})"]) from exc
+    problems = manifest_problems(data)
+    if problems:
+        raise ManifestError(problems)
+    return Manifest(*(tuple(data[key]) for key in MANIFEST_KEYS))
+
+
+def match(pattern: str, rel: str) -> bool:
+    """Compara trecho a trecho. '*' não atravessa '/'; '**' no fim cobre o que vier abaixo."""
+    wanted = pattern.split("/")
+    parts = rel.split("/")
+    if wanted[-1] == "**":
+        wanted = wanted[:-1]
+        if len(parts) <= len(wanted):
+            return False
+        parts = parts[: len(wanted)]
+    elif len(parts) != len(wanted):
+        return False
+    return all(fnmatch.fnmatchcase(part, want) for part, want in zip(parts, wanted))
+
+
+def may_match_below(pattern: str, rel_dir: str) -> bool:
+    """Diz se algum arquivo dentro da pasta rel_dir pode casar com o padrão."""
+    wanted = pattern.split("/")
+    parts = rel_dir.split("/")
+    if wanted[-1] == "**":
+        wanted = wanted[:-1]
+    elif len(parts) >= len(wanted):
+        return False
+    return all(fnmatch.fnmatchcase(part, want) for part, want in zip(parts, wanted))
+
+
+def classes_of(rel: str, manifest: Manifest) -> list[str]:
+    """Devolve as listas (install, kit_only, adapters) que cobrem o arquivo."""
+    return [key for key in CLASS_KEYS if any(match(p, rel) for p in getattr(manifest, key))]
+
+
+def adapter_of(rel: str) -> str | None:
+    parts = rel.split("/")
+    if len(parts) >= 4 and parts[0] == ADAPTERS_DIR:
+        return f"{parts[1]}/{parts[2]}"
+    return None
+
+
+def _is_link(path: Path) -> bool:
+    if path.is_symlink():
+        return True
+    is_junction = getattr(path, "is_junction", None)
+    return bool(is_junction and is_junction())
+
+
+def _scan_kit(kit_root: Path, manifest: Manifest) -> _KitScan:
+    patterns = [p for key in CLASS_KEYS for p in getattr(manifest, key)]
+    scan = _KitScan([], [], [])
+    for dirpath, dirnames, filenames in os.walk(kit_root):
+        base = Path(dirpath)
+        rel_base = base.relative_to(kit_root).as_posix()
+        prefix = "" if rel_base == "." else rel_base + "/"
+        kept: list[str] = []
+        for name in sorted(dirnames):
+            rel = prefix + name
+            if name in SKIPPED_DIR_NAMES or not any(may_match_below(p, rel) for p in patterns):
+                continue
+            if _is_link(base / name):
+                scan.dir_links.append(rel)
+            else:
+                kept.append(name)
+        dirnames[:] = kept
+        for name in sorted(filenames):
+            rel = prefix + name
+            if name in SKIPPED_FILE_NAMES or is_env_file(name):
+                continue
+            if not any(match(p, rel) for p in patterns):
+                continue
+            if _is_link(base / name):
+                scan.file_links.append(rel)
+            elif (base / name).is_file():
+                scan.files.append(rel)
+    return scan
+
+
+def available_adapters(kit_root: Path) -> list[str]:
+    base = Path(kit_root) / ADAPTERS_DIR
+    found: list[str] = []
+    if _is_link(base) or not base.is_dir():
+        return found
+    for category in sorted(base.iterdir()):
+        if _is_link(category) or not category.is_dir():
+            continue
+        for adapter in sorted(category.iterdir()):
+            manifest = adapter / "adapter.json"
+            if _is_link(adapter) or not adapter.is_dir():
+                continue
+            if manifest.is_file() and not _is_link(manifest):
+                found.append(f"{category.name}/{adapter.name}")
+    return found
+
+
+def normalize_adapters(raw_list: list[str], available: list[str]) -> list[str]:
+    chosen: list[str] = []
+    for raw in raw_list:
+        value = raw.strip().replace("\\", "/")
+        if value.startswith(ADAPTERS_DIR + "/"):
+            value = value[len(ADAPTERS_DIR) + 1 :]
+        value = value.rstrip("/")
+        if value not in available:
+            listing = ", ".join(available) or "nenhum"
+            raise UsageError(
+                f"adaptador desconhecido: '{raw}'. Use <categoria>/<id>, um destes: {listing}"
+            )
+        if value not in chosen:
+            chosen.append(value)
+    return chosen
+
+
+def _same_or_inside(path: Path, base: Path) -> bool:
+    for candidate in (path, *path.parents):
+        try:
+            if candidate.exists() and os.path.samefile(candidate, base):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def check_destination(raw: str | Path, kit_root: Path) -> Path:
+    path = Path(raw).expanduser()
+    if not path.exists():
+        raise UsageError(f"o destino não existe: {raw}")
+    if not path.is_dir():
+        raise UsageError(f"o destino não é uma pasta: {raw}")
+    dest = path.resolve()
+    if _same_or_inside(dest, kit_root):
+        raise UsageError(
+            "o destino é o próprio kit ou uma pasta dentro dele; indique a pasta do projeto"
+        )
+    if ".git" in dest.parts:
+        raise UsageError("o destino fica dentro de uma pasta .git; indique a pasta do projeto")
+    return dest
+
+
+def _inspect(dest_root: Path, rel: str, kit_root: Path) -> tuple[str, str]:
+    """Olha o caminho no destino sem seguir links: absent, file, link ou blocked."""
+    parts = rel.split("/")
+    if ".git" in parts:
+        return "blocked", "fica dentro de uma pasta .git"
+    if _same_or_inside(dest_root.joinpath(*parts), kit_root):
+        return "blocked", "fica dentro da pasta do kit"
+    current = dest_root
+    for index, part in enumerate(parts):
+        current = current / part
+        shown = "/".join(parts[: index + 1])
+        last = index == len(parts) - 1
+        if _is_link(current):
+            if last:
+                return "link", "é um link simbólico"
+            return "blocked", f"o caminho passa pelo link simbólico {shown}"
+        if not os.path.lexists(current):
+            return "absent", ""
+        if last:
+            if current.is_file():
+                return "file", ""
+            return "blocked", "já existe com esse nome algo que não é um arquivo"
+        if not current.is_dir():
+            return "blocked", f"{shown} existe e não é uma pasta"
+    return "absent", ""
+
+
+def _same_bytes(first: Path, second: Path) -> bool:
+    if first.stat().st_size != second.stat().st_size:
+        return False
+    return first.read_bytes() == second.read_bytes()
+
+
+def _merge_reason(rel: str, *, shipped: bool) -> str:
+    if rel == ".gitignore":
+        return "o .gitignore é do projeto; confira se ele ignora .env e .env.*, mantendo !.env.example"
+    if shipped:
+        return "o projeto já tem este arquivo; o integrar funde com a versão do kit, com a sua aprovação"
+    return "o kit não traz este arquivo; o integrar decide com você como ligá-lo aos processos do kit"
+
+
+def _plan_file(kit_root: Path, dest_root: Path, rel: str, manifest: Manifest) -> Entry:
+    if is_package_manifest(rel.rsplit("/", 1)[-1]):
+        return Entry(rel, STATUS_BLOCKED, "manifesto de pacote: o instalador não mexe nesses arquivos")
+    kind, reason = _inspect(dest_root, rel, kit_root)
+    is_merge = rel in manifest.merge
+    if kind == "absent":
+        return Entry(rel, STATUS_NEW)
+    if kind == "blocked":
+        return Entry(rel, STATUS_BLOCKED, reason)
+    if kind == "link":
+        if is_merge:
+            return Entry(
+                rel,
+                STATUS_MERGE,
+                "o projeto já tem este caminho, como link simbólico; o instalador não segue links",
+            )
+        return Entry(rel, STATUS_BLOCKED, "o projeto tem um link simbólico aqui; o instalador não segue links")
+    try:
+        same = _same_bytes(kit_root / rel, dest_root / rel)
+    except OSError as exc:
+        return Entry(rel, STATUS_BLOCKED, f"não foi possível comparar: {exc.strerror or exc}")
+    if same:
+        return Entry(rel, STATUS_SAME)
+    if is_merge:
+        return Entry(rel, STATUS_MERGE, _merge_reason(rel, shipped=True))
+    return Entry(rel, STATUS_CONFLICT, "existe com conteúdo diferente e fica como está")
+
+
+def _display_pattern(pattern: str) -> str:
+    if pattern.endswith(("/**", "/*")):
+        return pattern.rsplit("/", 1)[0] + "/"
+    return pattern
+
+
+def _wanted(rel: str, manifest: Manifest, chosen: list[str]) -> bool:
+    classes = classes_of(rel, manifest)
+    if classes == ["install"]:
+        return True
+    return classes == ["adapters"] and adapter_of(rel) in chosen
+
+
+def _link_entries(scan: _KitScan, manifest: Manifest, chosen: list[str]) -> list[Entry]:
+    entries = [
+        Entry(rel, STATUS_BLOCKED, "o arquivo do kit é um link simbólico e não é copiado")
+        for rel in scan.file_links
+        if _wanted(rel, manifest, chosen)
+    ]
+    for rel in scan.dir_links:
+        installs = any(may_match_below(p, rel) for p in manifest.install)
+        if installs or adapter_of(rel + "/x") in chosen:
+            entries.append(
+                Entry(rel + "/", STATUS_BLOCKED, "a pasta do kit é um link simbólico; nada dentro dela é copiado")
+            )
+    return entries
+
+
+def _merge_only_entries(dest: Path, kit_root: Path, manifest: Manifest, planned: set[str]) -> list[Entry]:
+    """Arquivos de fusão que o kit não traz, mas que o projeto já tem."""
+    entries: list[Entry] = []
+    for rel in manifest.merge:
+        if rel in planned:
+            continue
+        kind, _ = _inspect(dest, rel, kit_root)
+        if kind in ("file", "link"):
+            entries.append(Entry(rel, STATUS_MERGE, _merge_reason(rel, shipped=False), shipped=False))
+    return entries
+
+
+def _kit_only_shown(files: list[str], manifest: Manifest) -> list[str]:
+    shown = {
+        pattern
+        for rel in files
+        if classes_of(rel, manifest) == ["kit_only"]
+        for pattern in manifest.kit_only
+        if match(pattern, rel)
+    }
+    return [_display_pattern(p) for p in manifest.kit_only if p in shown]
+
+
+def build_plan(kit_root: Path, dest_root: str | Path, adapters: list[str] | tuple[str, ...] = ()) -> Plan:
+    """Monta o plano sem gravar nada."""
+    kit_root = Path(kit_root).resolve()
+    manifest = load_manifest(kit_root)
+    dest = check_destination(dest_root, kit_root)
+    available = available_adapters(kit_root)
+    chosen = normalize_adapters(list(adapters), available)
+    scan = _scan_kit(kit_root, manifest)
+    selected = [rel for rel in scan.files if _wanted(rel, manifest, chosen)]
+    entries = [_plan_file(kit_root, dest, rel, manifest) for rel in selected]
+    entries += _link_entries(scan, manifest, chosen)
+    planned = {entry.path for entry in entries}
+    entries += _merge_only_entries(dest, kit_root, manifest, planned)
+    entries.sort(key=lambda entry: entry.path)
+    return Plan(kit_root, dest, chosen, available, entries, _kit_only_shown(scan.files, manifest))
+
+
+def _write_new_file(src: Path, dest_root: Path, rel: str) -> None:
+    parts = rel.split("/")
+    if ".git" in parts:
+        raise _Blocked("fica dentro de uma pasta .git")
+    if _is_link(src):
+        raise _Blocked("o arquivo do kit é um link simbólico")
+    try:
+        data = src.read_bytes()
+    except OSError as exc:
+        raise _Blocked(f"não foi possível ler o arquivo do kit: {exc.strerror or exc}") from exc
+    current = dest_root
+    for index, part in enumerate(parts[:-1]):
+        current = current / part
+        shown = "/".join(parts[: index + 1])
+        if _is_link(current):
+            raise _Blocked(f"o caminho passa pelo link simbólico {shown}")
+        try:
+            current.mkdir()
+        except FileExistsError:
+            if _is_link(current) or not current.is_dir():
+                raise _Blocked(f"{shown} existe e não é uma pasta") from None
+    target = current / parts[-1]
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    flags |= getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(target, flags, 0o666)
+    try:
+        with open(descriptor, "wb") as handle:
+            handle.write(data)
+        shutil.copymode(src, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(target)
+        raise
+
+
+def apply_plan(plan: Plan) -> Plan:
+    """Copia só os arquivos novos do plano. Nunca sobrescreve e nunca apaga."""
+    for entry in plan.entries:
+        if entry.status != STATUS_NEW or entry.copied:
+            continue
+        try:
+            _write_new_file(plan.kit_root / entry.path, plan.dest_root, entry.path)
+        except FileExistsError:
+            entry.status = STATUS_BLOCKED
+            entry.reason = "passou a existir durante a instalação e ficou como estava"
+        except _Blocked as exc:
+            entry.status = STATUS_BLOCKED
+            entry.reason = str(exc)
+        except OSError as exc:
+            entry.status = STATUS_BLOCKED
+            entry.reason = f"falha ao gravar: {exc.strerror or exc}"
+        else:
+            entry.copied = True
+    plan.applied = True
+    return plan
+
+
+def _section(lines: list[str], title: str, mark: str, entries: list[Entry], *, reasons: bool) -> None:
+    if not entries:
+        return
+    lines.extend(["", title])
+    for entry in entries:
+        suffix = f" ({entry.reason})" if reasons and entry.reason else ""
+        lines.append(f"  {mark} {entry.path}{suffix}")
+
+
+def render_text(plan: Plan) -> str:
+    lines = ["Instalação do Symbiote-AI" if plan.applied else "Plano de instalação do Symbiote-AI"]
+    lines.append(f"  Kit: {plan.kit_root}")
+    lines.append(f"  Destino: {plan.dest_root}")
+    lines.append(f"  Adaptadores: {', '.join(plan.adapters) or 'nenhum'}")
+    others = [a for a in plan.available_adapters if a not in plan.adapters]
+    if others:
+        lines.append(f"  Outros adaptadores (--adaptador <categoria>/<id>): {', '.join(others)}")
+
+    def group(status: str) -> list[Entry]:
+        return [entry for entry in plan.entries if entry.status == status]
+
+    if plan.applied:
+        copied = [entry for entry in group(STATUS_NEW) if entry.copied]
+        _section(lines, f"Copiados ({len(copied)}):", "+", copied, reasons=False)
+    else:
+        new = group(STATUS_NEW)
+        _section(lines, f"Novos ({len(new)}), copiados só com --aplicar:", "+", new, reasons=False)
+    same = group(STATUS_SAME)
+    _section(lines, f"Iguais ({len(same)}), nada a fazer:", "=", same, reasons=False)
+    conflicts = group(STATUS_CONFLICT)
+    _section(
+        lines,
+        f"Conflitos ({len(conflicts)}), existem com conteúdo diferente e ficam como estão:",
+        "!",
+        conflicts,
+        reasons=False,
+    )
+    if conflicts:
+        lines.append("  Compare cada um com o arquivo do kit e decida no plano do integrar.")
+        lines.append("  O instalador não sobrescreve e não atualiza um kit já instalado.")
+    merges = group(STATUS_MERGE)
+    _section(
+        lines,
+        f"Fusões pendentes ({len(merges)}), ficam como estão para o integrar fundir com a sua aprovação:",
+        "~",
+        merges,
+        reasons=True,
+    )
+    blocked = group(STATUS_BLOCKED)
+    _section(lines, f"Bloqueados ({len(blocked)}), nada foi gravado neles:", "x", blocked, reasons=True)
+
+    if plan.kit_only:
+        lines.extend(["", "Ficam só no kit e não são instalados: " + ", ".join(plan.kit_only) + "."])
+    if any(e.path.endswith(".env.example") and e.status in (STATUS_NEW, STATUS_SAME) for e in plan.entries):
+        lines.append(
+            "Segredos: o kit traz arquivos .env.example. Antes de criar um .env, "
+            "confira se o .gitignore do projeto o ignora."
+        )
+    counts = plan.counts()
+    first = f"copiados {counts['copiado']}" if plan.applied else f"novos {counts[STATUS_NEW]}"
+    lines.extend(
+        [
+            "",
+            f"Resumo: {first}, iguais {counts[STATUS_SAME]}, conflitos {counts[STATUS_CONFLICT]}, "
+            f"fusões pendentes {counts[STATUS_MERGE]}, bloqueados {counts[STATUS_BLOCKED]}.",
+        ]
+    )
+    if plan.applied:
+        lines.append("Nenhum arquivo que já existia foi alterado ou apagado.")
+    else:
+        lines.append("Nada foi gravado. Para copiar só os arquivos novos, rode de novo com --aplicar.")
+    return "\n".join(lines) + "\n"
+
+
+def render_json(plan: Plan) -> dict:
+    return {
+        "versao": 1,
+        "modo": "aplicar" if plan.applied else "plano",
+        "kit": str(plan.kit_root),
+        "destino": str(plan.dest_root),
+        "adaptadores": list(plan.adapters),
+        "adaptadores_disponiveis": list(plan.available_adapters),
+        "arquivos": [
+            {
+                "caminho": entry.path,
+                "situacao": entry.status,
+                "copiado": entry.copied,
+                "kit_traz": entry.shipped,
+                "motivo": entry.reason,
+            }
+            for entry in plan.entries
+        ],
+        "contagem": plan.counts(),
+        "so_no_kit": list(plan.kit_only),
+        "codigo_saida": plan.exit_code,
+    }
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="install-kit.py",
+        description=(
+            "Instala o Symbiote-AI num projeto. Sem --aplicar, só mostra o plano "
+            "e não grava nada."
+        ),
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("destino", help="pasta do projeto, que precisa existir")
+    parser.add_argument(
+        "--aplicar",
+        action="store_true",
+        help="copia só os arquivos novos; nunca sobrescreve e nunca apaga",
+    )
+    parser.add_argument(
+        "--adaptador",
+        action="append",
+        default=[],
+        metavar="CATEGORIA/ID",
+        help="inclui um adaptador de adapters/ (ex.: stacks/react); repita para mais de um; o padrão é nenhum",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="saída estruturada, para scripts e agentes",
+    )
+    return parser
+
+
+def _prepare_output() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        with contextlib.suppress(OSError, ValueError):
+            reconfigure(errors="replace")
+
+
+def _fail(message: str, as_json: bool) -> int:
+    if as_json:
+        print(json.dumps({"versao": 1, "erro": message, "codigo_saida": EXIT_ERROR}))
+    print(f"Erro: {message}", file=sys.stderr)
+    return EXIT_ERROR
+
+
+def main(argv: list[str] | None = None, *, kit_root: Path | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    _prepare_output()
+    kit = Path(kit_root) if kit_root is not None else Path(__file__).resolve().parents[1]
+    try:
+        plan = build_plan(kit, args.destino, args.adaptador)
+    except UsageError as exc:
+        return _fail(str(exc), args.json)
+    except ManifestError as exc:
+        return _fail(f"o manifesto {MANIFEST_REL} do kit é inválido: {exc}", args.json)
+    if args.aplicar:
+        apply_plan(plan)
+    if args.json:
+        print(json.dumps(render_json(plan), indent=2))
+    else:
+        sys.stdout.write(render_text(plan))
+    return plan.exit_code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

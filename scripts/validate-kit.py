@@ -18,11 +18,17 @@ Checks:
    paths inside the repo, reciprocal links between canonical and translated
    READMEs, and H2 section count checks against canonical pt-BR docs
    (semantic section correspondence and switcher placement are checked in review).
+6. Optional install manifest under scripts/install-manifest.json: every tracked
+   file (git ls-files, or a walk outside git) is classified in exactly one of
+   install, kit_only and adapters, and every install entry still matches a file.
+   The manifest format and matching rules come from scripts/install-kit.py.
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
+import importlib.util
 import json
 import os
 import re
@@ -924,6 +930,83 @@ def validate_i18n(root: Path) -> list[str]:
     return errors
 
 
+INSTALL_MANIFEST_REL = "scripts/install-manifest.json"
+INSTALLER_PATH = Path(__file__).resolve().with_name("install-kit.py")
+WALK_NOISE_FILES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})
+
+
+@functools.lru_cache(maxsize=1)
+def _load_installer():
+    if not INSTALLER_PATH.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("symbiote_install_kit", INSTALLER_PATH)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _tracked_files(root: Path) -> list[str]:
+    git = shutil.which("git")
+    if git and (root / ".git").exists():
+        result = subprocess.run(
+            [git, "-C", str(root), "ls-files", "-z"],
+            capture_output=True,
+            check=False,
+            timeout=60,
+        )
+        if result.returncode == 0:
+            names = result.stdout.decode("utf-8", errors="surrogateescape").split("\0")
+            return sorted(name for name in names if name)
+    files: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in (".git", "__pycache__"))
+        for name in filenames:
+            if name in WALK_NOISE_FILES or name.endswith(".pyc"):
+                continue
+            files.append((Path(dirpath) / name).relative_to(root).as_posix())
+    return sorted(files)
+
+
+def validate_install_manifest(root: Path, tracked: list[str] | None = None) -> list[str]:
+    manifest_path = root / INSTALL_MANIFEST_REL
+    if not manifest_path.exists() and not manifest_path.is_symlink():
+        return []
+    installer = _load_installer()
+    if installer is None:
+        return [f"{INSTALL_MANIFEST_REL}: scripts/install-kit.py não encontrado ao lado do validador"]
+    try:
+        manifest = installer.load_manifest(root)
+    except installer.ManifestError as exc:
+        return [f"{INSTALL_MANIFEST_REL}: {problem}" for problem in exc.problems]
+
+    files = _tracked_files(root) if tracked is None else sorted(tracked)
+    errors: list[str] = []
+    for rel in files:
+        classes = installer.classes_of(rel, manifest)
+        if not classes:
+            errors.append(
+                f"{rel}: arquivo rastreado sem classificação em {INSTALL_MANIFEST_REL} "
+                "(install, kit_only ou adapters)"
+            )
+        elif len(classes) > 1:
+            errors.append(
+                f"{rel}: classificado em mais de uma lista de {INSTALL_MANIFEST_REL} "
+                f"({', '.join(classes)})"
+            )
+        elif classes == ["install"] and installer.is_env_file(rel.rsplit("/", 1)[-1]):
+            errors.append(f"{rel}: arquivo .env não pode ser instalado")
+    for pattern in manifest.install:
+        if not any(installer.match(pattern, rel) for rel in files):
+            errors.append(
+                f"{INSTALL_MANIFEST_REL}: a entrada '{pattern}' de install não corresponde "
+                "a nenhum arquivo rastreado"
+            )
+    return errors
+
+
 def validate_repo(root: Path) -> list[str]:
     errors: list[str] = []
     errors.extend(validate_wrappers(root))
@@ -931,6 +1014,7 @@ def validate_repo(root: Path) -> list[str]:
     errors.extend(validate_shell_scripts(root))
     errors.extend(validate_adapters(root))
     errors.extend(validate_i18n(root))
+    errors.extend(validate_install_manifest(root))
     return errors
 
 
