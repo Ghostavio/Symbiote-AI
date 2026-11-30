@@ -11,7 +11,7 @@ Este guia diz onde conversar antes de mexer, como o kit é organizado, o que rod
 - Ao propor uma mudança, traga um exemplo concreto ou um critério de aceitação.
 - O idioma canônico do kit é o português do Brasil. Na conversa, escreva em português ou em inglês.
 
-Falha de segurança não vai para issue nem para Discussion. Veja [Falhas de segurança](#falhas-de-segurança).
+Detalhes de uma falha de segurança não vão para issue nem para Discussion. Veja [Falhas de segurança](#falhas-de-segurança).
 
 ## Prepare o ambiente
 
@@ -29,7 +29,7 @@ Ficam em `processes/<nome>.md`, em português do Brasil, com `name` e `descripti
 
 - **Processo novo:** siga a Receita F do guia. Crie os invólucros em `.agents/skills/`, `.claude/skills/` e `.cursor/rules/`, e acrescente a linha na tabela de processos do [`AGENTS.md`](AGENTS.md) e do [`.github/copilot-instructions.md`](.github/copilot-instructions.md). Se o processo usa um MCP, documente as chamadas no [`ai-tools-matrix.md`](ai-tools-matrix.md). Se ele aparece para quem usa o kit, inclua a linha na tabela de skills do `README.md` e do `README.en.md`.
 - **Nome ou descrição mudou:** atualize os três invólucros, que repetem a descrição, e as tabelas do `AGENTS.md` e do `.github/copilot-instructions.md`.
-- **Processo depreciado:** pode virar apelido de outro com `alias_of` no frontmatter, como o `scaffold`.
+- **Processo depreciado:** pode virar apelido de outro com `alias_of` no frontmatter do canônico e dos três invólucros, como o `scaffold`.
 
 ### Invólucros
 
@@ -58,7 +58,7 @@ python3 -B scripts/validate-kit.py
 python3 -B -m unittest discover -s tests -v
 ```
 
-Os dois precisam passar. O validador confere a paridade dos invólucros, os links locais, os scripts shell, os adaptadores e, nos pares de idioma, a contagem de seções `##` e os links recíprocos. Ele não confere se a tradução diz o mesmo que o original: isso fica para a revisão.
+Os dois precisam passar. O validador confere a paridade dos invólucros, os links locais, os scripts shell, os adaptadores e, nos pares de idioma, a contagem de seções `##` e, entre os READMEs, os links do seletor de idioma. Ele não confere se a tradução diz o mesmo que o original: isso fica para a revisão.
 
 Confira também que o diff não traz segredo, token, arquivo `.env` nem dado pessoal. Use exemplos sintéticos, como a Discussion #3 combina.
 
@@ -103,7 +103,7 @@ This guide covers where to talk before you change anything, how the kit is organ
 - When you propose a change, bring a concrete example or an acceptance criterion.
 - The kit's canonical language is Brazilian Portuguese. In conversation, write in Portuguese or English.
 
-Security flaws do not go into issues or Discussions. See [Security flaws](#security-flaws).
+Details of a security flaw do not go into issues or Discussions. See [Security flaws](#security-flaws).
 
 ## Set up your environment
 
@@ -121,7 +121,7 @@ They live in `processes/<name>.md`, in Brazilian Portuguese, with `name` and `de
 
 - **New procedure:** follow Recipe F in the guide. Create the wrappers in `.agents/skills/`, `.claude/skills/`, and `.cursor/rules/`, and add the row to the procedures table in [`AGENTS.md`](AGENTS.md) and in [`.github/copilot-instructions.md`](.github/copilot-instructions.md). If the procedure uses an MCP, document the calls in [`ai-tools-matrix.md`](ai-tools-matrix.md). If kit users see it, add the row to the skills table in `README.md` and `README.en.md`.
 - **Name or description changed:** update the three wrappers, which repeat the description, and the tables in `AGENTS.md` and `.github/copilot-instructions.md`.
-- **Deprecated procedure:** it can become an alias of another one with `alias_of` in the frontmatter, like `scaffold`.
+- **Deprecated procedure:** it can become an alias of another one with `alias_of` in the frontmatter of the canonical file and of the three wrappers, like `scaffold`.
 
 ### Wrappers
 
@@ -150,7 +150,7 @@ python3 -B scripts/validate-kit.py
 python3 -B -m unittest discover -s tests -v
 ```
 
-Both must pass. The validator checks wrapper parity, local links, shell scripts, adapters, and, for language pairs, the `##` section count and the reciprocal links. It does not check that a translation says the same thing as the original: that is left to review.
+Both must pass. The validator checks wrapper parity, local links, shell scripts, adapters, and, for language pairs, the `##` section count and, between the READMEs, the language switcher links. It does not check that a translation says the same thing as the original: that is left to review.
 
 Also check that the diff carries no secret, token, `.env` file, or personal data. Use synthetic examples, as agreed in Discussion #3.
 
