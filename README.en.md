@@ -6,7 +6,7 @@
 
 Symbiote-AI integrates into new or existing projects and amplifies what your team already does with AI-assisted development. The kit provides portable procedures to start work, gather requirements, write specifications, review code, sync time entries, and track tasks on your board. It works natively with **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor**, and **VSCode + Copilot**.
 
-> Extracted and generalized from a real product team's workflow. The core is **stack-neutral**, project-specific values use **placeholders** (`<...>`), technology specializations live as **optional adapters** under [`adapters/`](i18n/en/adapters.md), and **`pt-BR`** is kept as the single canonical language in `processes/` while `simbiose` configures your project's target language (`en`, `pt-BR`, `es`, etc.) for UI, docs, and commits.
+> The kit is a set of Markdown procedures that the agent reads and follows, with thin wrappers for each AI tool, a consistency validator, and helper scripts. The core is **stack-neutral**, project-specific values use **placeholders** (`<...>`), technology specializations live as **optional adapters** under [`adapters/`](i18n/en/adapters.md), and **`pt-BR`** is kept as the single canonical language in `processes/` while `simbiose` configures your project's target language (`en`, `pt-BR`, `es`, etc.) for UI, docs, and commits.
 
 ## Philosophy (why this is portable)
 
@@ -27,7 +27,7 @@ When switching AI tools or trackers, update the wrappers and project configurati
 
 ### Contribute a small change
 
-Open a checkout of Symbiote-AI and ask your AI tool: `"Use start-workflow in the Express Flow to fix [issue]"`. Then review the diff and run [local validation](#local-validation). The local workflow uses Git, Python 3, and Bash and can be completed without configuring project credentials, MCP integrations, or `.env` files.
+Open a checkout of Symbiote-AI and ask your AI tool: `"Use start-workflow in the Express Flow to fix [issue]"`. Then review the diff and run [local validation](#local-validation). The local workflow uses Git, Python 3, and Bash and can be completed without configuring project credentials, MCP integrations, or `.env` files. Before you open a pull request, read [`CONTRIBUTING.md`](CONTRIBUTING.md#contributing).
 
 ### Apply the kit to a project
 
@@ -63,6 +63,8 @@ Symbiote-AI/
 ├── README.md                     ← canonical README (pt-BR)
 ├── README.en.md                  ← this file (English README)
 ├── CHANGELOG.md                  ← release history
+├── SECURITY.md                   ← supported versions and how to report a security flaw privately
+├── CONTRIBUTING.md               ← how to contribute to the kit: discussion, layout, checks, and review
 ├── LICENSE                       ← Apache License 2.0 text
 ├── NOTICE                        ← copyright and license notice
 ├── .gitignore                    ← keeps .env out of Git (preserves .env.example)
@@ -80,15 +82,14 @@ Symbiote-AI/
 │   ├── settings.json             ← permissions
 │   ├── skills/<skill>/SKILL.md
 │   └── integrations/
-│       ├── timetracking/         ← 7pace+Clockify wrapper (with .env.example, no .env)
-│       └── clockify-mcp/         ← (optional, not bundled) created by cloning the Clockify MCP
+│       └── timetracking/         ← 7pace+Clockify wrapper (with .env.example, no .env)
 ├── .cursor/
 │   ├── settings.json             ← minimal editor defaults (formatting/linting stay project-owned)
 │   └── rules/<skill>.mdc         ← Cursor wrappers (+ PROJECT-REFERENCE-md.mdc)
 ├── processes/                    ← CANONICAL PROCESSES (single source of truth, pt-BR)
 ├── adapters/                     ← optional adapters (stacks/angular, stacks/react, cloud/cloudflare, cloud/aws, observability/opentelemetry)
 ├── i18n/                         ← multilingual manifest (i18n.json) and translated guides (e.g. en/)
-├── templates/                    ← spec-template, story.template, project-reference (template)
+├── templates/                    ← spec-template, story.template, project-reference (template), work-item conventions example
 ├── docs/                         ← workflow, discovery (template), e2e, integracoes, work-items process, lessons learned
 ├── scripts/                      ← validator (`validate-kit.py`) and timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
 └── tests/                        ← automated tests for the validator, adapters, i18n, and timesync scripts
@@ -116,9 +117,11 @@ python3 -B -m unittest discover -s tests -v
 
 ## Security
 
+To report a security flaw privately, follow [`SECURITY.md`](SECURITY.md#security-policy). Do not put details of the flaw in a public issue.
+
 - **No secrets** ship in the kit. Tokens come from environment variables / secret managers; `.env` files stay out of Git — use `.env.example`.
 - The kit does not bundle a secrets hook. To block reading files with detected secrets, install the SonarSource CLI hook in your project (see *Optional third-party components*).
-- Time-tracking scripts read tokens from environment variables (preferring Keychain/1Password/Bitwarden — see `setup-7pace`).
+- Time-tracking scripts read the token from environment variables, loaded from Keychain, a password manager (1Password, Bitwarden, or another), or a local file (see `setup-7pace`), and do not print it. The token stays in the environment the AI tool inherits: see "O que este setup garante e o que não garante" in `setup-7pace`.
 
 ## Principles
 
