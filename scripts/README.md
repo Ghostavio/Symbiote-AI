@@ -127,7 +127,7 @@ Cada arquivo aparece pelo nome, em uma destas situações:
 | igual | existe com o mesmo conteúdo | nada muda |
 | conflito | existe com conteúdo diferente | fica como está |
 | fusão pendente | arquivo de instrução ou de configuração que o projeto já tem | fica como está; o `integrar` funde com a sua aprovação |
-| bloqueado | o caminho passa por um link simbólico, por uma pasta `.git` ou pela pasta do kit, o lugar já tem algo que não é arquivo, ou o instalador não conseguiu ler o lugar ou o arquivo do kit | nada é gravado |
+| bloqueado | o caminho passa por um link simbólico, por uma pasta `.git` ou pela pasta do kit, o lugar já tem algo que não é arquivo, o instalador não conseguiu ler o lugar ou o arquivo do kit, ou o sistema de arquivos do projeto não permite publicar a cópia inteira sem risco de sobrescrever | nada é gravado |
 
 A fusão pendente vale para `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.claude/settings.json`, `.cursor/settings.json` e o `.gitignore` do projeto. Esses arquivos nunca são sobrescritos.
 
@@ -152,7 +152,7 @@ O validador fica no kit porque confere a montagem do próprio kit. Num projeto q
 - Nunca sobrescreve e nunca apaga. Não existe opção de forçar.
 - Não toca na pasta `.git`, não copia arquivo `.env` e não mexe em manifesto de pacote do projeto (`package.json`, `pyproject.toml` e afins).
 - Rodar de novo dá o mesmo resultado: o que foi copiado aparece como igual.
-- Cada arquivo é gravado num temporário da mesma pasta e só então publicado. Se o processo for morto no meio da cópia, o arquivo do kit fica inteiro ou não fica, e pode sobrar um `.install-kit-*.tmp`, que você apaga à mão. Com Ctrl-C, o instalador para, mostra o que já copiou e sai com o código 130; rode de novo para copiar o resto.
+- Cada arquivo é gravado num temporário da mesma pasta e só então publicado, com um hard link ou, num sistema de arquivos sem hard link, com uma troca de nome que falha se o arquivo já existir. Se o processo for morto no meio da cópia, o arquivo do kit fica inteiro ou não fica, e pode sobrar um `.install-kit-*.tmp`, que você apaga à mão. Num sistema de arquivos sem nenhum dos dois, como o exFAT no macOS, o arquivo fica bloqueado: copie à mão ou instale com o projeto num disco que aceite hard link. Com Ctrl-C, o instalador para, mostra o que já copiou e sai com o código 130; rode de novo para copiar o resto.
 - Não oferece escolha por ferramenta de IA. Todos os invólucros entram, e o `integrar` retira os que o time não usa, preservando os arquivos neutros que ficam em `.claude/`.
 - Não atualiza um kit já instalado. Depois do `integrar`, os arquivos do projeto mudam e aparecem como conflito; trazer uma versão nova do kit é trabalho de comparação, feito à mão.
 
