@@ -392,6 +392,9 @@ class Entry:
     found_hash: str = ""
     # Só o registro prova que o projeto não mexeu, sem o histórico do kit para conferi-lo.
     record_only: bool = False
+    # O registro tem o hash deste arquivo, que falta no projeto, mas o adaptador dele estava fora do
+    # registro: o hash não marca nada e não passa para o registro novo, nem se a cópia falhar.
+    stale_hash: bool = False
 
 
 @dataclass(frozen=True)
@@ -1490,7 +1493,7 @@ def _plan_file(kit_root: Path, dest_root: Path, rel: str, manifest: Manifest, re
         if recorded is not None and record is not None and _keeps_mark(rel, record.adapters):
             reason = REMOVED_REASON if adapter_of(rel) is None else REMOVED_ADAPTER_REASON
             return Entry(rel, STATUS_REMOVED, reason, kit_hash=kit_hash)
-        return Entry(rel, STATUS_NEW, kit_hash=kit_hash)
+        return Entry(rel, STATUS_NEW, kit_hash=kit_hash, stale_hash=recorded is not None)
     if kind == "blocked":
         return Entry(rel, STATUS_BLOCKED, reason)
     if kind == "link":
@@ -2002,7 +2005,7 @@ def _record_files(plan: Plan) -> dict[str, str]:
             continue
         if entry.kit_hash and (entry.copied or entry.status == STATUS_SAME):
             files[entry.path] = entry.kit_hash
-        elif entry.path in old:
+        elif entry.path in old and not entry.stale_hash:
             files[entry.path] = old[entry.path]
     kept, _ = _absent_marks(plan)
     for rel in kept:

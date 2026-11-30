@@ -655,6 +655,46 @@ class RemovedMarkTests(TempCase):
                         self.assertEqual((dest / rel).read_bytes(), MINI_FILES[rel])
                         self.assertEqual(record["arquivos"][rel], lf_hash(MINI_FILES[rel]))
 
+    def test_a_failed_copy_of_an_adapter_chosen_again_does_not_turn_into_a_mark(self):
+        # O hash antigo de um arquivo do adaptador que estava fora do registro não marca nada: se a cópia
+        # falha ou é interrompida, ele não passa para o registro novo, e o arquivo segue como novo.
+        files_of_demo = ["adapters/stacks/demo/adapter.json", self.DEMO]
+        back = ("--adaptador", "stacks/demo", "--trocar-adaptadores")
+        real = installer._write_new_file
+
+        def fail(*args, **kwargs):
+            if args[2] == self.DEMO:
+                raise installer._Blocked("falha simulada")
+            real(*args, **kwargs)
+
+        def stop(*args, **kwargs):
+            if args[2] == self.DEMO:
+                raise KeyboardInterrupt
+            real(*args, **kwargs)
+
+        for name, broken in (("falha", fail), ("interrupcao", stop)):
+            with self.subTest(copia=name):
+                dest = self.tmp / f"projeto-{name}"
+                dest.mkdir()
+                code, out, _ = run_cli(str(dest), "--aplicar", "--adaptador", "stacks/demo", kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_OK, out)
+                code, out, _ = run_cli(str(dest), "--aplicar", "--trocar-adaptadores", kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_OK, out)
+                shutil.rmtree(dest / "adapters")
+                with mock.patch.object(installer, "_write_new_file", broken):
+                    code, out, _ = run_cli(str(dest), "--aplicar", *back, kit_root=self.kit.root)
+                self.assertIn(code, (installer.EXIT_PENDING, installer.EXIT_INTERRUPTED), out)
+                record = read_record(dest)
+                self.assertEqual(record["adaptadores"], ["stacks/demo"])
+                self.assertNotIn(self.DEMO, record["arquivos"])
+                code, data, files = run_json(str(dest), kit_root=self.kit.root)
+                self.assertEqual(files[self.DEMO]["situacao"], installer.STATUS_NEW)
+                self.assertEqual(code, installer.EXIT_OK)
+                code, out, _ = run_cli(str(dest), "--aplicar", kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_OK, out)
+                for rel in files_of_demo:
+                    self.assertEqual((dest / rel).read_bytes(), MINI_FILES[rel])
+
     def test_a_kept_adapter_file_is_still_compared_with_the_record_when_the_adapter_comes_back(self):
         # O adaptador sai, a pessoa muda um arquivo dele que ficou no projeto e o escolhe de novo:
         # o arquivo é do projeto e fica como está.
