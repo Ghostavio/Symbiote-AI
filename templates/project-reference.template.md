@@ -26,7 +26,7 @@ Diz quem faz as ações que saem da sessão ou que não se desfazem. Os processo
 | Enviar ao remoto (push) | o agente depois de confirmação |
 | Abrir PR ou MR | o agente depois de confirmação |
 | Mesclar um PR ou MR, ou levar commits para o ramo principal | só a pessoa |
-| Publicar ou fazer deploy | só a pessoa |
+| Publicar ou fazer deploy (uma versão, um pacote, um site, um ambiente) | só a pessoa |
 | Apagar ramos, arquivos ou dados | só a pessoa |
 | Mudar o estado de itens no board (transição ou coluna) | só a pessoa |
 | Registrar horas | o agente depois de confirmação |

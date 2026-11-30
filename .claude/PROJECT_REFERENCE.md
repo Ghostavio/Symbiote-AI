@@ -26,7 +26,7 @@ Who performs the actions that leave the session or cannot be undone. The kit's p
 | Push to the remote | the agent after confirmation |
 | Open a PR or MR | the agent after confirmation |
 | Merge a PR or MR, or bring commits into the main branch | the person only |
-| Publish or deploy | the person only |
+| Publish or deploy (a release, a package, a site, an environment) | the person only |
 | Delete branches, files, or data | the person only |
 | Change the state of board items (transition or column) | the person only |
 | Log time | the agent after confirmation |
