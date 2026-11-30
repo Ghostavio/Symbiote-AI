@@ -307,22 +307,32 @@ DESTINATION_EN = (
     ),
 )
 
-# O item sobre merge em "Como a revisão acontece", nas duas metades do CONTRIBUTING.md.
+# O item sobre merge em "Como a revisão acontece", nas duas metades do CONTRIBUTING.md. Um fork
+# leva este item junto, e por isso ele também diz que só vale com o destino oficial.
 REVIEW_RULE = (
     (
         "O merge é decisão do mantenedor.",
-        "Um agente só mescla com o sim dele, dado na conversa e a cada vez, como diz a [Política de automação neste repositório](#política-de-automação-neste-repositório).",
+        "Um agente só mescla um PR cujo destino é o repositório oficial, e só com o sim dele, dado na conversa e a cada vez, como diz a [Política de automação neste repositório](#política-de-automação-neste-repositório).",
     ),
     (
         "Merging is the maintainer's decision.",
-        "An agent merges only on the maintainer's yes, given in the conversation and each time, as [Automation policy in this repository](#automation-policy-in-this-repository) says.",
+        "An agent merges only a pull request whose destination is the official repository, and only on the maintainer's yes, given in the conversation and each time, as [Automation policy in this repository](#automation-policy-in-this-repository) says.",
     ),
 )
 
 # A seção do repositório do kit, nas duas metades do CONTRIBUTING.md: todos os parágrafos, na
 # ordem. Um parágrafo a mais, a menos ou fora de ordem numa das metades reprova o teste, porque
 # um parágrafo a mais pode soltar a exceção num fork ou prendê-la de novo aos arquivos do kit.
+# A condição do destino abre a seção, antes da linha que ela troca.
 KIT_SECTION_RULES = (
+    (
+        DESTINATION_PT[0],
+        DESTINATION_EN[0],
+    ),
+    (
+        sum(DESTINATION_PT[1:], ()),
+        sum(DESTINATION_EN[1:], ()),
+    ),
     (
         (
             "O [`.claude/PROJECT_REFERENCE.md`](.claude/PROJECT_REFERENCE.md) deste repositório é o modelo que o instalador leva para os projetos.",
@@ -358,14 +368,6 @@ KIT_SECTION_RULES = (
             "A change asked of the agent in this repository follows the rules in [How to change a value](.claude/PROJECT_REFERENCE.md#how-to-change-a-value-como-ajustar-um-valor) and is recorded in this section, in both halves of this guide, never in the model or the template.",
             "The paragraph about a reference that has not been generated does not apply here, because this repository's model is never generated.",
         ),
-    ),
-    (
-        DESTINATION_PT[0],
-        DESTINATION_EN[0],
-    ),
-    (
-        sum(DESTINATION_PT[1:], ()),
-        sum(DESTINATION_EN[1:], ()),
     ),
     (
         (
