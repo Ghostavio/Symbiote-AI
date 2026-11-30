@@ -404,4 +404,4 @@ Apresentar resumo do que foi configurado:
 
 - Este setup é idempotente: rodar novamente não causa problemas (ferramentas já instaladas são detectadas e puladas)
 - Cada skill de setup pode ser executada individualmente a qualquer momento
-- As credenciais ficam em `~/.claude.json` (MCP servers) e, para o 7pace, no local escolhido no `setup-7pace` (Keychain, 1Password, Bitwarden ou `~/.7pace`), todos fora do git
+- As credenciais ficam fora do git. A configuração de MCP fica no arquivo da ferramenta de IA em uso, fora do projeto (ex.: `~/.claude.json` no Claude Code, `~/.cursor/mcp.json` no Cursor), e guarda o token só como referência a uma variável de ambiente, nunca o valor. O token de cada provedor de horas fica no local escolhido no setup dele (no 7pace, Keychain, 1Password, Bitwarden ou `~/.7pace`, conforme o `setup-7pace`)
