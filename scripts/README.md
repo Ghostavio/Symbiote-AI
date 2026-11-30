@@ -35,8 +35,8 @@ O que o roteiro não garante: depois do setup, o token fica exportado no ambient
    export SEVENPACE_BASE_URL='https://<SEVENPACE_ORG>.timehub.7pace.com'
    ```
 
-   **Opção D — `.env` legado** (deprecado, mantido pra retrocompat):
-   `.claude/integrations/timetracking/.env` ainda funciona como fallback, mas migrar para env vars exportados é recomendado.
+   **Opção D (`.env` legado)**, deprecada e mantida pra retrocompat:
+   `.claude/integrations/timetracking/.env` ainda funciona como fallback, mas migrar para env vars exportados é recomendado. Ao migrar, tire do arquivo só as linhas `SEVENPACE_*`: as `CLOCKIFY_*` do mesmo arquivo continuam valendo para o Clockify (ver "Migração de `.env` legado" no [`setup-7pace`](../processes/setup-7pace.md)).
 
 3. **Recarregar shell:** `source ~/.zshrc` (ou abra novo terminal)
 

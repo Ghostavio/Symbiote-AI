@@ -301,12 +301,13 @@ Se tudo passou:
 
 ## Migração de `.env` legado
 
-Se o projeto tem `.claude/integrations/timetracking/.env` antigo, o script `sync-7pace.sh` ainda funciona via fallback. Para migrar:
+Se o projeto tem `.claude/integrations/timetracking/.env` antigo com as chaves `SEVENPACE_*`, o script `sync-7pace.sh` ainda funciona via fallback. Para migrar:
 
 1. Configurar env vars seguindo este setup
 2. Validar que funciona (Passo 5)
-3. Apagar o `.env` antigo: `rm .claude/integrations/timetracking/.env`
-4. (Opcional) Apagar o diretório se vazio
+3. Tirar do `.env` só as linhas `SEVENPACE_*`. Apague o arquivo só se você não usa o Clockify: o `sync-clockify.sh` lê as chaves `CLOCKIFY_*` desse mesmo arquivo. Sem elas, e sem as mesmas variáveis exportadas no shell, o wrapper `sync.sh` pula o Clockify sem erro.
+
+Não apague a pasta `.claude/integrations/timetracking/`: ela guarda o wrapper e o adaptador do Clockify.
 
 ## Referência rápida — Activity Types
 
