@@ -1015,6 +1015,37 @@ class UpdateTests(TempCase):
                 self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_CONFLICT)
                 self.assertEqual(self.guia(), changed)
 
+    def test_a_space_or_a_lone_carriage_return_is_a_change_and_never_replaced(self):
+        # Só o par CRLF vale como LF. Um espaço no fim da linha ou um CR solto é mudança do projeto.
+        record = (self.dest / RECORD).read_bytes()
+        for changed in (b"guia v1 \nlinha dois\n", b"guia\r v1\nlinha dois\n", b"guia v1\rlinha dois\r"):
+            for forget in (False, True):
+                with self.subTest(conteudo=changed, sem_registro=forget):
+                    write(self.dest, RECORD, record)
+                    if forget:
+                        self.forget_record()
+                    write(self.dest, "docs/guia.md", changed)
+                    code, _, files = self.update("--aplicar")
+                    self.assertEqual(code, installer.EXIT_PENDING)
+                    self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_CONFLICT)
+                    self.assertEqual(self.guia(), changed)
+
+    def test_a_record_that_becomes_a_link_after_the_plan_is_not_followed(self):
+        outside = write(self.tmp, "fora/registro.json", b"fora do projeto\n")
+        with mock.patch.dict(os.environ, ISOLATED_GIT):
+            plan = installer.build_plan(self.kit.root, self.dest, [], update=True)
+            (self.dest / RECORD).unlink()
+            try_symlink(self.dest / RECORD, outside)
+            installer.apply_plan(plan)
+        self.assertEqual(self.guia(), GUIA_V2)
+        self.assertFalse(plan.record_written)
+        self.assertIn("link simbólico", plan.record_error)
+        self.assertEqual(plan.exit_code, installer.EXIT_PENDING)
+        self.assertIn("O registro de instalação não foi gravado", installer.render_text(plan))
+        self.assertEqual(installer.render_json(plan)["registro"]["erro"], plan.record_error)
+        self.assertTrue((self.dest / RECORD).is_symlink())
+        self.assertEqual(outside.read_bytes(), b"fora do projeto\n")
+
     def test_the_new_version_with_other_line_endings_is_equal(self):
         crlf = GUIA_V2.replace(b"\n", b"\r\n")
         write(self.dest, "docs/guia.md", crlf)
@@ -1235,6 +1266,24 @@ class UpdateWithoutHistoryTests(TempCase):
         _, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=clone)
         self.assertIn("raso", out)
 
+    def test_a_partial_clone_has_no_history(self):
+        # Um clone parcial marca a falta de objetos de uma destas formas; o git buscaria o que falta na rede.
+        (self.dest / RECORD).unlink()
+        for key, value in (("extensions.partialClone", "origin"), ("remote.origin.promisor", "true")):
+            with self.subTest(config=key):
+                clone = self.tmp / f"clone-{key}"
+                subprocess.run(
+                    [GIT, "clone", "-q", self.kit.root.as_uri(), str(clone)],
+                    check=True,
+                    capture_output=True,
+                    env=git_env(),
+                )
+                git(clone, "config", key, value)
+                code, data, files = run_json(str(self.dest), "--atualizar", kit_root=clone)
+                self.assertEqual(data["historico_do_kit"], "parcial")
+                self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_CONFLICT)
+                self.assertEqual(code, installer.EXIT_PENDING)
+
 
 class KitAgainstRecordTests(TempCase):
     """O kit que atualiza diante do commit do kit que gravou o registro.
@@ -1433,6 +1482,48 @@ class KitCloneIsReadOnlyTests(TempCase):
         write(self.dest, "docs/extra.md", b"extra do ramo\n")
         _, _, files = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root)
         self.assertEqual(files["docs/extra.md"]["situacao"], installer.STATUS_UPDATABLE)
+
+    def test_a_version_that_only_exists_in_a_merge_commit_counts(self):
+        # O primeiro merge resolve com um conteúdo que nenhum dos lados tinha, e o segundo o troca.
+        # Nenhum commit comum mostra esse conteúdo, nem como o lado de antes de uma mudança.
+        base = self.kit.head()
+        git(self.kit.root, "checkout", "-q", "-b", "lado")
+        self.kit.write("docs/extra.md", b"extra do ramo\n")
+        self.kit.commit("extra no ramo")
+        git(self.kit.root, "checkout", "-q", "-b", "outro", base)
+        self.kit.write("docs/extra.md", b"extra v4\n")
+        self.kit.commit("extra v4 no outro ramo")
+        git(self.kit.root, "checkout", "-q", "main")
+        for branch, content in (("lado", b"extra resolvido no merge\n"), ("outro", b"extra v4\n")):
+            git(self.kit.root, *COMMITTER, "merge", "-q", "--no-ff", "--no-commit", "-s", "ours", branch)
+            self.kit.write("docs/extra.md", content)
+            self.kit.commit(f"merge do {branch}")
+        self.assertEqual((self.kit.root / "docs" / "extra.md").read_bytes(), b"extra v4\n")
+        (self.dest / RECORD).unlink()
+        write(self.dest, "docs/extra.md", b"extra resolvido no merge\n")
+        _, _, files = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(files["docs/extra.md"]["situacao"], installer.STATUS_UPDATABLE)
+
+    def test_every_git_call_runs_without_locks_network_prompt_or_hook_variables(self):
+        calls = []
+        real_run = subprocess.run
+
+        def spy(args, *rest, **kwargs):
+            calls.append((list(args), kwargs.get("env") or {}))
+            return real_run(args, *rest, **kwargs)
+
+        env = {"GIT_DIR": str(self.tmp / "outro" / ".git"), "GIT_INDEX_FILE": str(self.tmp / "outro" / "index")}
+        with mock.patch.object(installer.subprocess, "run", spy):
+            run_cli(str(self.dest), "--atualizar", "--aplicar", kit_root=self.kit.root, env=env)
+        position = 3 + len(installer.GIT_READ_CONFIG)
+        commands = {args[position] for args, _ in calls}
+        self.assertTrue({"ls-files", "ls-tree", "log", "cat-file", "merge-base"} <= commands, commands)
+        for args, git_env_used in calls:
+            with self.subTest(comando=args[position]):
+                self.assertEqual(git_env_used.get("GIT_OPTIONAL_LOCKS"), "0")
+                self.assertEqual(git_env_used.get("GIT_NO_LAZY_FETCH"), "1")
+                self.assertEqual(git_env_used.get("GIT_TERMINAL_PROMPT"), "0")
+                self.assertFalse(set(GIT_REDIRECT_VARS) & set(git_env_used))
 
 
 class ZipOfTheRealKitTests(unittest.TestCase):
