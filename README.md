@@ -33,14 +33,14 @@ Abra um checkout do Symbiote-AI e peça à sua ferramenta de IA: "Use `start-wor
 
 Com o kit disponível na ferramenta de IA, invoque a skill **`simbiose`** (ex.: **`$simbiose`** no Codex, **`/simbiose`** no Claude Code, ou peça *"Use a skill simbiose"* no Antigravity e no Gemini CLI — no Gemini CLI, use `/skills list` para conferir se ela foi descoberta). Se estiver trabalhando em outro diretório, informe o caminho de destino. A skill detecta um projeto existente e propõe a adaptação (incluindo adaptadores compatíveis em `adapters/`), ou prepara a criação de um projeto novo. Quando o contexto for ambíguo, ela pergunta antes de começar.
 
-Para disponibilizar as skills diretamente em um repositório existente, use o instalador do kit, que roda com Python 3 e mostra o plano antes de gravar:
+Para disponibilizar as skills diretamente em um repositório existente, use o instalador do kit, que roda com Python 3 e mostra o plano antes de gravar. Na pasta do kit, rode:
 
 ```bash
 python3 scripts/install-kit.py /caminho/do/projeto            # plano: não grava nada
 python3 scripts/install-kit.py /caminho/do/projeto --aplicar  # copia só os arquivos novos
 ```
 
-O plano lista, pelo nome, os arquivos novos, os que já existem iguais, os conflitos e as fusões pendentes. Com `--aplicar`, o instalador copia só os novos. Ele nunca sobrescreve nem apaga e não atualiza um kit já instalado. `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, as instruções do Copilot, as configurações das ferramentas e o `.gitignore` do projeto ficam como estão, marcados para a fusão que o `simbiose` faz com a sua aprovação. Os arquivos do próprio kit (README, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual e validador) não são instalados, e os adaptadores só entram quando escolhidos com `--adaptador`, por exemplo `--adaptador stacks/react`. Se a ferramenta de IA não conseguir gravar no projeto, rode o instalador você mesmo, num terminal, ou abra a ferramenta na pasta do projeto. Mais detalhes em [`scripts/README.md`](scripts/README.md).
+O plano lista, pelo nome, os arquivos novos, os que já existem iguais, os conflitos e as fusões pendentes. Com `--aplicar`, o instalador copia só os novos. Ele nunca sobrescreve nem apaga e não atualiza um kit já instalado. `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, as instruções do Copilot, as configurações das ferramentas e o `.gitignore` do projeto ficam como estão, marcados para a fusão que o `simbiose` faz pelo procedimento `integrar`, com a sua aprovação. Os arquivos do próprio kit (README, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual e validador) não são instalados, e os adaptadores só entram quando escolhidos com `--adaptador`, por exemplo `--adaptador stacks/react`. Se a ferramenta de IA não conseguir gravar no projeto, rode o instalador você mesmo, num terminal, ou abra a ferramenta na pasta do projeto. Mais detalhes em [`scripts/README.md`](scripts/README.md).
 
 Configure as integrações à medida que precisar delas. Para as que usam arquivos `.env`, parta dos `.env.example` e mantenha os segredos fora do Git. Use a skill de setup correspondente, como `setup-azure-mcp`, `setup-jira`, `setup-7pace` ou `setup-sonarqube-mcp`. Para instalar ferramentas e plugins, use `full-setup` quando necessário.
 

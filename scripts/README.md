@@ -95,6 +95,8 @@ O `install-kit.py` fica no repositório do kit e não é copiado para o projeto.
 
 ### Uso
 
+Os comandos abaixo rodam na pasta do kit. De outra pasta, use o caminho do script: `python3 <kit>/scripts/install-kit.py <projeto>`.
+
 ```bash
 # Plano: mostra o que faria e não grava nada
 python3 scripts/install-kit.py /caminho/do/projeto

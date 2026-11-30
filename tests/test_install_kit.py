@@ -979,6 +979,18 @@ class DocsTests(unittest.TestCase):
         self.assertNotIn("copie o conteúdo do kit", pt)
         self.assertNotIn("copy the kit contents", en)
 
+    def test_docs_say_where_to_run_the_installer_and_who_merges(self):
+        pt = self.section("README.md", "### Aplicar o kit a um projeto")
+        en = self.section("README.en.md", "### Apply the kit to a project")
+        self.assertIn("Na pasta do kit, rode:", pt)
+        self.assertIn("From the kit folder, run:", en)
+        self.assertIn("pelo procedimento `integrar`", pt)
+        self.assertIn("through the `integrar` procedure", en)
+        installer_docs = (REPO_ROOT / "scripts" / "README.md").read_text(encoding="utf-8")
+        usage = installer_docs.split("## Instalador do kit", 1)[1].split("### O que o plano mostra", 1)[0]
+        self.assertIn("na pasta do kit", usage)
+        self.assertIn("python3 <kit>/scripts/install-kit.py <projeto>", usage)
+
     def test_processes_use_the_installer_plan(self):
         step3 = self.section("processes/simbiose.md", "## Passo 3 — Instalar o kit no projeto novo")
         self.assertIn("install-kit.py", step3)
