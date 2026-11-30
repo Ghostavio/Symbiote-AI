@@ -35,7 +35,7 @@ Com o kit disponível na ferramenta de IA, invoque a skill **`simbiose`** (ex.: 
 
 Para disponibilizar as skills diretamente em um repositório existente, copie o conteúdo do kit para a raiz desse repositório, preservando os arquivos de configuração existentes.
 
-Configure as integrações à medida que precisar delas. Para as que usam arquivos `.env`, parta dos `.env.example` e mantenha os segredos fora do Git. Use a skill de setup correspondente, como `setup-azure-mcp`, `setup-jira`, `setup-7pace` ou `setup-sonarqube-mcp`. Para instalar ferramentas e plugins, use `full-setup` quando necessário.
+Configure as integrações à medida que precisar delas. Para as que usam arquivos `.env`, parta dos `.env.example` e mantenha os segredos fora do Git. Use a skill de setup correspondente, como `setup-azure-mcp`, `setup-jira`, `setup-7pace` ou `setup-sonarqube-mcp`. Numa máquina nova, o `full-setup` instala ferramentas e plugins e configura só as integrações que o projeto declarou na referência do projeto. Quando nada estiver declarado, ele pergunta.
 
 Comece a trabalhar com `start-workflow` e use o Fluxo Express para mudanças pequenas.
 

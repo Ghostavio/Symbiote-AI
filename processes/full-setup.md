@@ -1,39 +1,38 @@
 ---
 name: full-setup
-description: "Use quando o usuário precisar configurar o ambiente completo do projeto em uma nova máquina, ou quando ferramentas essenciais (plugins Claude Code, MCP Azure DevOps, MCP SonarQube, 7pace) estiverem ausentes."
+description: "Use quando o usuário precisar preparar uma máquina nova para o projeto, ou quando faltarem ferramentas, plugins ou as integrações que o projeto declarou (board, análise estática, registro de horas, documentação)."
 ---
 
-# Full Setup — Ambiente de Desenvolvimento
+# Full Setup: Ambiente de Desenvolvimento
 
-Configura o ambiente completo para desenvolvimento no projeto com Claude Code, incluindo ferramentas do sistema, plugins essenciais e integrações com Azure DevOps, SonarQube e 7pace Timetracker.
+Prepara a máquina para o fluxo do kit: ferramentas do sistema, plugins da ferramenta de IA e as integrações que o projeto declarou. O setup roda só o que o projeto usa. Board, análise estática, registro de horas e destino da documentação seguem o [contrato de integrações por capacidade](../docs/integracoes.md).
 
 ## Hard Gate
 
 <HARD-GATE>
-NÃO pule etapas — execute cada uma em ordem.
+Leia o que o projeto declarou (Passo 1) antes de configurar qualquer integração.
+Configure só as integrações declaradas pelo projeto ou confirmadas pelo usuário. Não configure provedor que o projeto não usa.
 Pergunte ao usuário antes de instalar qualquer ferramenta do sistema.
+Siga os passos em ordem. Pule só o que não se aplica e registre o motivo no resumo final.
 Se uma etapa falhar, diagnostique antes de prosseguir.
 </HARD-GATE>
 
 ## Fluxo
 
 ```
+Ler o que o projeto declarou
+       |
+       v
 Detectar OS e gerenciador de pacotes
        |
        v
 Ferramentas do sistema (gh, fzf, etc.)
        |
        v
-Plugins essenciais do Claude Code
+Plugins da ferramenta de IA
        |
        v
-Setup Azure DevOps MCP (/setup-azure-mcp)
-       |
-       v
-Setup SonarQube MCP (/setup-sonarqube-mcp)
-       |
-       v
-Setup 7pace Timetracker (/setup-7pace)
+Integrações declaradas: board, análise estática, horas, documentação
        |
        v
 Verificação final
@@ -41,7 +40,44 @@ Verificação final
 
 ---
 
-### Passo 1 — Detectar ambiente
+### Passo 1: Ler o que o projeto declarou
+
+Leia `.claude/PROJECT_REFERENCE.md`, nas seções **Integrações por Capacidade**, **Board e Fluxo de Trabalho** e **Registro de Horas**, e a linha **Linting / Formatação** do **Stack Tecnológico**. Essas seções são preenchidas pela skill `simbiose` a partir do [modelo da referência do projeto](../templates/project-reference.template.md).
+
+Monte a lista de provedores por capacidade: board, análise estática, registro de horas e documentação. Uma capacidade pode ter um provedor, mais de um (ex.: 7pace e Clockify) ou nenhum.
+
+Se a referência ainda for o modelo sem preencher, ou se uma capacidade não estiver declarada, pergunte ao usuário. Faça uma pergunta por vez:
+
+1. Qual board o projeto usa? (Azure DevOps, Jira, GitHub Projects, outro ou nenhum)
+2. Além do linter local, o projeto usa uma análise centralizada? (SonarQube, outra ou nenhuma)
+3. Onde o time registra horas? (7pace, Clockify, outro ou nenhum)
+4. Onde fica a documentação de processo? (repositório, Confluence, Outline, Notion ou outro)
+
+Não deduza o provedor pelos exemplos do kit. Os processos usam Azure DevOps, SonarQube e 7pace como ilustração, não como padrão. Ofereça registrar as respostas na seção **Integrações por Capacidade** da referência do projeto, para que a próxima máquina não repita as perguntas. Grave só com a confirmação do usuário.
+
+Use a tabela abaixo para decidir o que o Passo 5 vai rodar:
+
+| Capacidade | Provedor declarado | O que rodar no Passo 5 |
+| --- | --- | --- |
+| Board | Azure DevOps | Skill `setup-azure-mcp` |
+| Board | Jira | Skill `setup-jira` |
+| Board | GitHub Projects | `gh` (Passo 3), autenticado no GitHub |
+| Board | Outro (ex.: Linear, GitLab, Trello) | Nenhum setup no kit. Siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre a alternativa |
+| Board | Nenhum | Nada. O trabalho segue pelo diário local |
+| Análise estática | Linter local da stack | Nada a instalar aqui. Confira o comando de lint na referência do projeto |
+| Análise estática | SonarQube | Skill `setup-sonarqube-mcp` (requer Docker), além do linter local |
+| Análise estática | Outra análise centralizada | Nenhum setup no kit. Siga o contrato de integração e a Receita D do guia de expansão |
+| Registro de horas | 7pace | Skill `setup-7pace` |
+| Registro de horas | Clockify | [Integração Clockify](../.claude/integrations/timetracking/README.md) |
+| Registro de horas | 7pace e Clockify | Skill `setup-7pace` e integração Clockify |
+| Registro de horas | Toggl, Harvest ou outro | Adaptador próprio, conforme a Receita B do [guia de expansão](../GUIA-DE-EXPANSAO.md). O kit não traz esse adaptador pronto |
+| Registro de horas | Nenhum | Nada |
+| Documentação | Repositório | Nada |
+| Documentação | Confluence, Outline ou Notion | Skill `docs-target` |
+
+---
+
+### Passo 2: Detectar ambiente
 
 Detectar OS e gerenciador de pacotes disponível:
 
@@ -55,13 +91,13 @@ $env:OS  # Windows_NT
 ```
 
 Identificar o gerenciador de pacotes:
-- **macOS:** `brew` (Homebrew) — verificar com `which brew`
-- **Windows:** `winget` (App Installer) — verificar com `winget --version`
-- **Windows (alternativa):** `choco` (Chocolatey) — verificar com `choco --version`
-- **Windows (alternativa):** `scoop` — verificar com `scoop --version`
-- **Linux (Debian/Ubuntu):** `apt` — verificar com `which apt`
-- **Linux (Fedora/RHEL):** `dnf` — verificar com `which dnf`
-- **Linux (Arch):** `pacman` — verificar com `which pacman`
+- **macOS:** `brew` (Homebrew), verificar com `which brew`
+- **Windows:** `winget` (App Installer), verificar com `winget --version`
+- **Windows (alternativa):** `choco` (Chocolatey), verificar com `choco --version`
+- **Windows (alternativa):** `scoop`, verificar com `scoop --version`
+- **Linux (Debian/Ubuntu):** `apt`, verificar com `which apt`
+- **Linux (Fedora/RHEL):** `dnf`, verificar com `which dnf`
+- **Linux (Arch):** `pacman`, verificar com `which pacman`
 
 Se nenhum gerenciador for encontrado:
 - **macOS:** Orientar instalação do Homebrew:
@@ -71,14 +107,13 @@ Se nenhum gerenciador for encontrado:
 - **Windows:** `winget` vem pré-instalado no Windows 10 1709+ e Windows 11. Se não estiver disponível, orientar instalar o [App Installer](https://apps.microsoft.com/detail/9nblggh4nns1) pela Microsoft Store.
 
 Verificar também:
-- `node --version` (requerido, mínimo v18)
-- `npm --version` ou `yarn --version`
-- `docker --version` (necessário para SonarQube MCP)
 - `git --version`
+- `node --version` e o gerenciador de pacotes do projeto (ex.: `npm --version`), quando o projeto ou uma integração declarada usar Node.js (ex.: MCPs iniciados com `npx`)
+- `docker --version`, só quando o projeto declarar SonarQube (o `setup-sonarqube-mcp` roda o MCP em Docker)
 
 ---
 
-### Passo 2 — Ferramentas do sistema
+### Passo 3: Ferramentas do sistema
 
 Apresentar ao usuário a lista de ferramentas recomendadas e perguntar quais deseja instalar:
 
@@ -86,11 +121,11 @@ Apresentar ao usuário a lista de ferramentas recomendadas e perguntar quais des
 >
 > | Ferramenta | Descrição | Status |
 > |------------|-----------|--------|
-> | `gh` | GitHub CLI — PRs, issues, code review | [instalado/não instalado] |
-> | `fzf` | Fuzzy finder — busca rápida em arquivos e histórico | [instalado/não instalado] |
-> | `jq` | Processador JSON — útil para scripts e debugging de API | [instalado/não instalado] |
-> | `tsx` | TypeScript executor — útil para MCP servers locais | [instalado/não instalado] |
-> | `docker` | Container runtime — necessário para SonarQube MCP | [instalado/não instalado] |
+> | `gh` | GitHub CLI: PRs, issues, code review e GitHub Projects (quando o host Git ou o board for GitHub) | [instalado/não instalado] |
+> | `fzf` | Fuzzy finder: busca rápida em arquivos e histórico | [instalado/não instalado] |
+> | `jq` | Processador JSON: útil para scripts e debugging de API | [instalado/não instalado] |
+> | `tsx` | TypeScript executor: útil para MCP servers locais | [instalado/não instalado] |
+> | `docker` | Container runtime: só quando o projeto declarar SonarQube | [instalado/não instalado] |
 > | `rtk` | [Rust Token Killer](https://github.com/rtk-ai/rtk) — proxy CLI que comprime saídas de Bash 60-90% antes do contexto do AI. Ativa via PreToolUse hook (`rtk hook claude`). | [instalado/não instalado] |
 > | `scm_breeze` | [SCM Breeze](https://github.com/scmbreeze/scm_breeze) — atalhos de git/shell (numbered file shortcuts, repo index, aliases curtos). Útil quando o agente vai interagir com git intensivamente. | [instalado/não instalado] |
 >
@@ -191,7 +226,7 @@ rtk --version
 
 ---
 
-### Passo 3 — Plugins / extensões essenciais da ferramenta de AI
+### Passo 4: Plugins e extensões da ferramenta de IA
 
 #### Superpowers (multi-plataforma)
 
@@ -222,7 +257,7 @@ claude plugin marketplace add https://registry.claude.ai/marketplace
 claude plugin install superpowers@claude-plugins-official
 claude plugin install playwright@claude-plugins-official
 
-# Opcional — instale apenas o plugin LSP correspondente à stack do projeto
+# Opcional: instale apenas o plugin LSP correspondente à stack do projeto
 # Exemplo para TypeScript/JavaScript:
 # claude plugin install typescript-lsp@claude-plugins-official
 ```
@@ -243,25 +278,28 @@ Se algum plugin falhar:
 Após instalar/configurar, informar:
 
 > **Capacidades configuradas:**
-> - **Superpowers** — brainstorming, planning, code review, TDD, debugging, executing-plans, etc.
-> - **Playwright MCP** — automação de browser (testes E2E, validação visual)
-> - **Language Server (LSP) da stack** — análise e navegação de código
+> - **Superpowers**: brainstorming, planning, code review, TDD, debugging, executing-plans, etc.
+> - **Playwright MCP**: automação de browser (testes E2E, validação visual)
+> - **Language Server (LSP) da stack**: análise e navegação de código
 
 ---
 
-### Passo 4 — Setup Azure DevOps MCP
+### Passo 5: Integrações declaradas
 
-Invocar a skill `setup-azure-mcp`:
+Rode, na ordem abaixo, só os itens que o Passo 1 marcou. Para os demais, anote "não usado" no resumo.
 
-> Agora vamos configurar a integração com o Azure DevOps para interagir com work items, boards e pull requests.
+#### 5.1 Board
 
-Seguir o fluxo da skill `setup-azure-mcp` (configurar MCP no `~/.claude.json`, autenticação via browser, testar conexão).
+- **Azure DevOps:** invoque a skill `setup-azure-mcp`. Ela configura o MCP do Azure DevOps na ferramenta de IA em uso, conforme o guia oficial, autentica pelo navegador e testa a conexão.
+- **Jira:** invoque a skill `setup-jira`.
+- **GitHub Projects:** confirme o login com `gh auth status`. Os comandos `gh project` exigem o escopo `project` no token; para adicioná-lo, rode `gh auth refresh -s project`. Teste com uma consulta de leitura ao Project do time.
+- **Outro board:** siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre na referência do projeto o caminho disponível (MCP, CLI, API ou operação manual).
 
----
+#### 5.2 Análise estática
 
-### Passo 5 — Setup SonarQube MCP
+A análise estática local vale para qualquer projeto e não depende do SonarQube. Confira o comando de lint registrado na referência do projeto. Em JavaScript e TypeScript com ESLint, o [`phase-code-review`](phase-code-review.md) recomenda o `eslint-plugin-sonarjs` (passo 8). Não instale dependências do projeto neste setup sem pedido do usuário.
 
-Verificar se o Docker está rodando antes de prosseguir:
+Se o projeto declarou SonarQube, verifique se o Docker está rodando:
 
 ```bash
 docker info > /dev/null 2>&1 && echo "Docker OK" || echo "Docker NÃO está rodando"
@@ -279,49 +317,51 @@ Seguir o fluxo da skill `setup-sonarqube-mcp` (gerar token, configurar MCP com D
 
 Opcional: o hook que bloqueia a leitura de arquivos com segredos não vem no kit. Quem quiser roda, no próprio projeto, o comando de integração do CLI `sonar` (ver a seção "Opcional: hook de segredos do CLI `sonar`" no `setup-sonarqube-mcp`).
 
+#### 5.3 Registro de horas
+
+- **7pace:** Seguir o fluxo da skill `setup-7pace` (gerar token, guardar o token fora do contexto da IA e exportar `SEVENPACE_API_TOKEN` e `SEVENPACE_BASE_URL`, testar criação/deleção de worklog).
+- **Clockify:** siga a [integração Clockify](../.claude/integrations/timetracking/README.md).
+- **7pace e Clockify:** faça os dois itens acima. O wrapper da integração Clockify registra nos dois provedores.
+- **Outro provedor:** confira se o adaptador do projeto existe. Se não existir, registre a pendência no resumo e aponte a Receita B do [guia de expansão](../GUIA-DE-EXPANSAO.md).
+
+Jornada, rituais, tipos de atividade e horas faturáveis não fazem parte do setup. O [`timesync`](timesync.md) lê esses valores da referência do projeto.
+
+#### 5.4 Documentação
+
+- **Repositório:** nada a configurar.
+- **Confluence, Outline ou Notion:** invoque a skill `docs-target`.
+
 ---
 
-### Passo 6 — Setup 7pace Timetracker
-
-Invocar a skill `setup-7pace`:
-
-> Por último, vamos configurar o registro automático de horas no 7pace Timetracker.
-
-Seguir o fluxo da skill `setup-7pace` (gerar token, guardar o token fora do contexto da IA e exportar `SEVENPACE_API_TOKEN` e `SEVENPACE_BASE_URL`, testar criação/deleção de worklog).
-
----
-
-### Passo 7 — Verificação final
+### Passo 6: Verificação final
 
 Apresentar resumo do que foi configurado:
 
 > ## Setup completo!
 >
-> | Item | Status |
-> |------|--------|
-> | **Ferramentas do sistema** | [lista do que foi instalado] |
-> | **RTK (Rust Token Killer)** | [OK / não instalado / hook ativo?] |
-> | **SCM Breeze** | [OK / não instalado] |
-> | **Superpowers** (multi-plataforma) | [OK/não instalado] |
-> | **Playwright MCP / plugin** | [OK/não instalado] |
-> | **TypeScript LSP / language server** | [OK/não instalado] |
-> | **Azure DevOps MCP** | [OK/pulado] |
-> | **SonarQube MCP** | [OK/pulado — Docker necessário] |
-> | **7pace Timetracker** | [OK/pulado] |
+> | Item | Provedor | Status |
+> |------|----------|--------|
+> | **Ferramentas do sistema** | | [lista do que foi instalado] |
+> | **RTK (Rust Token Killer)** | | [OK / não instalado / hook ativo?] |
+> | **SCM Breeze** | | [OK / não instalado] |
+> | **Superpowers** (multi-plataforma) | | [OK / não instalado] |
+> | **Playwright MCP / plugin** | | [OK / não instalado] |
+> | **Language server da stack** | | [OK / não instalado] |
+> | **Board** | [provedor ou nenhum] | [OK / pulado / não usado] |
+> | **Análise estática** | [linter local e, quando declarado, SonarQube] | [OK / pulado] |
+> | **Registro de horas** | [provedores ou nenhum] | [OK / pulado / não usado] |
+> | **Documentação** | [repositório ou plataforma] | [OK / pulado] |
 >
 > **Próximos passos:**
-> - Leia `templates/project-reference.template.md` para entender a arquitetura
+> - Leia `.claude/PROJECT_REFERENCE.md` (ou `templates/project-reference.template.md`, enquanto a referência não existir)
 > - Use `/spec-builder` para criar especificações de novas features
 > - Use o workflow documentado em `docs/workflow.md` como referência
-> - Para items pulados, execute a skill correspondente a qualquer momento:
->   - `/setup-azure-mcp`
->   - `/setup-sonarqube-mcp`
->   - `/setup-7pace`
+> - Para itens pulados, execute a skill de setup correspondente quando precisar (ex.: `/setup-azure-mcp`, `/setup-jira`, `/setup-sonarqube-mcp`, `/setup-7pace`, `/docs-target`)
 
 ---
 
 ## Notas
 
-- Este setup é idempotente — rodar novamente não causa problemas (ferramentas já instaladas são detectadas e puladas)
+- Este setup é idempotente: rodar novamente não causa problemas (ferramentas já instaladas são detectadas e puladas)
 - Cada skill de setup pode ser executada individualmente a qualquer momento
 - As credenciais ficam em `~/.claude.json` (MCP servers) e, para o 7pace, no local escolhido no `setup-7pace` (Keychain, 1Password, Bitwarden ou `~/.7pace`), todos fora do git

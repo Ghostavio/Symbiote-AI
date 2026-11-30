@@ -213,13 +213,21 @@ AUTH_CLIENT_ID=<client id público>
 
 ---
 
+## Registro de Horas
+
+- **Provedores:** (preencha: 7pace, Clockify, outro adaptador, mais de um ou nenhum)
+
+---
+
 ## Integrações por Capacidade
 
 Registre as operações do projeto seguindo o [contrato de integração](../docs/integracoes.md). Use uma linha por operação quando o destino, a permissão ou o caminho de execução mudar. Registre a evidência apenas para o ambiente em que a operação foi exercitada.
 
+O [`full-setup`](../processes/full-setup.md) lê esta tabela para configurar só o que o projeto usa. Registre também a capacidade que o projeto não usa (ex.: registro de horas: nenhum), para que o setup não pergunte de novo.
+
 | Capacidade / operação | Provedor, edição e destino | Cliente e conector | Autenticação e permissões | Alternativa | Estado e evidência |
 | --- | --- | --- | --- | --- | --- |
-| (preencha: board, Git/revisão, CI, docs, horas ou outra capacidade) | (preencha: serviço e escopo) | (preencha: cliente de IA e MCP, CLI ou API) | (preencha: tipo de autenticação e acesso exigido) | (preencha: CLI, API, manual ou local) | (preencha: estado e resultado da verificação) |
+| (preencha: board, Git/revisão, CI, docs, análise estática, horas ou outra capacidade) | (preencha: serviço e escopo) | (preencha: cliente de IA e MCP, CLI ou API) | (preencha: tipo de autenticação e acesso exigido) | (preencha: CLI, API, manual ou local) | (preencha: estado e resultado da verificação) |
 
 ---
 
