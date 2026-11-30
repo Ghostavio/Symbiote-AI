@@ -33,13 +33,13 @@ Leia os provedores configurados no projeto antes de sincronizar. Um projeto pode
 
 ---
 
-## Passo 0 — Identificar provedores configurados e container de "Outras Atividades"
+## Passo 0 — Identificar provedores configurados e o work item container
 
 Antes de qualquer sincronização:
 
 1. **Descobrir provedores ativos no projeto:** leia a seção **Registro de Horas** de `.claude/PROJECT_REFERENCE.md` e a linha de registro de horas em **Integrações por Capacidade**. Complete com a memória/contexto da ferramenta de IA e com os scripts/env vars configurados para identificar **qual(is)** ferramenta(s) de controle de tempo estão ativas (um único provedor ou múltiplos). Confirme com o usuário se houver dúvida.
 2. **Ler a configuração de horas do projeto:** na mesma seção, leia a jornada diária, os intervalos, o nome e a duração dos rituais recorrentes, os tipos de atividade e se as horas são faturáveis. O kit não presume nenhum desses valores. Se algum faltar e afetar o lançamento, pergunte ao usuário e ofereça registrá-lo na referência do projeto.
-3. **Work item container (quando algum provedor vincula horas ao tracker):** rituais recorrentes, reuniões e atividades sem item específico precisam ser lançados num work item container ("Outras Atividades" ou equivalente). Esse ID varia por equipe/projeto e **não** é hardcoded nesta skill:
+3. **Work item container (quando algum provedor vincula horas ao tracker):** rituais recorrentes, reuniões e atividades sem item específico precisam ser lançados num work item container, um item que o time reserva para isso. Esse ID varia por equipe/projeto e **não** é hardcoded nesta skill:
    - Consulte o mecanismo de memória/contexto da ferramenta de IA (`AGENTS.md`, auto-memory, `.cursor/rules/`, etc.) por um `<DAILY_WI>` já registrado e confirme com o usuário.
    - Se não houver registro, pergunte qual é o ID do container e ofereça salvá-lo para futuras sessões.
 
