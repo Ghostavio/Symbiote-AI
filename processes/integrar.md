@@ -74,7 +74,7 @@ Além dos adaptadores reutilizáveis em `adapters/`, pergunte se o usuário quer
 
 ### 2.9 Política de automação
 Commit · push · abrir PR ou MR · mesclar · publicar ou fazer deploy · apagar · mudar o estado de itens no board · registrar horas.
-→ Mostre a tabela da [política de automação](../templates/project-reference.template.md#política-de-automação), com os padrões do kit, ao lado do que o Passo 1 encontrou nas instruções do projeto. Pergunte, uma linha por vez, se o time quer outro valor: só a pessoa, o agente depois de confirmação ou o agente sozinho. O agente sozinho só entra numa linha quando o usuário o escolhe para ela. Uma regra do projeto mais restrita que o padrão vale e entra na tabela. A linha de mudar estado precisa bater com o fluxo do board do passo 2.1. Até a referência ser gravada, vale o padrão do kit.
+→ Mostre a tabela da [política de automação](../templates/project-reference.template.md#política-de-automação), com os padrões do kit, ao lado do que o Passo 1 encontrou nas instruções do projeto. Pergunte, uma linha por vez, se o time quer outro valor: só a pessoa, o agente depois de confirmação ou o agente sozinho. O agente sozinho só entra numa linha quando o usuário o escolhe para ela. Uma regra do projeto mais restrita que o padrão vale e entra na tabela. A linha de mudar estado precisa bater com o fluxo do board do passo 2.1. Até a referência ser gravada, vale o padrão do kit. Diga ao usuário que cada valor pode ser ajustado depois, editando a tabela à mão ou pedindo ao agente na conversa, como em [Como ajustar um valor](../templates/project-reference.template.md#como-ajustar-um-valor).
 
 ## Passo 3 — Apresentar o PLANO de adaptação
 
