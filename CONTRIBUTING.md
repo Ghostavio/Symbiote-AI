@@ -64,8 +64,8 @@ Confira também que o diff não traz segredo, token, arquivo `.env` nem dado pes
 
 ## Commits e PRs
 
-- Siga as convenções do [`AGENTS.md`](AGENTS.md#idioma-e-convenções-de-código). Hoje elas pedem mensagens de commit em português do Brasil e nenhuma linha `Co-Authored-By`.
-- O histórico usa o formato do [Conventional Commits](https://www.conventionalcommits.org/pt-br/v1.0.0/), `tipo(escopo): descrição`, com tipos como `feat`, `fix`, `docs`, `refactor`, `test` e `chore`.
+- Neste repositório, as mensagens de commit são em português do Brasil, no formato do [Conventional Commits](https://www.conventionalcommits.org/pt-br/v1.0.0/), sem a linha `Co-Authored-By`.
+- O formato é `tipo(escopo): descrição`, com tipos como `feat`, `fix`, `docs`, `refactor`, `test` e `chore`.
 - Um assunto por commit e por PR.
 - Na descrição do PR, diga o que mudou, como você verificou (a saída dos dois comandos acima) e o link da issue ou da Discussion.
 - Até aqui, o [CHANGELOG](CHANGELOG.md) foi atualizado no preparo de cada versão. Se a sua mudança merece uma linha, sugira o texto na descrição do PR.
@@ -156,8 +156,8 @@ Also check that the diff carries no secret, token, `.env` file, or personal data
 
 ## Commits and pull requests
 
-- Follow the conventions in [`AGENTS.md`](AGENTS.md#idioma-e-convenções-de-código). Today they ask for commit messages in Brazilian Portuguese and no `Co-Authored-By` line.
-- The history uses the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) format, `type(scope): description`, with types such as `feat`, `fix`, `docs`, `refactor`, `test`, and `chore`.
+- In this repository, commit messages are in Brazilian Portuguese, in the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) format, without a `Co-Authored-By` line.
+- The format is `type(scope): description`, with types such as `feat`, `fix`, `docs`, `refactor`, `test`, and `chore`.
 - One subject per commit and per pull request.
 - In the pull request description, say what changed, how you verified it (the output of the two commands above), and the link to the issue or Discussion.
 - So far, the [CHANGELOG](CHANGELOG.md) has been updated when each version is prepared. If your change deserves a line, suggest the text in the pull request description.
