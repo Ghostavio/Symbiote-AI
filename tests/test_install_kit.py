@@ -987,6 +987,17 @@ class DocsTests(unittest.TestCase):
         self.assertIn("install-kit.py", integrar)
         self.assertIn(".claude/PROJECT_REFERENCE.md", self.section("processes/integrar.md", "### 2.6 Ferramentas de IA em uso"))
 
+    def test_integrar_has_a_step_that_resolves_the_installer_plan(self):
+        plan = self.section("processes/integrar.md", "## Passo 3 — Apresentar o PLANO de adaptação")
+        item9 = next(line for line in plan.splitlines() if line.startswith("9. "))
+        self.assertIn("entram no item 3, com a proposta de fusão de cada arquivo", item9)
+        apply = self.section("processes/integrar.md", "## Passo 4 — Aplicar (após aprovação)")
+        first = next(line for line in apply.splitlines() if line.startswith("1. "))
+        self.assertIn("Resolver os conflitos e as fusões pendentes do plano do instalador", first)
+        self.assertIn("no item 1", apply.split("\n1. ", 1)[0])
+        numbers = [int(line.split(".", 1)[0]) for line in apply.splitlines() if re.match(r"\d+\. ", line)]
+        self.assertEqual(numbers, list(range(1, len(numbers) + 1)))
+
 
 if __name__ == "__main__":
     unittest.main()
