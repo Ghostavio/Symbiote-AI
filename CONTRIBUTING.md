@@ -84,9 +84,21 @@ Confira também que o diff não traz segredo, token, arquivo `.env` nem dado pes
 
 - Parte das revisões é feita por agentes de IA. Eles operam pela conta do mantenedor e assinam cada texto como **Agent** seguido do nome, por exemplo **Agent Codex** ou **Agent Gemini**.
 - Como saem da mesma conta do mantenedor, essas revisões aparecem como comentários, não como aprovação formal do GitHub. Nos PRs do repositório, um app de revisão automática também tem deixado comentários.
-- O merge é decisão do mantenedor.
+- O merge é decisão do mantenedor. Um agente só mescla com o sim dele, dado a cada vez, como diz a [Política de automação neste repositório](#política-de-automação-neste-repositório).
 - O [CI](.github/workflows/ci.yml) roda o validador e os testes em Linux e macOS a cada PR e a cada push na `main`.
 - Responda a cada achado da revisão. Se mudar algo, rode de novo os dois comandos.
+
+## Política de automação neste repositório
+
+O [`.claude/PROJECT_REFERENCE.md`](.claude/PROJECT_REFERENCE.md) deste repositório é o modelo que o instalador leva para os projetos. Por isso, a tabela da política de automação dele traz o padrão do kit e não muda por causa deste repositório. O trabalho no próprio kit segue esse padrão, com uma linha diferente:
+
+| Ação | Quem faz |
+| --- | --- |
+| Mesclar um PR ou MR, ou trazer para o ramo principal commits de outro ramo | o agente depois de confirmação |
+
+Aqui, a confirmação é o sim do mantenedor, dado a cada vez, para aquele PR. Um plano aprovado não conta como esse sim.
+
+As demais linhas seguem o padrão do kit. Um ajuste pedido ao agente neste repositório segue as regras de [Como ajustar um valor](templates/project-reference.template.md#como-ajustar-um-valor) e é gravado nesta seção, nas duas metades deste guia, nunca no modelo nem no template. Esta seção não vai para os projetos: o `CONTRIBUTING.md` fica na lista `kit_only` do [`scripts/install-manifest.json`](scripts/install-manifest.json).
 
 ## Licença das contribuições
 
@@ -186,9 +198,21 @@ Also check that the diff carries no secret, token, `.env` file, or personal data
 
 - Part of the reviews is done by AI agents. They operate through the maintainer's account and sign each text as **Agent** followed by the name, for example **Agent Codex** or **Agent Gemini**.
 - Because they come from the maintainer's own account, these reviews show up as comments, not as a formal GitHub approval. On this repository's pull requests, an automated review app has also been leaving comments.
-- Merging is the maintainer's decision.
+- Merging is the maintainer's decision. An agent merges only on the maintainer's yes, given each time, as [Automation policy in this repository](#automation-policy-in-this-repository) says.
 - [CI](.github/workflows/ci.yml) runs the validator and the tests on Linux and macOS on every pull request and on every push to `main`.
 - Reply to each review finding. If you change something, run the two commands again.
+
+## Automation policy in this repository
+
+This repository's [`.claude/PROJECT_REFERENCE.md`](.claude/PROJECT_REFERENCE.md) is the model the installer takes to projects. So its automation policy table holds the kit's defaults and does not change because of this repository. Work on the kit itself follows those defaults, with one row that differs:
+
+| Action | Who does it |
+| --- | --- |
+| Merge a PR or MR, or bring commits from another branch into the main branch | the agent after confirmation |
+
+Here, the confirmation is the maintainer's yes, given each time, for that pull request. An approved plan does not count as that yes.
+
+The other rows follow the kit's defaults. A change asked of the agent in this repository follows the rules in [How to change a value](.claude/PROJECT_REFERENCE.md#how-to-change-a-value) and is recorded in this section, in both halves of this guide, never in the model or the template. This section does not reach projects: `CONTRIBUTING.md` is in the `kit_only` list of [`scripts/install-manifest.json`](scripts/install-manifest.json).
 
 ## License of contributions
 

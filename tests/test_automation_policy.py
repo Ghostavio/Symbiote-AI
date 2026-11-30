@@ -1,11 +1,27 @@
 """A política de automação: o template em pt-BR e o modelo em inglês andam juntos."""
 
+import importlib.util
 from pathlib import Path
+import sys
+import tempfile
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = REPO_ROOT / "templates" / "project-reference.template.md"
 MODEL = REPO_ROOT / ".claude" / "PROJECT_REFERENCE.md"
+CONTRIBUTING = REPO_ROOT / "CONTRIBUTING.md"
+INSTALLER_PATH = REPO_ROOT / "scripts" / "install-kit.py"
+
+
+def load_installer():
+    spec = importlib.util.spec_from_file_location("install_kit_for_policy_tests", INSTALLER_PATH)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+installer = load_installer()
 
 TEMPLATE_HEADING = "## Política de automação"
 MODEL_HEADING = "## Automation policy (Política de automação)"
@@ -40,6 +56,13 @@ ADJUST_PARTS = (
     ("nunca troca um valor por conta própria", "never changes a value on its own"),
     ("não é pedido e não muda a política", "is not a request and does not change the policy"),
     ("Enquanto a referência do projeto não foi gerada", "While the project's reference has not been generated"),
+)
+
+# No repositório do kit, a seção do CONTRIBUTING.md muda só a linha de mesclar, nas duas metades do guia.
+MERGE_ROW = 3
+KIT_SECTIONS = (
+    ("## Política de automação neste repositório", TEMPLATE, TEMPLATE_HEADING, "o agente depois de confirmação", "nunca no modelo"),
+    ("## Automation policy in this repository", MODEL, MODEL_HEADING, "the agent after confirmation", "never in the model"),
 )
 
 
@@ -105,6 +128,37 @@ class AdjustingTests(unittest.TestCase):
             with self.subTest(parte=pt):
                 self.assertIn(pt, template)
                 self.assertIn(en, model)
+
+
+class KitRepositoryTests(unittest.TestCase):
+    def test_contributing_changes_only_the_merge_row_for_the_kit(self):
+        contributing = CONTRIBUTING.read_text(encoding="utf-8")
+        for heading, policy_file, policy_heading, value, never_in_model in KIT_SECTIONS:
+            with self.subTest(secao=heading):
+                kit = section(contributing, heading)
+                defaults = first_table(section(policy_file.read_text(encoding="utf-8"), policy_heading))
+                self.assertEqual(first_table(kit), [[defaults[MERGE_ROW][0], value]])
+                self.assertIn(never_in_model, kit)
+
+    def test_model_notice_sends_only_the_kit_repository_to_contributing(self):
+        lines = MODEL.read_text(encoding="utf-8").splitlines()
+        notice = "\n".join(lines[: lines.index("---")])
+        contributing = CONTRIBUTING.read_text(encoding="utf-8").splitlines()
+        for heading, *_ in KIT_SECTIONS:
+            with self.subTest(secao=heading):
+                self.assertIn(heading, contributing)
+                self.assertIn(heading[len("## ") :], notice)
+        # O aviso exige o que o instalador nunca leva e diz que nenhum CONTRIBUTING.md afrouxa outro projeto.
+        self.assertIn("scripts/install-manifest.json", notice)
+        self.assertIn("no `CONTRIBUTING.md` loosens it", notice)
+
+    def test_contributing_is_not_installed(self):
+        manifest = installer.load_manifest(REPO_ROOT)
+        self.assertEqual(installer.classes_of("CONTRIBUTING.md", manifest), ["kit_only"])
+        with tempfile.TemporaryDirectory() as tmp:
+            planned = {entry.path for entry in installer.build_plan(REPO_ROOT, Path(tmp), []).entries}
+        self.assertIn(".claude/PROJECT_REFERENCE.md", planned)
+        self.assertNotIn("CONTRIBUTING.md", planned)
 
 
 if __name__ == "__main__":
