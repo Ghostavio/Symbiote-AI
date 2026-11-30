@@ -12,8 +12,9 @@
 #     [--activity-type "Desenvolvimento"] \
 #     [--dry-run]
 #
-# Activity types: Desenvolvimento (default), Operação, Reunião,
-#                 Rituais Scrum, Planejamento, Homologação, Treinamento
+# Activity types: nomes de exemplo mapeados no bloco de Activity Type IDs
+#                 abaixo; ajuste à taxonomia do seu tenant (nome
+#                 desconhecido usa Desenvolvimento).
 #
 # AUTH (em ordem de preferência):
 #   1. Variáveis de ambiente já exportadas no shell:

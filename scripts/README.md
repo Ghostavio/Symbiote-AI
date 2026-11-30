@@ -73,6 +73,8 @@ O que o roteiro não garante: depois do setup, o token fica exportado no ambient
 
 ### Activity Types disponíveis
 
+Nomes de exemplo: ajuste à taxonomia do seu tenant e registre-os na seção Registro de Horas da referência do projeto.
+
 | Nome              | Descrição                              |
 | ----------------- | -------------------------------------- |
 | `Desenvolvimento` | Implementação de código (default)      |
