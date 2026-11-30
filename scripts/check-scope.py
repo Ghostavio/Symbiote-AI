@@ -43,6 +43,7 @@ CODE_RE = re.compile(r"`([^`\n]*)`")
 FENCE_RE = re.compile(r"^[ \t]*(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
 HEADING_RE = re.compile(r"^[ \t]{0,3}(?P<level>#{1,6})(?:[ \t]+(?P<title>.*?))?(?:[ \t]+#+)?[ \t]*$")
 DRIVE_RE = re.compile(r"^[A-Za-z]:")
+EXTENSION_RE = re.compile(r"\.[A-Za-z0-9]+$")
 # Os colchetes valem como texto: muitos frameworks usam rotas como app/[slug]/page.tsx.
 WILDCARD_CHARS = frozenset("*?")
 # Num gancho do git, estas variáveis apontariam o git para outro repositório.
@@ -333,11 +334,21 @@ def select_sections(text: str, titles: list[str], story: str) -> str:
     return "\n".join(line if kept else "" for line, kept in zip(lines, keep))
 
 
+def _looks_like_path(text: str) -> bool:
+    """Um trecho sem espaço, com barra ou extensão, como src/a.py ou README.md."""
+    text = text.strip().replace("\\", "/")
+    return bool(text) and not any(char.isspace() for char in text) and ("/" in text or bool(EXTENSION_RE.search(text)))
+
+
 def _add_item(scope: ScopeList, text: str) -> None:
     code = CODE_RE.search(text)
     if code is None:
         scope.warnings.append(f"item sem caminho entre crases, ignorado: {text}")
         return
+    if any(_looks_like_path(other) for other in CODE_RE.findall(text)[1:]):
+        scope.warnings.append(
+            f"item com mais de um caminho entre crases, só o primeiro é lido; ponha um por item: {text}"
+        )
     raw = code.group(1).strip()
     if raw.startswith("<") and raw.endswith(">"):
         scope.warnings.append(f"'{raw}' é um marcador do modelo, ainda não preenchido")

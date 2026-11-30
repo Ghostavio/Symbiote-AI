@@ -155,6 +155,19 @@ class ParseTests(unittest.TestCase):
         text = "- **Arquivos a criar/editar:**\n  - `src/a.py`: segue o padrão de `src/b.py`\n"
         self.assertEqual(checker.parse_scope_list(text).entries, ["src/a.py"])
 
+    def test_another_path_in_the_same_item_is_not_read_and_gets_a_warning(self):
+        text = (
+            "- **Arquivos a criar/editar:**\n"
+            "  - `src/a.py` e `README.md`\n"
+            "  - `src/c.py`, rodado com `--forca` e `npm run build`\n"
+        )
+        parsed = checker.parse_scope_list(text)
+        self.assertEqual(parsed.entries, ["src/a.py", "src/c.py"])
+        # Um trecho sem barra nem extensão, como uma opção ou um comando, não é caminho.
+        self.assertEqual(len(parsed.warnings), 1)
+        self.assertIn("só o primeiro é lido", parsed.warnings[0])
+        self.assertIn("README.md", parsed.warnings[0])
+
     def test_item_without_backticks_is_ignored_with_a_warning(self):
         text = "- **Arquivos a criar/editar:**\n  - `src/a.py`\n  - criar o serviço de pedidos\n"
         parsed = checker.parse_scope_list(text)

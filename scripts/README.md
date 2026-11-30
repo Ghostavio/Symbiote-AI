@@ -206,7 +206,7 @@ O script lê o campo **Arquivos a criar/editar:** do [modelo de story](../templa
 - Uma pasta termina em `/` e cobre tudo dentro dela. Um item sem curinga também cobre o que fica abaixo dele, sem olhar o disco: vale para uma pasta listada sem a barra, mesmo que ela tenha sido apagada no ramo. Um item com curinga cobre só o que ele casa; para cobrir o que fica abaixo, termine-o em `/`.
 - `*` vale dentro de um trecho do caminho e não atravessa `/`, `?` vale um caractere e `**` vale qualquer número de pastas.
 - Os colchetes valem como texto: `app/[slug]/page.tsx`, a rota dinâmica de vários frameworks, é o próprio arquivo.
-- Só o primeiro trecho entre crases de cada item é o caminho. Um item sem crases, um marcador do modelo como `<caminho/do/arquivo>` e um caminho absoluto ou com `..` ficam de fora e aparecem nos avisos.
+- Só o primeiro trecho entre crases de cada item é o caminho. Se outro trecho do item parece um caminho, com `/` ou extensão e sem espaço, o script avisa. Um item sem crases, um marcador do modelo como `<caminho/do/arquivo>` e um caminho absoluto ou com `..` ficam de fora e aparecem nos avisos.
 - Só os itens do primeiro nível abaixo do campo trazem caminhos. Um subitem com crases fica de fora e aparece nos avisos.
 - Linhas em branco, linhas que continuam um item e blocos de código dentro da lista não a interrompem. A lista acaba no campo seguinte, num título ou num texto na indentação do campo. Se ainda houver itens indentados depois desse texto, o script avisa.
 - Um campo dentro de um bloco de código, como um exemplo, não é lido.
