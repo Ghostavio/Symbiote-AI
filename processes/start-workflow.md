@@ -316,7 +316,7 @@ Resuma a mudança, as verificações executadas e eventuais limitações. Atuali
 
 > **Sessão Freestyle iniciada.** Integrações disponíveis:
 >
-> **Skills:** `/spec-builder`, `/phase-code-review`, `/figma-requirements`, `/create-work-item`, `/integrar`
+> **Skills:** `/spec-builder`, `/phase-code-review`, `/figma-requirements`, `/create-work-item`, `/simbiose`
 > **Integrações:** as declaradas na referência do projeto (board, análise estática, horas e documentação), além do Playwright (`mcp__plugin_playwright_playwright__*`) para validação visual
 > **Horas:** `/timesync`, com os provedores configurados no projeto
 > **Referências:** [`templates/project-reference.template.md`](../templates/project-reference.template.md), [`docs/workflow.md`](../docs/workflow.md), [`docs/aprendizados.md`](../docs/aprendizados.md)
@@ -337,7 +337,7 @@ Se (a), rode a [validação pré-PR](#validação-pré-pr), abra o PR ou MR e vi
 
 ## Validação pré-PR
 
-**Aplicável a todos os fluxos** (B.6, C.4, D.5, E.5, F.3, G.5). Antes de criar o PR, rode as verificações relevantes da stack do projeto (documentadas na configuração/CI ou preenchidas via `/integrar`) e confira o estado do repositório:
+**Aplicável a todos os fluxos** (B.6, C.4, D.5, E.5, F.3, G.5). Antes de criar o PR, rode as verificações relevantes da stack do projeto (documentadas na configuração/CI ou preenchidas via `/simbiose`) e confira o estado do repositório:
 
 ```bash
 <LINT_CMD>                        # lint / análise estática local
