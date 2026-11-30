@@ -12,6 +12,7 @@ This repository supports AI-assisted development across multiple tools. The proc
 - **Workflow with AI:** `docs/workflow.md`
 - **E2E testing conventions:** `docs/e2e.md`
 - **Work-items process:** `docs/processo-work-items.md`
+- **Política de automação:** antes de um commit, um push, um PR ou MR, um merge, um deploy, de apagar algo, de mudar o estado de um item no board ou de registrar horas, siga a seção Política de automação de `.claude/PROJECT_REFERENCE.md`. Sem ela, vale o padrão do kit, em `templates/project-reference.template.md`.
 
 ## Tool-call examples in canonicals
 
