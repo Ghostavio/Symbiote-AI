@@ -87,11 +87,11 @@ Nomes de exemplo: ajuste à taxonomia do seu tenant e registre-os na seção Reg
 
 ### Integração com workflow AI
 
-Este script é chamado automaticamente pelo orquestrador durante o workflow de implementação (seções 4.4 e 5.5 do `docs/workflow.md`):
+O orquestrador chama este script durante o workflow de implementação (seções 4.4 e 5.5 do `docs/workflow.md`), conforme a linha de registrar horas da [política de automação](../templates/project-reference.template.md#política-de-automação) da referência do projeto. No padrão do kit, cada envio real espera a confirmação do usuário:
 
 1. Antes de despachar subagente → registra start time no diário
 2. Após entrega + code review → consulta `git log -1 --format=%aI` para end time ISO 8601 com offset
-3. Chama `sync-7pace.sh` com os timestamps para registrar no 7pace
+3. Mostra o `--dry-run` ao usuário e, com a confirmação, chama `sync-7pace.sh` com os timestamps para registrar no 7pace
 
 ## Instalador do kit (`install-kit.py`)
 

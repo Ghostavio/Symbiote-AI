@@ -71,7 +71,7 @@ Popular o board (Azure DevOps / Jira / etc.) retroativamente a partir de commits
 
 1. No discovery, pergunte o **ID do épico/feature** que será o parent dos work items.
 2. Ao criar o plano, crie o **work item** de cada fase (filho do épico) e registre o ID no plano/diário.
-3. Ao concluir cada fase (após review), atualize o work item: tasks, critérios aceitos, timetracking, estado.
+3. Ao concluir cada fase (após review), atualize o work item: tasks, critérios aceitos, timetracking e, quando a [política de automação](../templates/project-reference.template.md#política-de-automação) deixa a mudança de estado com o agente, o estado.
 4. Inclua o ID do tracker (ex.: `#1234`) junto à fase nos `.md` para rastreabilidade bidirecional documento ↔ tracker.
 
 ## 13. Testes E2E: Page Object Model + `data-testid`

@@ -76,6 +76,10 @@ Use os tipos de atividade registrados na referência do projeto. No 7pace, os no
 
 Nunca peça nem cole tokens no chat. Use variáveis de ambiente carregadas via Keychain / 1Password / Bitwarden / arquivo local ignorado pelo git (ver instruções de setup de cada provedor).
 
+### 7. Política de automação
+
+Registrar horas e apagar lançamentos seguem a [política de automação](../templates/project-reference.template.md#política-de-automação) da referência do projeto. No padrão do kit, cada envio real espera a confirmação do usuário: mostre o resultado do `--dry-run` e envie só com um sim. Apagar um lançamento fica com o usuário, que o apaga no próprio provedor. Um valor diferente só vale quando o projeto o registrou.
+
 ---
 
 ## Fluxo
@@ -92,7 +96,7 @@ Confira se cada dia útil fecha na jornada configurada, descontando os intervalo
 
 ### Passo 2 — Sincronizar nos provedores configurados
 
-Execute o adaptador correspondente aos provedores ativos do projeto (rode `--dry-run` antes quando testar uma configuração nova). Os exemplos abaixo mostram os adaptadores que vêm no kit. Para uma fase do workflow, a descrição costuma ser o nome da fase no diário (ex.: `FASE 1: Camada de domínio`). Para outro provedor, use o adaptador criado conforme a seção **Como adicionar outro provedor**.
+Execute o adaptador correspondente aos provedores ativos do projeto. Antes do envio real, rode o `--dry-run` e siga a regra 7 (política de automação). Os exemplos abaixo mostram os adaptadores que vêm no kit. Para uma fase do workflow, a descrição costuma ser o nome da fase no diário (ex.: `FASE 1: Camada de domínio`). Para outro provedor, use o adaptador criado conforme a seção **Como adicionar outro provedor**.
 
 **Exemplo — 1 provedor (7pace):**
 ```bash
@@ -138,7 +142,7 @@ Produtivo tarde (13:00-18:00)    5h 00min
                                  8h 00min ✓
 ```
 
-Se algum dia ultrapassar a jornada esperada, **não assuma automaticamente que houve entrada consolidada** — horas extras legítimas ou lançamentos sobrepostos também podem explicar o total. Inspecione os lançamentos existentes no provedor, confirme com o usuário qual registro (se algum) está incorreto e **obtenha aprovação explícita antes de deletar ou recriar qualquer lançamento**.
+Se algum dia ultrapassar a jornada esperada, **não assuma automaticamente que houve entrada consolidada** — horas extras legítimas ou lançamentos sobrepostos também podem explicar o total. Inspecione os lançamentos existentes no provedor e confirme com o usuário qual registro (se algum) está incorreto. **Apagar um lançamento segue a linha de apagar da política de automação** (no padrão do kit, só o usuário apaga), e recriar segue a de registrar horas (regra 7).
 
 ---
 
@@ -156,6 +160,7 @@ Se algum dia ultrapassar a jornada esperada, **não assuma automaticamente que h
 Antes de considerar concluído:
 
 - [ ] Todos os provedores configurados no projeto foram sincronizados (1 ou N)
+- [ ] Cada envio e cada lançamento apagado seguiram a política de automação (regra 7)
 - [ ] Cada dia útil fecha na jornada configurada do projeto
 - [ ] Nenhuma entrada consolidada ultrapassa um dia
 - [ ] Convenções de descrição, fuso horário, projeto/activity type e faturável de cada provedor foram respeitadas

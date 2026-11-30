@@ -54,7 +54,7 @@ Resultado `0` quer dizer que a referência não está lá: remova o servidor com
 
 Não registre o servidor no `.mcp.json` do projeto: esse arquivo é versionado, e o caminho do clone é da sua máquina. No Cursor, a sintaxe é outra: use `"CLOCKIFY_API_TOKEN": "${env:CLOCKIFY_API_TOKEN}"` no bloco `env` do servidor, no `~/.cursor/mcp.json` (global), e não no `.cursor/mcp.json` do projeto (ver a [documentação de MCP do Cursor](https://cursor.com/docs/context/mcp)). Em outra ferramenta de IA, confira na documentação dela como o arquivo de MCP lê variável de ambiente. Se ela não ler, não grave o token no arquivo: use só o `sync-clockify.sh`.
 
-O servidor dá à ferramenta de IA o que a sua chave permite no Clockify, inclusive criar, editar e apagar entradas de tempo.
+O servidor dá à ferramenta de IA o que a sua chave permite no Clockify, inclusive criar, editar e apagar entradas de tempo. Registrar e apagar horas por ele seguem a [política de automação](../../../templates/project-reference.template.md#política-de-automação) da referência do projeto, como pelos scripts.
 
 ### 2. Preencher credenciais
 
