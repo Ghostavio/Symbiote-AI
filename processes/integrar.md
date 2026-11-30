@@ -12,7 +12,7 @@ Esta skill **especializa o kit genérico** para o projeto onde ele foi solto. O 
 ## Modo de operação: interativo (detectar → plano → aplicar)
 
 <HARD-GATE>
-NUNCA reescreva arquivos sem antes apresentar o PLANO e obter confirmação explícita do usuário. Trabalhe em um repositório com git limpo (ou faça commit antes) — o git é a rede de segurança para revisar/reverter o diff.
+NUNCA reescreva arquivos sem antes apresentar o PLANO e obter confirmação explícita do usuário. Trabalhe em um repositório com git limpo (ou faça um commit antes, com a confirmação do usuário) — o git é a rede de segurança para revisar/reverter o diff.
 </HARD-GATE>
 
 ## Passo 1 — Detectar o contexto do projeto
@@ -31,6 +31,7 @@ Inspecione o repositório host (sem alterar nada ainda):
 - **Plataforma de docs:** wiki do repo, Confluence, Outline, Notion? (ver Passo 2.4).
 - **Instruções de IA existentes:** já há `CLAUDE.md`/`AGENTS.md`/`.cursor/rules`/`.github/copilot-instructions.md`? (fundir, não sobrescrever cegamente).
 - **Adaptadores compatíveis:** compare arquivos e dependências detectados com os sinais `detect` nos manifestos `adapters/*/*/adapter.json` disponíveis no kit (ver `adapters/README.md`) para sugerir adaptadores de stack, cloud e observabilidade.
+- **Regras sobre ações que não se desfazem:** o que as instruções do projeto (`CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md` e afins) já dizem sobre commit, push, PR/MR, merge, deploy, apagar, estado de itens no board e registro de horas.
 - **Idioma do projeto:** verifique o idioma predominante em README, documentação, textos de UI, histórico de commits e configuração de i18n (`pt-BR` é o padrão canônico do kit, ajustável para `en`, `es` ou outro idioma do time).
 
 Resuma o que detectou e o que ficou incerto.
@@ -41,7 +42,7 @@ Resuma o que detectou e o que ficou incerto.
 
 Confirme o tracker e o board quando ainda estiverem indefinidos. Exemplos de escolha incluem Azure DevOps, Jira, GitHub Issues/Projects, Linear, GitLab, outro tracker ou nenhum. Use o conector disponível para o projeto (MCP, CLI ou API). Para Jira, use `setup-jira`; para Azure, `setup-azure-mcp`. Se faltar uma integração, indique a operação manual no plano.
 
-- **Fluxo existente:** preserve os tipos de item, vínculos, campos de aceite, estados e regras do time. Mapeie os eventos de desenvolvimento (início, PR/MR aberto para revisão, merge e encerramento) às transições que já existem. Registre quais ações o agente pode executar e quais já são feitas por automação ou dependem de uma pessoa. Um PR/MR aberto como rascunho só entra em revisão quando o fluxo do time indicar.
+- **Fluxo existente:** preserve os tipos de item, vínculos, campos de aceite, estados e regras do time. Mapeie os eventos de desenvolvimento (início, PR/MR aberto para revisão, merge e encerramento) às transições que já existem. Registre quais ações o agente pode executar e quais já são feitas por automação ou dependem de uma pessoa. Esse registro detalha a linha de mudar estado da política de automação (passo 2.9). Um PR/MR aberto como rascunho só entra em revisão quando o fluxo do time indicar.
 - **Sem fluxo definido:** proponha **A fazer → Em andamento → Em revisão → Concluído**. Para trabalho com PR/MR, vincule o item ao pedido de revisão, mova para **Em revisão** quando estiver pronto para review e proponha **Concluído** após merge e verificação dos critérios de aceite. Para trabalho sem PR/MR, proponha revisão ou validação conforme o risco. Ajuste a proposta ao tamanho da equipe e peça confirmação antes de aplicar.
 - **Sem board:** mantenha a tarefa e a evidência no plano ou diário local. Registre no plano de adaptação que os fluxos do projeto pulam `create-work-item` e a sincronização com o board. Se o time optar por remover a skill da instalação, ajuste também os wrappers e as referências ao processo.
 
@@ -71,6 +72,10 @@ Além dos adaptadores reutilizáveis em `adapters/`, pergunte se o usuário quer
 **pt-BR** *(padrão canônico do kit)* · **en** · **es** · outro.
 → Os processos canônicos em `processes/` permanecem em `pt-BR` como fonte única de verdade (sem duplicação); registre o idioma escolhido do projeto em `.claude/PROJECT_REFERENCE.md`, `AGENTS.md` e `.github/copilot-instructions.md` (quando mantido) para que os agentes escrevam UI, specs, documentação, revisões e mensagens de commit nesse idioma. A pasta `i18n/` pertence apenas ao repositório do kit e não precisa ser copiada para o projeto host.
 
+### 2.9 Política de automação
+Commit · push · abrir PR ou MR · mesclar · publicar ou fazer deploy · apagar · mudar o estado de itens no board · registrar horas.
+→ Mostre a tabela da [política de automação](../templates/project-reference.template.md#política-de-automação), com os padrões do kit, ao lado do que o Passo 1 encontrou nas instruções do projeto. Pergunte, uma linha por vez, se o time quer outro valor: só a pessoa, o agente depois de confirmação ou o agente sozinho. O agente sozinho só entra numa linha quando o usuário o escolhe para ela. Uma regra do projeto mais restrita que o padrão vale e entra na tabela. A linha de mudar estado precisa bater com o fluxo do board do passo 2.1. Até a referência ser gravada, vale o padrão do kit.
+
 ## Passo 3 — Apresentar o PLANO de adaptação
 
 Mostre, e peça aprovação explícita:
@@ -84,6 +89,7 @@ Mostre, e peça aprovação explícita:
 7. **Fluxo do board:** mostre o mapeamento detectado ou sugerido, onde ficam os critérios de aceite e quem executa cada transição. Se depender de mudanças no board, liste-as separadamente para aprovação.
 8. **Idioma do projeto:** idioma configurado para UI, documentação e mensagens de commit em `.claude/PROJECT_REFERENCE.md`, `AGENTS.md` e `.github/copilot-instructions.md` (quando mantido).
 9. **Plano do instalador:** quando os arquivos do kit ainda não estiverem no projeto, rode `python3 <kit>/scripts/install-kit.py <projeto>`, com um `--adaptador <categoria>/<id>` para cada adaptador do item 2 (troque `<kit>` e `<projeto>` pelas pastas). O comando só mostra o plano e não grava nada; com `--json`, a saída é estruturada. Inclua no plano de adaptação a lista dele: arquivos novos, iguais, em conflito e com fusão pendente. Para cada conflito, proponha manter o arquivo do projeto ou fundir à mão o conteúdo do kit. As fusões pendentes (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.claude/settings.json`, `.cursor/settings.json` e `.gitignore`) entram no item 3, com a proposta de fusão de cada arquivo.
+10. **Política de automação:** a tabela com o valor de cada ação, do passo 2.9, e a regra do projeto que motivou cada valor diferente do padrão.
 
 ## Passo 4 — Aplicar (após aprovação)
 
@@ -96,7 +102,7 @@ Se o plano incluiu o instalador, comece rodando o mesmo comando com `--aplicar`.
 5. Configurar os conectores MCP, CLI ou API aprovados no formato dos clientes escolhidos. Use `.mcp.json` para clientes que adotem esse arquivo. Preserve as configurações existentes e mantenha credenciais fora dos arquivos versionados.
 6. Configurar o time tracking escolhido (script + chaves no `.env.example`).
 7. Configurar o destino de documentação (in-repo vs MCP externo).
-8. Preencher `templates/project-reference.template.md` → `.claude/PROJECT_REFERENCE.md` com a arquitetura, as convenções, o idioma alvo do projeto (atualizando também a seção de idioma em `AGENTS.md` e `.github/copilot-instructions.md`, quando mantidos), o mapeamento aprovado do board e as integrações por operação. Aponte para a documentação existente do time quando ela já definir o fluxo. Use a `ai-tools-matrix.md` para os nomes de chamadas por cliente. Configure o board apenas se isso fizer parte do plano aprovado.
+8. Preencher `templates/project-reference.template.md` → `.claude/PROJECT_REFERENCE.md` com a arquitetura, as convenções, o idioma alvo do projeto (atualizando também a seção de idioma em `AGENTS.md` e `.github/copilot-instructions.md`, quando mantidos), o mapeamento aprovado do board, as integrações por operação e, na seção **Política de automação**, os valores aprovados no passo 2.9. Aponte para a documentação existente do time quando ela já definir o fluxo. Use a `ai-tools-matrix.md` para os nomes de chamadas por cliente. Configure o board apenas se isso fizer parte do plano aprovado.
 9. (Opcional) Gerar o domain pack para o stack.
 
 ## Passo 5 — Verificar e resumir
