@@ -9,8 +9,8 @@
 # do ambiente. Fora do --dry-run, e só se faltar alguma das três, o
 # .env do mesmo diretório completa o que não estiver exportado no
 # shell. O que está exportado vale mais. O --dry-run não executa o
-# .env: se o projeto não estiver exportado, lê o arquivo como texto e
-# só mostra o projeto dele se o arquivo inteiro for declarativo (ver o
+# .env: quando o envio real o executaria, lê o arquivo como texto e só
+# mostra um projeto se o arquivo inteiro for declarativo (ver o
 # comentário antes da prévia, mais abaixo). Senão, avisa.
 # ============================================================
 
@@ -81,21 +81,33 @@ fi
 
 PROJECT_ID="${CLOCKIFY_PROJECT_ID:-}"
 
-# No dry-run o .env não roda, mas o envio real o carregaria com source e
-# tiraria dele o projeto que não está exportado. A prévia lê o .env como
+# O envio real executa o .env com source sempre que ele é um arquivo e
+# falta no ambiente alguma das três variáveis, mesmo com o projeto
+# exportado. O código do arquivo pode então trocar o projeto (pelas
+# variáveis SHELL_CLOCKIFY_* acima ou redefinindo um comando) ou parar o
+# envio (exit). No dry-run, nessa mesma condição, a prévia lê o .env como
 # texto, sem executá-lo e sem guardar o token, e só confia no projeto se o
 # arquivo inteiro for declarativo: cada linha vazia, comentário ou uma
 # atribuição simples de valor literal a uma variável CLOCKIFY_* ou
-# SEVENPACE_*. Aí vale a última atribuição do projeto, como no shell. Com
-# qualquer outra coisa em qualquer linha (if, função, source, ;, $, \ no
-# fim, aspas abertas, CR, byte nulo...), o shell pode chegar a outro valor:
-# a prévia não mostra projeto e avisa, com o número da linha e nunca o
-# conteúdo dela. Só as variáveis CLOCKIFY_* e SEVENPACE_* são aceitas porque
-# outros nomes (PATH, PYTHONPATH, as variáveis SHELL_CLOCKIFY_* acima) mudam
-# o que o envio real faz.
+# SEVENPACE_*. Aí vale o projeto exportado ou, sem ele, a última atribuição
+# do arquivo, como no envio real. Com qualquer outra coisa em qualquer
+# linha (if, função, source, ;, $, aspas abertas, \ ou CR fora de um
+# comentário, byte nulo...), o shell pode chegar a outro valor: a prévia
+# não mostra projeto e avisa, com o número da linha e nunca o conteúdo
+# dela. Só as variáveis CLOCKIFY_* e SEVENPACE_* são aceitas porque outros
+# nomes (PATH, PYTHONPATH, as variáveis SHELL_CLOCKIFY_* acima) mudam o que
+# o envio real faz.
 PROJECT_UNVERIFIED=false
 UNVERIFIED_LINE=""
-if $DRY_RUN && [[ -z "$PROJECT_ID" && -f "$SCRIPT_DIR/.env" ]]; then
+DOTENV_MISSING=""
+if $DRY_RUN && [[ -f "$SCRIPT_DIR/.env" ]]; then
+  for name in CLOCKIFY_API_TOKEN CLOCKIFY_WORKSPACE_ID CLOCKIFY_PROJECT_ID; do
+    if [[ -z "${!name:-}" ]]; then
+      DOTENV_MISSING="${DOTENV_MISSING:+$DOTENV_MISSING, }$name"
+    fi
+  done
+fi
+if [[ -n "$DOTENV_MISSING" ]]; then
   if DOTENV_PROJECT=$(python3 -c '
 import re, sys
 comment = rb"#[^\x00]*"
@@ -124,9 +136,12 @@ try:
 except Exception:
     sys.exit(3)
 ' "$SCRIPT_DIR/.env"); then
-    PROJECT_ID="$DOTENV_PROJECT"
+    if [[ -z "$PROJECT_ID" ]]; then
+      PROJECT_ID="$DOTENV_PROJECT"
+    fi
   else
     PROJECT_UNVERIFIED=true
+    PROJECT_ID=""
     if [[ "$DOTENV_PROJECT" =~ ^[0-9]+$ ]]; then
       UNVERIFIED_LINE="$DOTENV_PROJECT"
     fi
@@ -154,11 +169,16 @@ if $DRY_RUN; then
   echo "$BODY" | python3 -m json.tool
   if $PROJECT_UNVERIFIED; then
     if [[ -n "$UNVERIFIED_LINE" ]]; then
-      echo "[Clockify] AVISO: o projeto não foi conferido. A linha $UNVERIFIED_LINE do .env não é vazia, nem comentário, nem uma atribuição simples, e a prévia não executa o arquivo."
+      echo "[Clockify] AVISO: o projeto não foi conferido. A linha $UNVERIFIED_LINE do .env não é vazia, nem comentário, nem uma atribuição simples de valor literal a uma variável CLOCKIFY_* ou SEVENPACE_*, e a prévia não executa o arquivo."
     else
       echo "[Clockify] AVISO: o projeto não foi conferido. A prévia não conseguiu ler o .env."
     fi
-    echo "  O envio real executa o .env e pode mandar outro projeto ou nenhum. Para conferir, exporte CLOCKIFY_PROJECT_ID no ambiente,"
+    # Só os nomes das variáveis vazias no ambiente, nunca um valor.
+    if [[ "$DOTENV_MISSING" == *", "* ]]; then
+      DOTENV_MISSING="${DOTENV_MISSING%, *} e ${DOTENV_MISSING##*, }"
+    fi
+    echo "  Sem $DOTENV_MISSING no ambiente, o envio real executa o .env, e o código dele pode trocar o projeto ou impedir o envio."
+    echo "  Para conferir, exporte no ambiente $DOTENV_MISSING, para o envio real não executar o .env,"
     echo "  ou deixe no .env só linhas vazias, comentários e atribuições simples de valor literal a variáveis CLOCKIFY_* ou SEVENPACE_*,"
     echo "  como CLOCKIFY_PROJECT_ID=valor. Depois rode o dry-run de novo."
   fi

@@ -258,11 +258,19 @@ class ClockifySyncTests(unittest.TestCase):
                 "projeto-do-dotenv",
             ),
             (TOKEN_LINE + "CLOCKIFY_PROJECT_ID=projeto-do-dotenv", "projeto-do-dotenv"),
-            # Uma barra no fim de um comentário não continua a linha.
+            # Uma barra no fim de um comentário não continua a linha, e um CR
+            # dentro de um comentário é parte dele.
             (
                 "# só o projeto, não o token \\\n"
                 + TOKEN_LINE
                 + "CLOCKIFY_PROJECT_ID=projeto-do-dotenv\n",
+                "projeto-do-dotenv",
+            ),
+            (
+                "# nota \\\r\n"
+                + TOKEN_LINE
+                + "CLOCKIFY_PROJECT_ID=antigo # fim \\\n"
+                + "CLOCKIFY_PROJECT_ID=projeto-do-dotenv # fim\r\n",
                 "projeto-do-dotenv",
             ),
             # Outras variáveis do Clockify e do 7pace, com valores literais.
@@ -374,9 +382,17 @@ class ClockifySyncTests(unittest.TestCase):
         with self.subTest(dotenv="BOM"):
             self.assert_preview_warns("\ufeffCLOCKIFY_PROJECT_ID=projeto-b\n", 1)
 
-    def assert_preview_warns(self, dotenv, line):
+    def assert_preview_warns(
+        self, dotenv, line, env_overrides=None, missing="CLOCKIFY_PROJECT_ID",
+    ):
+        """A prévia avisa e orienta a exportar o que falta no ambiente.
+
+        missing é a lista, como a mensagem a escreve, das variáveis vazias no
+        ambiente: é por faltar uma delas que o envio real executa o .env.
+        """
         result = self.run_sync(
-            500, '{"message":"synthetic failure"}', "--dry-run", dotenv=dotenv,
+            500, '{"message":"synthetic failure"}', "--dry-run",
+            dotenv=dotenv, env_overrides=env_overrides,
         )
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -385,10 +401,86 @@ class ClockifySyncTests(unittest.TestCase):
         self.assertNotIn("projectId", result.stdout)
         self.assertIn("não foi conferido", result.stdout)
         self.assertIn(f"linha {line} do .env", result.stdout)
-        self.assertIn("exporte CLOCKIFY_PROJECT_ID", result.stdout)
+        self.assertIn(f"Sem {missing} no ambiente, o envio real executa o .env", result.stdout)
+        self.assertIn(
+            f"exporte no ambiente {missing}, para o envio real não executar o .env",
+            result.stdout,
+        )
+        self.assertIn("ou deixe no .env só", result.stdout)
         # A mensagem diz o número da linha, nunca o conteúdo dela.
-        for secret in ("token-do-dotenv", "projeto-", "OUTRA", "outro.env", "NUNCA"):
+        for secret in (
+            "token-do-dotenv", "-do-dotenv", "projeto-", "OUTRA", "outro.env",
+            "NUNCA", "SHELL_", "command",
+        ):
             self.assertNotIn(secret, output)
+
+    def test_warning_says_which_names_a_simple_assignment_may_use(self):
+        result = self.run_sync(
+            500, '{"message":"synthetic failure"}', "--dry-run",
+            dotenv=TOKEN_LINE + "OUTRA=1\nCLOCKIFY_PROJECT_ID=projeto-a\n",
+        )
+        warning = next(line for line in result.stdout.splitlines() if "AVISO" in line)
+        self.assertIn("linha 2 do .env", warning)
+        self.assertIn(
+            "nem uma atribuição simples de valor literal a uma variável"
+            " CLOCKIFY_* ou SEVENPACE_*",
+            warning,
+        )
+
+    def test_dry_run_checks_the_dotenv_the_live_run_runs_with_an_exported_project(self):
+        # Com o projeto exportado, o envio real ainda executa o .env quando
+        # falta o token ou o workspace, e um .env com código pode mudar o
+        # projeto ou parar o envio. A prévia confere o arquivo do mesmo jeito.
+        python3_override = (
+            'python3() { if [ "$1" = -c ] && [ -n "${PROJECT_ID+x}" ]; then'
+            ' PROJECT_ID=projeto-b command python3 "$@";'
+            ' else command python3 "$@"; fi; }\n'
+        )
+        harmless_if = (
+            'if [ -n "${NUNCA_DEFINIDA:-}" ]; then\n'
+            "  CLOCKIFY_PROJECT_ID=projeto-b\n"
+            "fi\n"
+        )
+        no_token = {"CLOCKIFY_API_TOKEN": None, "CLOCKIFY_PROJECT_ID": "projeto-a"}
+        no_workspace = {"CLOCKIFY_WORKSPACE_ID": None, "CLOCKIFY_PROJECT_ID": "projeto-a"}
+        workspace_line = "CLOCKIFY_WORKSPACE_ID=workspace-do-dotenv\n"
+        for name, dotenv, overrides, line, missing, live_project in (
+            ("nome interno", TOKEN_LINE + "SHELL_CLOCKIFY_PROJECT_ID=projeto-b\n",
+             no_token, 2, "CLOCKIFY_API_TOKEN", "projeto-b"),
+            ("unset do nome interno",
+             TOKEN_LINE + "unset SHELL_CLOCKIFY_PROJECT_ID\nCLOCKIFY_PROJECT_ID=projeto-b\n",
+             no_token, 2, "CLOCKIFY_API_TOKEN", "projeto-b"),
+            ("função que troca um comando", TOKEN_LINE + python3_override,
+             no_token, 2, "CLOCKIFY_API_TOKEN", "projeto-b"),
+            ("exit", "exit 0\n" + TOKEN_LINE,
+             no_token, 1, "CLOCKIFY_API_TOKEN", None),
+            ("sem o workspace", workspace_line + "SHELL_CLOCKIFY_PROJECT_ID=projeto-b\n",
+             no_workspace, 2, "CLOCKIFY_WORKSPACE_ID", "projeto-b"),
+            ("if que não muda nada", TOKEN_LINE + workspace_line + harmless_if,
+             {**no_token, **no_workspace}, 3,
+             "CLOCKIFY_API_TOKEN e CLOCKIFY_WORKSPACE_ID", "projeto-a"),
+            ("nenhuma exportada", TOKEN_LINE + workspace_line + harmless_if,
+             {"CLOCKIFY_API_TOKEN": None, "CLOCKIFY_WORKSPACE_ID": None,
+              "CLOCKIFY_PROJECT_ID": None}, 3,
+             "CLOCKIFY_API_TOKEN, CLOCKIFY_WORKSPACE_ID e CLOCKIFY_PROJECT_ID", None),
+            ("só o projeto vazio", TOKEN_LINE + harmless_if,
+             {"CLOCKIFY_PROJECT_ID": ""}, 2, "CLOCKIFY_PROJECT_ID", None),
+            ("token e projeto vazios", TOKEN_LINE + harmless_if,
+             {"CLOCKIFY_API_TOKEN": "", "CLOCKIFY_PROJECT_ID": None}, 2,
+             "CLOCKIFY_API_TOKEN e CLOCKIFY_PROJECT_ID", None),
+        ):
+            with self.subTest(name):
+                live = self.run_sync(
+                    201, '{"id":"synthetic-entry"}',
+                    dotenv=dotenv, env_overrides=overrides,
+                )
+                self.assertEqual(live.returncode, 0, live.stderr)
+                if name == "exit":
+                    # O envio real para em silêncio, sem chamar o curl.
+                    self.assertIsNone(live.curl_args)
+                else:
+                    self.assertEqual(live_body(live).get("projectId"), live_project)
+                self.assert_preview_warns(dotenv, line, overrides, missing)
 
     def test_dry_run_and_live_run_pick_the_same_project(self):
         declarative = (
@@ -409,18 +501,28 @@ class ClockifySyncTests(unittest.TestCase):
              {"CLOCKIFY_PROJECT_ID": "projeto-do-ambiente"}, "projeto-do-ambiente"),
             ("só no ambiente, .env sem o projeto", TOKEN_LINE,
              {"CLOCKIFY_PROJECT_ID": "projeto-do-ambiente"}, "projeto-do-ambiente"),
+            ("só no ambiente, envio carrega o .env sem o projeto", TOKEN_LINE,
+             {"CLOCKIFY_API_TOKEN": None, "CLOCKIFY_PROJECT_ID": "projeto-do-ambiente"},
+             "projeto-do-ambiente"),
             ("só no .env, variável ausente", declarative,
              {"CLOCKIFY_PROJECT_ID": None}, "projeto-do-dotenv"),
             ("só no .env, variável vazia", declarative,
              {"CLOCKIFY_PROJECT_ID": ""}, "projeto-do-dotenv"),
+            ("só no .env, sem nada no ambiente", declarative,
+             {"CLOCKIFY_API_TOKEN": None, "CLOCKIFY_WORKSPACE_ID": None,
+              "CLOCKIFY_PROJECT_ID": None}, "projeto-do-dotenv"),
             ("nos dois, envio não carrega o .env", declarative,
              {"CLOCKIFY_PROJECT_ID": "projeto-do-ambiente"}, "projeto-do-ambiente"),
-            ("nos dois, envio carrega o .env", declarative,
+            ("nos dois, envio carrega o .env pelo workspace", declarative,
              {"CLOCKIFY_WORKSPACE_ID": None, "CLOCKIFY_PROJECT_ID": "projeto-do-ambiente"},
              "projeto-do-ambiente"),
-            ("nos dois, .env com código", not_declarative,
-             {"CLOCKIFY_WORKSPACE_ID": None, "CLOCKIFY_PROJECT_ID": "projeto-do-ambiente"},
+            ("nos dois, envio carrega o .env pelo token", declarative,
+             {"CLOCKIFY_API_TOKEN": None, "CLOCKIFY_PROJECT_ID": "projeto-do-ambiente"},
              "projeto-do-ambiente"),
+            # Com as três exportadas, o envio real não executa o .env: o código
+            # dele não importa, e a prévia não avisa.
+            ("nos dois, .env com código que o envio não carrega", not_declarative,
+             {"CLOCKIFY_PROJECT_ID": "projeto-do-ambiente"}, "projeto-do-ambiente"),
             ("em nenhum", TOKEN_LINE, {"CLOCKIFY_PROJECT_ID": None}, None),
         ):
             with self.subTest(name):
