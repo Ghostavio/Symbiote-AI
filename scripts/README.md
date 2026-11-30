@@ -134,7 +134,7 @@ Cada arquivo aparece pelo nome, em uma destas situações:
 | --- | --- | --- |
 | novo | não existe no projeto | é copiado |
 | atualizável | só com `--atualizar`: existe com conteúdo diferente, o projeto não mexeu nele e o kit mudou o arquivo | é trocado pela versão do kit |
-| igual | existe com o mesmo conteúdo; a diferença só no fim de linha, CRLF ou LF, não conta | nada muda |
+| igual | existe com o mesmo conteúdo; a diferença só no fim de linha, CRLF ou LF, não conta. Quando o arquivo do kit é executável e o do projeto não, o motivo avisa, fora do Windows | nada muda, nem a permissão |
 | personalizado | o projeto mexeu, e o kit não mudou o arquivo desde a instalação; só aparece com o registro | fica como está |
 | conflito | existe com conteúdo diferente, e não há prova aceita de que o projeto não mexeu | fica como está |
 | fusão pendente | arquivo de instrução ou de configuração que o projeto já tem | fica como está; o `integrar` funde com a sua aprovação |
@@ -182,7 +182,7 @@ Sem registro, o instalador também não sabe se o projeto apagou um arquivo de p
 
 A consulta ao histórico só lê: roda `git log`, `git cat-file` e `git merge-base --is-ancestor` no clone do kit, sem as travas opcionais, sem buscar objeto na rede e sem as variáveis de gancho do git que apontariam para outro repositório. Ela não muda o clone do kit nem regrava o índice dele.
 
-Na hora de trocar, o instalador confere de novo o arquivo do projeto e o do kit. Se um deles mudou depois do plano, o arquivo fica bloqueado e como está. O arquivo trocado vem com o conteúdo e o fim de linha do arquivo do kit e mantém a permissão do arquivo do projeto, porque a prova de intocado não olha a permissão. Quando o arquivo do kit é executável e o do projeto não, ele ganha a permissão de execução onde já tem a de leitura, e o plano avisa no motivo.
+Na hora de trocar, o instalador confere de novo o arquivo do projeto e o do kit. Se um deles mudou depois do plano, o arquivo fica bloqueado e como está. O arquivo trocado vem com o conteúdo e o fim de linha do arquivo do kit e mantém a permissão do arquivo do projeto, porque a prova de intocado não olha a permissão. Quando o arquivo do kit é executável e o do projeto não, ele ganha a permissão de execução onde já tem a de leitura, e o plano avisa no motivo. Num igual, nada é gravado, e a permissão fica como está: o plano avisa no motivo, e você dá a execução com `chmod +x`, se o arquivo precisa rodar. No Windows, que não tem o bit de execução, nenhum dos dois avisos aparece.
 
 O registro é do projeto. Com o histórico do kit, um registro mudado à mão, com o hash de um conteúdo que o projeto mexeu, não prova nada, porque o kit nunca publicou esse hash: o arquivo fica como conflito. Sem o histórico, o mesmo registro só faz o arquivo ser trocado com `--confiar-no-registro`; a troca aparece no diff do git do projeto.
 
@@ -220,7 +220,7 @@ O validador fica no kit porque confere a montagem do próprio kit. Num projeto q
 | 3 | sem conflito, mas com fusão pendente |
 | 130 | interrompido com Ctrl-C; o resumo mostra o que já foi copiado ou trocado |
 
-Personalizado, removido pelo projeto e saiu do kit não mudam o código: não pedem nada do instalador. O código não diz quantos arquivos faltam copiar ou trocar. Com `--json`, o `contagem.novo` e o `contagem.atualizavel` do plano dizem quantos o `--aplicar` copiaria e trocaria. O código 3 continua depois da fusão, porque o instalador não sabe se ela foi feita: num projeto com `.gitignore`, ou com um `AGENTS.md` diferente do kit, ele aparece sempre.
+Personalizado, removido pelo projeto, saiu do kit e o aviso de permissão num igual não mudam o código: não pedem nada do instalador. O código não diz quantos arquivos faltam copiar ou trocar. Com `--json`, o `contagem.novo` e o `contagem.atualizavel` do plano dizem quantos o `--aplicar` copiaria e trocaria. O código 3 continua depois da fusão, porque o instalador não sabe se ela foi feita: num projeto com `.gitignore`, ou com um `AGENTS.md` diferente do kit, ele aparece sempre.
 
 Com `--json`, a saída traz também `operacao` (`instalar` ou `atualizar`), `historico_do_kit` (`disponivel`, `sem_git`, `raso`, `parcial`, `sem_commit`, `falhou` ou, sem `--atualizar`, `nao_consultado`), `confiar_no_registro` (verdadeiro quando a opção foi passada), `kit_frente_ao_registro` (`mesmo_commit`, `mais_novo`, `mais_antigo_ou_outro_ramo`, `desconhecido` ou, sem `--atualizar` ou sem registro, `nao_consultado`), `kit_versao`, `kit_mudancas_locais`, `registro`, `adaptadores_origem`, `adaptadores_fora_do_kit` e `adaptadores_no_projeto`, os adaptadores do kit que o projeto já tem. Cada arquivo traz `caminho`, `situacao`, `copiado` (verdadeiro também no atualizável trocado), `kit_traz` e `motivo`, e a `contagem` traz cada situação, `copiado` e `trocado`. O `contagem.so_pelo_registro` diz quantos arquivos só o registro prova num kit sem histórico: com `--confiar-no-registro`, eles são atualizáveis; sem ela, conflitos. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
 

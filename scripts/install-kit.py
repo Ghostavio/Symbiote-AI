@@ -208,6 +208,10 @@ LOCAL_CHANGES_MARK = ", com mudanças locais"
 EXEC_BITS = 0o111
 READ_BITS = 0o444
 GAINS_EXECUTION = "ganha a permissão de execução do arquivo do kit"
+LACKS_EXECUTION = (
+    "o arquivo do kit é executável e este não; o instalador não muda a permissão de um arquivo que já existe: "
+    "se ele precisa rodar, use chmod +x"
+)
 LISTING_GIT = "git"
 LISTING_FOLDERS = "pastas"
 WILDCARD_CHARS = frozenset("*?[")
@@ -1331,6 +1335,8 @@ def _plan_file(kit_root: Path, dest_root: Path, rel: str, manifest: Manifest, re
         return Entry(rel, STATUS_BLOCKED, "já existe com esse nome algo que não é um arquivo")
     entry = Entry(rel, STATUS_SAME, kit_hash=kit_hash, found_hash=found)
     if found == kit_hash:
+        if _lacks_execution(kit_root, dest_root, rel):
+            entry.reason = LACKS_EXECUTION
         return entry
     if is_merge:
         entry.status = STATUS_MERGE
@@ -1853,16 +1859,40 @@ def _replaced_mode(project_mode: int, kit_mode: int) -> int:
     return project_mode
 
 
+def _execution_bit_exists() -> bool:
+    """O bit de execução só existe em POSIX; no Windows, a permissão não diz se um arquivo roda."""
+    return os.name == "posix"
+
+
+def _modes(kit_root: Path, dest_root: Path, rel: str) -> tuple[int, int] | None:
+    """A permissão do arquivo do kit e a do arquivo do projeto, sem seguir links; None sem o bit de execução."""
+    if not _execution_bit_exists():
+        return None
+    try:
+        return stat.S_IMODE(os.lstat(kit_root / rel).st_mode), stat.S_IMODE(os.lstat(dest_root / rel).st_mode)
+    except OSError:
+        return None
+
+
 def _gains_execution(kit_root: Path, dest_root: Path, rel: str) -> bool:
     """Diz se a troca vai dar ao arquivo do projeto a permissão de execução do arquivo do kit."""
-    if os.name != "posix":
+    modes = _modes(kit_root, dest_root, rel)
+    if modes is None:
         return False
-    try:
-        kit_mode = stat.S_IMODE(os.lstat(kit_root / rel).st_mode)
-        project_mode = stat.S_IMODE(os.lstat(dest_root / rel).st_mode)
-    except OSError:
-        return False
+    kit_mode, project_mode = modes
     return _replaced_mode(project_mode, kit_mode) != project_mode
+
+
+def _lacks_execution(kit_root: Path, dest_root: Path, rel: str) -> bool:
+    """Diz se o arquivo do kit é executável e o do projeto, igual a ele, não é.
+
+    O instalador não muda a permissão de um arquivo que já existe: o plano só avisa.
+    """
+    modes = _modes(kit_root, dest_root, rel)
+    if modes is None:
+        return False
+    kit_mode, project_mode = modes
+    return bool(kit_mode & EXEC_BITS) and not project_mode & EXEC_BITS
 
 
 def _replace_kit_file(plan: Plan, entry: Entry) -> None:
@@ -2172,7 +2202,7 @@ def _body(plan: Plan) -> list[str]:
 
     _copy_sections(plan, lines, group)
     same = group(STATUS_SAME)
-    _section(lines, f"Iguais ({len(same)}), nada a fazer:", "=", same, reasons=False)
+    _section(lines, f"Iguais ({len(same)}), nada a fazer:", "=", same, reasons=True)
     customized = group(STATUS_CUSTOMIZED)
     _section(
         lines,

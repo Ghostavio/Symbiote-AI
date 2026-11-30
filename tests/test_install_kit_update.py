@@ -1277,6 +1277,78 @@ class UpdateTests(TempCase):
             self.assertIn(text, out)
 
 
+class ExecutionBitOfEqualFilesTests(TempCase):
+    """O conteúdo é igual ao do kit, mas o arquivo do kit é executável e o do projeto não, como um .sh que perdeu a permissão."""
+
+    TASK = "scripts/tarefa.sh"
+
+    def setUp(self):
+        super().setUp()
+        if os.name != "posix":
+            self.skipTest("permissões POSIX")
+        write(self.dest, self.TASK, MINI_FILES[self.TASK])
+        (self.dest / self.TASK).chmod(0o644)
+
+    def mode(self, root):
+        return stat.S_IMODE((root / self.TASK).stat().st_mode)
+
+    def test_the_plan_signals_it_and_never_changes_the_mode(self):
+        for extra in ((), ("--aplicar",), ("--atualizar",), ("--atualizar", "--aplicar")):
+            with self.subTest(modo=extra):
+                code, _, files = run_json(str(self.dest), *extra, kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_OK)
+                item = files[self.TASK]
+                self.assertEqual(item["situacao"], installer.STATUS_SAME)
+                self.assertFalse(item["copiado"])
+                for word in ("o arquivo do kit é executável e este não", "não muda a permissão", "chmod +x"):
+                    self.assertIn(word, item["motivo"])
+                code, out, _ = run_cli(str(self.dest), *extra, kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_OK, out)
+                self.assertIn(f"= {self.TASK} (o arquivo do kit é executável e este não", out)
+                self.assertEqual(self.mode(self.dest), 0o644)
+        # Os outros iguais seguem sem motivo.
+        self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_SAME)
+        self.assertEqual(files["docs/guia.md"]["motivo"], "")
+
+    def test_nothing_is_signaled_when_the_project_file_runs_or_the_kit_file_does_not(self):
+        for kit_mode, project_mode in ((0o755, 0o755), (0o755, 0o700), (0o644, 0o755), (0o644, 0o644)):
+            with self.subTest(kit=oct(kit_mode), projeto=oct(project_mode)):
+                (self.kit.root / self.TASK).chmod(kit_mode)
+                (self.dest / self.TASK).chmod(project_mode)
+                for extra in ((), ("--atualizar",)):
+                    _, _, files = run_json(str(self.dest), *extra, kit_root=self.kit.root)
+                    self.assertEqual(files[self.TASK]["situacao"], installer.STATUS_SAME)
+                    self.assertEqual(files[self.TASK]["motivo"], "")
+
+    def test_without_the_execution_bit_as_on_windows_nothing_is_signaled(self):
+        with mock.patch.object(installer, "_execution_bit_exists", return_value=False):
+            for extra in ((), ("--atualizar",)):
+                with self.subTest(modo=extra):
+                    _, _, files = run_json(str(self.dest), *extra, kit_root=self.kit.root)
+                    self.assertEqual(files[self.TASK]["situacao"], installer.STATUS_SAME)
+                    self.assertEqual(files[self.TASK]["motivo"], "")
+                    _, out, _ = run_cli(str(self.dest), *extra, kit_root=self.kit.root)
+                    self.assertNotIn("executável", out)
+
+    def test_the_replacement_and_the_equal_file_give_the_same_warning(self):
+        # O atualizável ganha a execução na troca; o igual fica como está. Os dois avisos falam da mesma permissão.
+        self.install()
+        self.kit.write(self.TASK, b"#!/bin/sh\necho v2\n")
+        self.kit.commit("v2 da tarefa")
+        (self.dest / self.TASK).chmod(0o644)
+        _, _, files = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(files[self.TASK]["situacao"], installer.STATUS_UPDATABLE)
+        self.assertIn("permissão de execução do arquivo do kit", files[self.TASK]["motivo"])
+        with mock.patch.object(installer, "_execution_bit_exists", return_value=False):
+            _, _, files = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertNotIn("permissão de execução", files[self.TASK]["motivo"])
+        run_cli(str(self.dest), "--atualizar", "--aplicar", kit_root=self.kit.root)
+        self.assertEqual(self.mode(self.dest), 0o755)
+        _, _, files = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(files[self.TASK]["situacao"], installer.STATUS_SAME)
+        self.assertEqual(files[self.TASK]["motivo"], "")
+
+
 class UpdateWithoutHistoryTests(TempCase):
     """O kit sem histórico do git: baixado em zip ou num clone raso."""
 
@@ -1898,6 +1970,15 @@ class UpdateDocsTests(unittest.TestCase):
         portuguese, english = self.text("SECURITY.md").split("\n# Security policy", 1)
         for half in (portuguese, english):
             self.assertIn(option, half)
+
+    def test_scripts_readme_says_an_equal_file_keeps_its_permission(self):
+        text = self.text("scripts/README.md")
+        installer_part = text.split("## Instalador do kit", 1)[1].split("\n## ", 1)[0]
+        states = self.section_in(installer_part, "### O que o plano mostra")
+        equal = next(line for line in states.splitlines() if line.startswith("| igual |"))
+        self.assertIn("executável", equal)
+        self.assertIn("permissão", equal)
+        self.assertIn("Num igual", self.section_in(installer_part, "### O modo de atualizar"))
 
     def test_contributing_reserves_the_record_folder_in_both_halves(self):
         portuguese, english = self.text("CONTRIBUTING.md").split("\n# Contributing", 1)
