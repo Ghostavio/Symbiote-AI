@@ -34,7 +34,8 @@ i18n/
 2. Adicione o link de `README.<codigo>.md` no seletor de idioma no topo de [`README.md`](../README.md).
 3. Crie `i18n/<codigo>/` com as traduções dos guias de entrada mantendo a mesma estrutura de seções (`## `) dos documentos canônicos em `pt-BR`.
 4. Registre o novo idioma e seus pares `source` → `target` em [`i18n/i18n.json`](i18n.json).
-5. Rode a validação local (também executada no CI) para verificar links internos, links recíprocos entre `README.md` e `README.<codigo>.md` e contagem de seções (`## ` H2):
+5. Acrescente o `README.<codigo>.md` à lista `kit_only` de [`scripts/install-manifest.json`](../scripts/install-manifest.json). A pasta `i18n/<codigo>/` já é coberta pelo curinga `i18n/**`.
+6. Rode a validação local (também executada no CI) para verificar links internos, links recíprocos entre `README.md` e `README.<codigo>.md` e contagem de seções (`## ` H2):
 
 ```bash
 python3 -B scripts/validate-kit.py

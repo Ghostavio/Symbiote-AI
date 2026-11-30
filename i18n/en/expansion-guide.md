@@ -46,6 +46,8 @@ All time-tracking scripts share a common CLI contract (`--description --start --
 
 Steps: copy `sync-7pace.sh`/`sync-clockify.sh` as a template → adjust auth/endpoint/payload → update `processes/timesync.md` with examples for the new tool → if an MCP exists, add it to the matrix. (Clockify is already bundled under `.claude/integrations/timetracking/`.)
 
+In the kit repository, also add the new script to the `install` list in `scripts/install-manifest.json`. Scripts have no wildcard in the list, and the validator rejects a file with no classification.
+
 > **Candidate adapter (Jira):** [Tempo Timesheets for Jira](https://marketplace.atlassian.com/apps/6572/timesheets-by-tempo-jira-time-tracking?hosting=cloud&tab=overview) is listed as a candidate for Jira teams until a verified integration is delivered.
 
 ---
@@ -74,6 +76,7 @@ Follow [`processes/docs-target.md`](../../processes/docs-target.md):
 3. Add a row to the *Supported tools* table in `ai-tools-matrix.md` and, if the tool uses a single entry point (like `AGENTS.md`), list the procedures there.
 4. Map the tool's MCP tool-call names in the matrix sections.
 5. Install **Superpowers** in the tool (the matrix documents the command per tool).
+6. In the kit repository, if the new wrappers use a format the list does not cover yet, add them to the `install` list in `scripts/install-manifest.json`, with a wildcard like the ones for the other tools (e.g. `.cursor/rules/*.mdc`). Wrappers under `.agents/skills/` are already covered.
 
 ---
 
@@ -105,7 +108,8 @@ Symbiote-AI is **Brazil-first** (`pt-BR` remains the single canonical language i
 2. Add the link to `README.<locale>.md` in the language switcher at the top of `README.md`.
 3. Create `i18n/<locale>/` with translated companion guides matching the `## ` section structure of their canonical `pt-BR` sources.
 4. Register the new locale and its `source` → `target` mappings in `i18n/i18n.json`.
-5. In the kit repository, run `python3 -B scripts/validate-kit.py` and `python3 -B -m unittest discover -s tests -v` to check H2 (`## `) section counts, reciprocal README links, and internal links (semantic correspondence of sections and top-of-file switcher placement remain part of content review).
+5. Add `README.<locale>.md` to the `kit_only` list in `scripts/install-manifest.json`. The `i18n/<locale>/` folder is already covered by the `i18n/**` wildcard.
+6. In the kit repository, run `python3 -B scripts/validate-kit.py` and `python3 -B -m unittest discover -s tests -v` to check H2 (`## `) section counts, reciprocal README links, and internal links (semantic correspondence of sections and top-of-file switcher placement remain part of content review).
 
 ---
 
