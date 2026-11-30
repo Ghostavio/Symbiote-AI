@@ -282,18 +282,22 @@ DESTINATION_EN = (
     ),
 )
 
-# As regras do repositório do kit, nas duas metades do CONTRIBUTING.md, como em POLICY_RULES.
-CONTRIBUTING_RULES = (
+# O item sobre merge em "Como a revisão acontece", nas duas metades do CONTRIBUTING.md.
+REVIEW_RULE = (
     (
-        (
-            "O merge é decisão do mantenedor.",
-            "Um agente só mescla com o sim dele, dado na conversa e a cada vez, como diz a [Política de automação neste repositório](#política-de-automação-neste-repositório).",
-        ),
-        (
-            "Merging is the maintainer's decision.",
-            "An agent merges only on the maintainer's yes, given in the conversation and each time, as [Automation policy in this repository](#automation-policy-in-this-repository) says.",
-        ),
+        "O merge é decisão do mantenedor.",
+        "Um agente só mescla com o sim dele, dado na conversa e a cada vez, como diz a [Política de automação neste repositório](#política-de-automação-neste-repositório).",
     ),
+    (
+        "Merging is the maintainer's decision.",
+        "An agent merges only on the maintainer's yes, given in the conversation and each time, as [Automation policy in this repository](#automation-policy-in-this-repository) says.",
+    ),
+)
+
+# A seção do repositório do kit, nas duas metades do CONTRIBUTING.md: todos os parágrafos, na
+# ordem. Um parágrafo a mais, a menos ou fora de ordem numa das metades reprova o teste, porque
+# um parágrafo a mais pode soltar a exceção num fork ou prendê-la de novo aos arquivos do kit.
+KIT_SECTION_RULES = (
     (
         (
             "O [`.claude/PROJECT_REFERENCE.md`](.claude/PROJECT_REFERENCE.md) deste repositório é o modelo que o instalador leva para os projetos.",
@@ -358,15 +362,32 @@ CONTRIBUTING_RULES = (
     ),
 )
 
-# O aviso do topo do modelo, que leva só o destino oficial até o CONTRIBUTING.md.
-MODEL_NOTICE = (
-    "In the kit's own repository only.",
-    "There, this file is the model the installer copies to projects:",
-    "it is never generated, and its table keeps the kit's defaults.",
-    *sum(DESTINATION_NOTICE, ()),
-    "Changing the kit's defaults, which reach every project, is a different request:",
-    "that section says how.",
+# O aviso do topo do modelo, parágrafo a parágrafo e sem nenhum outro. Os três primeiros falam da
+# referência gerada. O último leva só o destino oficial até o CONTRIBUTING.md.
+NOTICE_GENERATED = (
+    ("READ THIS FILE AT THE START OF EVERY SESSION BEFORE MAKING ANY CHANGES.",),
+    (
+        "This file is generated per project.",
+        "The `simbiose` process, for an existing or a new project, fills in [`templates/project-reference.template.md`](../templates/project-reference.template.md) with the host project's architecture, stack and conventions, and writes the result here.",
+        "Keep the CRITICAL RULES below when generating it.",
+    ),
+    (
+        "Until it is generated, read the template and [`docs/discovery.md`](../docs/discovery.md) (also a model to fill in), and run `simbiose` to adapt the kit to the project.",
+    ),
 )
+
+KIT_NOTICE = (
+    (
+        "In the kit's own repository only.",
+        "There, this file is the model the installer copies to projects:",
+        "it is never generated, and its table keeps the kit's defaults.",
+        *sum(DESTINATION_NOTICE, ()),
+        "Changing the kit's defaults, which reach every project, is a different request:",
+        "that section says how.",
+    ),
+)
+
+MODEL_NOTICE = NOTICE_GENERATED + KIT_NOTICE
 
 # Os arquivos que só o kit tem. O instalador não leva nenhum, mas um fork ou uma cópia
 # integral do kit leva todos: por isso eles não bastam para usar a seção do CONTRIBUTING.md.
@@ -439,14 +460,27 @@ def model_notice(root=REPO_ROOT):
     return "\n".join(lines[: lines.index("---")])
 
 
-def destination_places(root=REPO_ROOT):
-    """Onde a regra do destino tem de estar: o aviso do modelo e as duas metades da seção do CONTRIBUTING.md."""
+def kit_places(root=REPO_ROOT):
+    """Onde a regra do destino tem de estar: o aviso do modelo e as duas metades da seção do CONTRIBUTING.md.
+
+    Para cada lugar: o nome, o texto, os parágrafos que ele tem de ter e as partes da regra do destino.
+    """
     contributing = (root / CONTRIBUTING.relative_to(REPO_ROOT)).read_text(encoding="utf-8")
     (pt_heading, *_), (en_heading, *_) = KIT_SECTIONS
     return (
-        ("aviso do modelo", model_notice(root), DESTINATION_NOTICE),
-        ("CONTRIBUTING.md, metade em pt-BR", section(contributing, pt_heading), DESTINATION_PT),
-        ("CONTRIBUTING.md, metade em inglês", section(contributing, en_heading), DESTINATION_EN),
+        ("aviso do modelo", model_notice(root), MODEL_NOTICE, DESTINATION_NOTICE),
+        (
+            "CONTRIBUTING.md, metade em pt-BR",
+            section(contributing, pt_heading),
+            tuple(pt for pt, _ in KIT_SECTION_RULES),
+            DESTINATION_PT,
+        ),
+        (
+            "CONTRIBUTING.md, metade em inglês",
+            section(contributing, en_heading),
+            tuple(en for _, en in KIT_SECTION_RULES),
+            DESTINATION_EN,
+        ),
     )
 
 
@@ -487,6 +521,14 @@ class RuleAssertions(unittest.TestCase):
         if unit not in found:
             near = [other for other in found if other and other[0][:24] == unit[0][:24]]
             self.fail(f"{where}: regra ausente ou mudada:\n{unit}\nno arquivo: {near or 'nada parecido'}")
+
+    def assert_whole(self, expected, text, where):
+        """O texto tem estes parágrafos, nesta ordem, e nenhum outro."""
+        found = units(text)
+        if found != list(expected):
+            extra = [unit for unit in found if unit not in expected]
+            missing = [unit for unit in expected if unit not in found]
+            self.fail(f"{where}: parágrafos diferentes do esperado.\na mais: {extra}\na menos: {missing}")
 
     def assert_sentences(self, sentences, text, where):
         """As frases aparecem seguidas, nesta ordem, dentro de um mesmo parágrafo do texto."""
@@ -573,24 +615,31 @@ class KitRepositoryTests(RuleAssertions):
                 defaults = first_table(section(policy_file.read_text(encoding="utf-8"), policy_heading))
                 self.assertEqual(first_table(kit), [[defaults[MERGE_ROW][0], value]])
 
-    def test_contributing_rules_are_whole_in_both_halves(self):
+    def test_review_item_says_the_same_in_both_halves(self):
         contributing = CONTRIBUTING.read_text(encoding="utf-8")
-        for pt, en in CONTRIBUTING_RULES:
+        pt, en = REVIEW_RULE
+        self.assertEqual(len(pt), len(en), "as duas metades dizem o item com o mesmo número de frases")
+        self.assert_unit(pt, contributing, "CONTRIBUTING.md, metade em pt-BR")
+        self.assert_unit(en, contributing, "CONTRIBUTING.md, metade em inglês")
+
+    def test_kit_section_says_the_same_in_both_halves(self):
+        for pt, en in KIT_SECTION_RULES:
             with self.subTest(regra=pt[0]):
                 self.assertEqual(len(pt), len(en), "as duas metades dizem a regra com o mesmo número de frases")
-                self.assert_unit(pt, contributing, "CONTRIBUTING.md, metade em pt-BR")
-                self.assert_unit(en, contributing, "CONTRIBUTING.md, metade em inglês")
 
-    def test_model_notice_sends_only_the_kit_repository_to_contributing(self):
+    def test_kit_text_has_no_other_paragraph(self):
+        # O aviso do modelo e as duas metades da seção têm só estes parágrafos, na ordem.
         contributing = CONTRIBUTING.read_text(encoding="utf-8").splitlines()
         for heading, *_ in KIT_SECTIONS:
             with self.subTest(secao=heading):
                 self.assertIn(heading, contributing)
-        self.assert_unit(MODEL_NOTICE, model_notice(), "aviso do modelo")
+        for where, text, whole, _ in kit_places():
+            with self.subTest(onde=where):
+                self.assert_whole(whole, text, where)
 
     def test_exception_needs_the_official_destination(self):
-        # O aviso e as duas metades da seção trazem as três partes da regra do destino.
-        for where, text, parts in destination_places():
+        # O aviso e as duas metades da seção trazem todas as partes da regra do destino.
+        for where, text, _, parts in kit_places():
             self.assertEqual(len(parts), len(DESTINATION_PARTS))
             self.assertIn(OFFICIAL_REPOSITORY, parts[0][0], "a regra nomeia o repositório oficial")
             for name, sentences in zip(DESTINATION_PARTS, parts):
@@ -598,8 +647,10 @@ class KitRepositoryTests(RuleAssertions):
                     self.assert_sentences(sentences, text, where)
 
     def test_full_copy_keeps_the_markers_but_not_the_exception(self):
-        # Um fork ou um projeto começado de um clone inteiro do kit leva os arquivos que só o kit tem.
-        # Na cópia, o texto continua preso ao destino oficial, e não a esses arquivos.
+        # Um fork ou um projeto começado de um clone inteiro do kit leva os arquivos que só o kit tem,
+        # e com eles tudo o que o aviso antigo usava para reconhecer o repositório do kit. Por isso,
+        # na cópia, o aviso não cita esses arquivos, e o aviso e a seção só têm os parágrafos que
+        # prendem a exceção ao destino oficial.
         with tempfile.TemporaryDirectory() as tmp:
             copy = tracked_copy(Path(tmp))
             manifest = installer.load_manifest(copy)
@@ -610,22 +661,13 @@ class KitRepositoryTests(RuleAssertions):
             self.assertEqual(installer.classes_of("CONTRIBUTING.md", manifest), ["kit_only"])
             for heading, *_ in KIT_SECTIONS:
                 self.assertIn(heading, contributing)
-            for where, text, parts in destination_places(copy):
-                for name, sentences in zip(DESTINATION_PARTS, parts):
-                    with self.subTest(onde=where, parte=name):
-                        self.assert_sentences(sentences, text, where)
-            # O aviso diz o que é o repositório do kit pelo repositório oficial, nunca por arquivo.
-            definition = [
-                sentence
-                for unit in units(model_notice(copy))
-                for sentence in unit
-                if sentence.startswith("The kit's own repository is")
-            ]
-            self.assertEqual(len(definition), 1, definition)
-            self.assertIn(OFFICIAL_REPOSITORY, definition[0])
-            for marker in KIT_MARKERS:
-                with self.subTest(definicao=marker):
-                    self.assertNotIn(marker, definition[0])
+            notice = model_notice(copy)
+            for name in ("install-kit.py", "install-manifest.json", "kit_only"):
+                with self.subTest(aviso=name):
+                    self.assertNotIn(name, notice)
+            for where, text, whole, _ in kit_places(copy):
+                with self.subTest(onde=where):
+                    self.assert_whole(whole, text, where)
 
     def test_kit_markers_are_not_installed(self):
         # Os arquivos que só o kit tem, inclusive o CONTRIBUTING.md com a seção, não vão para um projeto.
