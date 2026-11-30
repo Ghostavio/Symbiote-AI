@@ -92,7 +92,7 @@ Cada subagente recebe:
 1. **Task completa** — texto colado no prompt (não path para ler)
 2. **Contexto** — quais arquivos já existem, dependências disponíveis
 3. **Referências** — paths para `docs/discovery.md`, design técnico, `.claude/PROJECT_REFERENCE.md` e adaptadores ativos em `adapters/`
-4. **Regras** — convenções da stack documentadas em `.claude/PROJECT_REFERENCE.md` (e adaptadores acoplados), idioma do projeto (padrão pt-BR), sem `Co-Authored-By`
+4. **Regras**: convenções da stack documentadas em `.claude/PROJECT_REFERENCE.md` (e adaptadores acoplados), idioma do projeto (padrão pt-BR) e a política de atribuição de autoria em commits do projeto (referência do projeto ou `AGENTS.md`)
 5. **Commit** — mensagem no idioma configurado para o projeto (português brasileiro `pt-BR` por padrão na ausência de escolha)
 
 ### 4.3 Agrupamento de Tasks
@@ -100,7 +100,7 @@ Cada subagente recebe:
 Agrupar tasks relacionadas em um único subagente ao invés de muitos pequenos:
 
 - Reduz re-leitura de contexto (documentos de referência lidos uma vez)
-- Ex: "FASE 1 inteira" (~85 arquivos) em um subagente é mais eficiente que 8 separados
+- Ex.: uma fase inteira num único subagente costuma gastar menos contexto do que a mesma fase dividida em vários subagentes pequenos
 
 ### 4.4 Timetracking Automático via Diário
 

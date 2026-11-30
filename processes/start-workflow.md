@@ -24,7 +24,7 @@ Estes princípios moldam todos os fluxos abaixo. Detalhe e contexto em [`docs/ap
 7. **Cole o texto da task no prompt do subagente** em vez de mandá-lo ler um plano gigante — ele lê o arquivo inteiro e gasta contexto à toa.
 8. **Planeje um passo de integração explícito** entre fases paralelas com dependências cruzadas (worktrees são cópias isoladas; TODOs de uma fase não se resolvem na outra).
 9. **Dados mock devem passar nas regras de negócio do projeto** (validadores de CPF/CNPJ/email…). Cruze mock × validators no review.
-10. **Lint + typecheck ANTES da suíte de testes** — feedback de 3-12s contra 55-75s.
+10. **Lint + typecheck ANTES da suíte de testes**: costumam apontar erros antes de uma suíte longa terminar. Meça os tempos no seu projeto.
 11. **Dimensione modelo e esforço conforme a tarefa.** Respeite as preferências do usuário e use os critérios do Passo 1.5 para sugerir ajustes quando houver ganho claro.
 12. **Diário de implementação incremental, não retroativo** — atualize a cada entrega, não no fim.
 13. **Sincronize o tracker proativamente, não retroativamente** — crie/atualize work items durante a implementação.
@@ -105,7 +105,7 @@ Segue o workflow completo documentado em [`docs/workflow.md`](../docs/workflow.m
 > - **(a)** Usar módulo existente — qual?
 > - **(b)** Criar novo módulo — qual nome? (criado na estrutura de módulos do projeto)
 
-Se novo, criar a estrutura de pastas conforme a convenção do projeto (`docs/`, `domain/`, `data/`, `presentation/`).
+Se novo, criar a estrutura conforme a convenção de módulos registrada em `.claude/PROJECT_REFERENCE.md` (ex.: pastas por camada ou por domínio, mais `docs/`).
 
 ### A.2 — Spec
 

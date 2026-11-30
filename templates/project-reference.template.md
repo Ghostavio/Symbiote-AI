@@ -135,6 +135,7 @@ modules/<feature>/
 4. **Validação de dados:** (preencha: biblioteca de schemas/validadores)
 5. **Tratamento de erros e logs:** (preencha: estratégia de erros, logs estruturados sem dados sensíveis)
 6. **Convenções de nomeação:** (preencha: arquivos, símbolos, rotas, seletores `data-testid`)
+7. **Commits:** (preencha: formato da mensagem, idioma e política de atribuição de autoria, ex.: se o time aceita a linha `Co-Authored-By` que algumas ferramentas de IA acrescentam)
 
 ---
 
