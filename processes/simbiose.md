@@ -53,7 +53,7 @@ Alguns geradores criam o repositório git e já fazem um commit inicial, antes d
 
 ## Passo 3 — Instalar o kit no projeto novo
 
-Use o instalador do kit, `scripts/install-kit.py`. Ele fica no repositório do kit, roda com Python 3 e nunca sobrescreve nem apaga arquivos. Troque `<kit>` pela pasta do kit e `<projeto>` pela pasta do projeto recém-criado. Primeiro, o plano, que não grava nada:
+Use o instalador do kit, `scripts/install-kit.py`. Ele fica no repositório do kit e roda com Python 3. Nunca apaga arquivos e, sem `--atualizar`, não troca nenhum arquivo do projeto: só copia os novos e grava o próprio registro. Troque `<kit>` pela pasta do kit e `<projeto>` pela pasta do projeto recém-criado. Primeiro, o plano, que não grava nada:
 
 ```bash
 python3 <kit>/scripts/install-kit.py <projeto>

@@ -6,7 +6,8 @@ Sem --aplicar, o script só mostra o plano: o que é novo, o que já existe
 igual, o que está em conflito e o que fica para a fusão do processo
 integrar. Com --aplicar, copia só os arquivos novos e grava no projeto o
 registro de instalação (.symbiote-ai/instalacao.json), com o hash de cada
-arquivo que o kit instalou. Nunca sobrescreve e nunca apaga.
+arquivo que o kit instalou. Fora o registro, nunca troca um arquivo que já
+existe, e nunca apaga.
 
 Com --atualizar, o plano mostra também os arquivos que o projeto não mexeu e
 que mudaram no kit, e o --aplicar os troca. O arquivo intocado se prova pelo
@@ -249,12 +250,13 @@ Como funciona:
   Nunca apaga. Não existe opção de forçar.
 
   Sem --atualizar, o instalador não atualiza um kit já instalado: um arquivo
-  que já existe nunca é trocado. Com --atualizar, o --aplicar troca só os
-  arquivos que o projeto não mexeu e que mudaram no kit. O arquivo intocado
-  se prova pelo registro ou, num projeto sem registro, por uma versão que o
-  kit já publicou, lida no histórico do git do kit. Num kit sem histórico
-  (baixado em zip, ou clone raso), sem registro, o que difere fica como
-  conflito.
+  que já existe nunca é trocado, e só o registro é regravado quando muda.
+  Com --atualizar, o --aplicar troca só os arquivos que o projeto não mexeu
+  e que mudaram no kit. O arquivo intocado se prova pelo registro ou, num
+  projeto sem registro, por uma versão que o kit já publicou, lida no
+  histórico do git do kit. Num kit sem histórico (baixado em zip, ou clone
+  raso), sem registro, o que difere fica como conflito. Com um kit mais
+  antigo ou de outro ramo que o que gravou o registro, nada é trocado.
 
   Conflitos e fusões pendentes ficam para o processo integrar, com a sua
   aprovação. AGENTS.md, CLAUDE.md, GEMINI.md, as instruções do Copilot, as
@@ -264,7 +266,8 @@ Como funciona:
 
   Com registro, os adaptadores são os dele. Para mudar, liste com
   --adaptador todos os que o projeto deve ter e acrescente
-  --trocar-adaptadores.
+  --trocar-adaptadores. Sem registro, o padrão é nenhum, e o plano mostra
+  os adaptadores do kit que o projeto já tem.
 
   A lista do que vai para o projeto fica em scripts/install-manifest.json.
 

@@ -1671,6 +1671,26 @@ class UpdateDocsTests(unittest.TestCase):
             self.assertIn("--atualizar --aplicar", half)
             self.assertIn(RECORD, half)
 
+    def test_the_texts_say_exactly_what_the_installer_replaces(self):
+        # Sem --atualizar, o instalador regrava o próprio registro; com --atualizar, troca os atualizáveis.
+        for path, old in (
+            ("README.md", "nunca sobrescreve nem atualiza um kit já instalado"),
+            ("README.en.md", "never overwrites a file or updates an already installed kit"),
+            ("processes/simbiose.md", "nunca sobrescreve nem apaga arquivos"),
+            ("scripts/README.md", "Se nada foi instalado, ele não é criado"),
+            ("scripts/README.md", "Sem `--atualizar`, nunca sobrescreve. "),
+        ):
+            with self.subTest(path=path, old=old):
+                self.assertNotIn(old, self.text(path))
+        for path, new in (
+            ("README.md", "fora o próprio registro"),
+            ("README.en.md", "apart from its own record"),
+            ("processes/simbiose.md", "sem `--atualizar`, não troca nenhum arquivo do projeto"),
+            ("scripts/README.md", "copia um arquivo ou encontra um igual ao do kit"),
+        ):
+            with self.subTest(path=path, new=new):
+                self.assertIn(new, self.text(path))
+
     def test_contributing_reserves_the_record_folder_in_both_halves(self):
         portuguese, english = self.text("CONTRIBUTING.md").split("\n# Contributing", 1)
         self.assertIn("`.symbiote-ai/`", self.section_in(portuguese, "### Lista de instalação"))
