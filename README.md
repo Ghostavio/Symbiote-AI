@@ -98,8 +98,8 @@ Symbiote-AI/
 ├── i18n/                         ← manifesto multilíngue (i18n.json) e guias traduzidos (ex.: en/)
 ├── templates/                    ← spec-template, story.template, project-reference (template), convencoes-work-items.exemplo
 ├── docs/                         ← workflow, discovery (modelo a preencher), e2e, integracoes, processo-work-items, aprendizados
-├── scripts/                      ← validador (`validate-kit.py`) e timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
-└── tests/                        ← testes automatizados do validador, adaptadores, i18n e scripts de timesync
+├── scripts/                      ← validador (`validate-kit.py`), instalador (`install-kit.py` e `install-manifest.json`) e timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
+└── tests/                        ← testes automatizados do validador, do instalador, dos adaptadores, do i18n e dos scripts de timesync
 ```
 
 ## Ferramentas e integrações
@@ -115,7 +115,7 @@ Symbiote-AI/
 
 ## Validação local
 
-Para validar paridade de wrappers, links internos, scripts shell, adaptadores, contagem de H2/links recíprocos em `i18n/` e testes unitários:
+Para validar paridade de wrappers, links internos, scripts shell, adaptadores, contagem de H2/links recíprocos em `i18n/`, a classificação de cada arquivo na lista de instalação (`scripts/install-manifest.json`) e testes unitários:
 
 ```bash
 python3 -B scripts/validate-kit.py
