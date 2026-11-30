@@ -82,8 +82,7 @@ Symbiote-AI/
 │   ├── settings.json             ← permissões
 │   ├── skills/<skill>/SKILL.md
 │   └── integrations/
-│       ├── timetracking/         ← wrapper 7pace+Clockify (com .env.example, sem .env)
-│       └── clockify-mcp/         ← (opcional, não vem no kit) criada pelo git clone do MCP do Clockify
+│       └── timetracking/         ← wrapper 7pace+Clockify (com .env.example, sem .env)
 ├── .cursor/
 │   ├── settings.json             ← preferências mínimas do editor (formatação/lint ficam a cargo do projeto)
 │   └── rules/<skill>.mdc         ← wrappers Cursor (+ PROJECT-REFERENCE-md.mdc)
