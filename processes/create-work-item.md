@@ -119,8 +119,10 @@ Perguntar ao usuário:
 Pedir o ID ou URL e validar pelo conector configurado. Para Jira e outros boards, use a operação equivalente da [matriz de ferramentas](../ai-tools-matrix.md). Exemplo para Azure DevOps:
 
 ```
-mcp__azure-devops__wit_get_work_item({ project: "<AZURE_PROJECT>", id: [ID] })
+mcp__azure-devops__wit_work_item({ action: "get", project: "<AZURE_PROJECT>", id: [ID] })
 ```
+
+> Os exemplos de Azure DevOps seguem os nomes da lista de ferramentas do [MCP do Azure DevOps](https://github.com/microsoft/azure-devops-mcp/blob/main/docs/TOOLSET.md) (`wit_work_item`, `wit_work_item_write` e `wit_work_item_link_write`, com o parâmetro `action`). Versões antigas do MCP usavam outros nomes, como `wit_get_work_item`. Vale o que a sua ferramenta de IA lista.
 
 Confirmar título, tipo, parent e estado com o usuário antes de prosseguir.
 
@@ -146,7 +148,8 @@ Perguntar **uma pergunta por vez**, numerando:
 Use os campos e operações do board. Os exemplos abaixo são de Azure DevOps. Inclua `Microsoft.VSTS.Common.AcceptanceCriteria` apenas quando o campo existir no tipo configurado.
 
 ```
-mcp__azure-devops__wit_create_work_item({
+mcp__azure-devops__wit_work_item_write({
+  action: "create",
   project: "<AZURE_PROJECT>",
   workItemType: "[tipo]",
   fields: [
@@ -167,7 +170,9 @@ mcp__azure-devops__wit_create_work_item({
 Quando fizer parte do fluxo do time, crie também as tarefas antecipadas e as tarefas padrão da convenção como filhas ou vinculadas. Exemplo para Azure DevOps:
 
 ```
-mcp__azure-devops__wit_add_child_work_items({
+mcp__azure-devops__wit_work_item_write({
+  action: "add_child",
+  project: "<AZURE_PROJECT>",
   parentId: [US criada],
   workItemType: "Task",
   items: [
@@ -178,12 +183,15 @@ mcp__azure-devops__wit_add_child_work_items({
 })
 ```
 
-Para conectar US a Feature pai (se a US foi criada solta):
+Para ligar uma US já criada a uma Feature pai, use um vínculo do tipo `parent` na US. O `add_child` cria itens novos e não serve para ligar itens existentes.
 
 ```
-mcp__azure-devops__wit_add_child_work_items({
-  parentId: [Feature ID],
-  childIds: [US criada]
+mcp__azure-devops__wit_work_item_link_write({
+  action: "link",
+  project: "<AZURE_PROJECT>",
+  updates: [
+    { id: [US criada], linkToId: [Feature ID], type: "parent" }
+  ]
 })
 ```
 
