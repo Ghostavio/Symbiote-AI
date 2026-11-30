@@ -127,3 +127,42 @@ class ClockifySyncTests(unittest.TestCase):
         self.assertIn("@-", result.curl_args.splitlines())
         self.assertEqual(result.curl_stdin, f"X-Api-Key: {token}\n")
         self.assertNotIn(token, result.stdout + result.stderr)
+
+    def test_exported_values_win_over_dotenv(self):
+        result = self.run_sync(
+            201, '{"id":"synthetic-entry"}',
+            dotenv=(
+                "CLOCKIFY_API_TOKEN=token-do-dotenv\n"
+                "CLOCKIFY_WORKSPACE_ID=workspace-do-dotenv\n"
+                "CLOCKIFY_PROJECT_ID=projeto-do-dotenv\n"
+            ),
+            env_overrides={
+                "CLOCKIFY_API_TOKEN": "token-do-shell",
+                "CLOCKIFY_WORKSPACE_ID": "workspace-do-shell",
+                "CLOCKIFY_PROJECT_ID": "projeto-do-shell",
+            },
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.curl_stdin, "X-Api-Key: token-do-shell\n")
+        self.assertIn("/workspaces/workspace-do-shell/", result.curl_args)
+        self.assertIn('"projectId": "projeto-do-shell"', result.curl_args)
+        self.assertNotIn("dotenv", result.curl_args + result.curl_stdin)
+
+    def test_dotenv_fills_values_missing_from_the_shell(self):
+        result = self.run_sync(
+            201, '{"id":"synthetic-entry"}',
+            dotenv=(
+                "CLOCKIFY_API_TOKEN=token-do-dotenv\n"
+                "CLOCKIFY_WORKSPACE_ID=workspace-do-dotenv\n"
+                "CLOCKIFY_PROJECT_ID=projeto-do-dotenv\n"
+            ),
+            env_overrides={
+                "CLOCKIFY_API_TOKEN": "token-do-shell",
+                "CLOCKIFY_WORKSPACE_ID": None,
+                "CLOCKIFY_PROJECT_ID": None,
+            },
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.curl_stdin, "X-Api-Key: token-do-shell\n")
+        self.assertIn("/workspaces/workspace-do-dotenv/", result.curl_args)
+        self.assertIn('"projectId": "projeto-do-dotenv"', result.curl_args)

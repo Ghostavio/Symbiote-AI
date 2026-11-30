@@ -5,18 +5,26 @@
 # Chamado pelo wrapper sync.sh desta pasta. Também pode ser
 # usado diretamente.
 #
-# Requer: .env no mesmo diretório com CLOCKIFY_API_TOKEN,
-#         CLOCKIFY_WORKSPACE_ID e CLOCKIFY_PROJECT_ID.
+# Lê CLOCKIFY_API_TOKEN, CLOCKIFY_WORKSPACE_ID e CLOCKIFY_PROJECT_ID
+# do ambiente. O .env do mesmo diretório, se existir, completa o que
+# não estiver exportado no shell. O que está exportado vale mais.
 # ============================================================
 
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-# Carregar credenciais
+# Carregar o .env sem passar por cima do que já está exportado no shell
 if [[ -f "$SCRIPT_DIR/.env" ]]; then
+  SHELL_CLOCKIFY_API_TOKEN="${CLOCKIFY_API_TOKEN:-}"
+  SHELL_CLOCKIFY_WORKSPACE_ID="${CLOCKIFY_WORKSPACE_ID:-}"
+  SHELL_CLOCKIFY_PROJECT_ID="${CLOCKIFY_PROJECT_ID:-}"
   set -a
   source "$SCRIPT_DIR/.env"
   set +a
+  CLOCKIFY_API_TOKEN="${SHELL_CLOCKIFY_API_TOKEN:-${CLOCKIFY_API_TOKEN:-}}"
+  CLOCKIFY_WORKSPACE_ID="${SHELL_CLOCKIFY_WORKSPACE_ID:-${CLOCKIFY_WORKSPACE_ID:-}}"
+  CLOCKIFY_PROJECT_ID="${SHELL_CLOCKIFY_PROJECT_ID:-${CLOCKIFY_PROJECT_ID:-}}"
+  unset SHELL_CLOCKIFY_API_TOKEN SHELL_CLOCKIFY_WORKSPACE_ID SHELL_CLOCKIFY_PROJECT_ID
 fi
 
 # --- Parse argumentos ---
