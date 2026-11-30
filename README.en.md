@@ -155,6 +155,10 @@ These components are not bundled because they carry separate licenses. Install t
 - **Kiro for Claude Code** (https://github.com/notdp/kiro-for-cc), AGPL-3.0 license: provides the "kfc" spec agents and document-driven spec workflow.
 - **SonarSource CLI secrets hook** (https://github.com/SonarSource/sonarqube-cli), LGPL-3.0 license: blocks reading files with detected secrets. To enable it, run the `sonar` CLI integration command in your project (see its repository documentation).
 
+## Acknowledgments
+
+Four of the kit's ideas were seen together in the [chassi](https://github.com/luizreverso/chassi) project: the installer that does not overwrite existing files, the cold review of the spec, the explicit automation policy, and the diff scope-drift check. The cold review and the scope-drift check come, in turn, from the Elephant-Goldfish pattern, published at [google/elephant-goldfish-model](https://github.com/google/elephant-goldfish-model). Everything in Symbiote-AI was written from scratch, without copying code or text from these projects.
+
 ## License
 
 Apache License 2.0. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
