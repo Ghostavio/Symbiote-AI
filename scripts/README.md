@@ -1,4 +1,4 @@
-# Scripts: registro de horas no 7pace e instalador do kit
+# Scripts: registro de horas no 7pace, instalador do kit e checagem de escopo
 
 ## sync-7pace.sh
 
@@ -135,7 +135,7 @@ A fusão pendente vale para `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copi
 
 O `install-manifest.json` classifica cada arquivo rastreado do kit em uma, e só uma, destas listas:
 
-- `install`: vai para o projeto (processos, invólucros das ferramentas, `AGENTS.md`, `GEMINI.md`, a referência do projeto, as configurações das ferramentas, os modelos, os documentos de `docs/` e os scripts de horas);
+- `install`: vai para o projeto (processos, invólucros das ferramentas, `AGENTS.md`, `GEMINI.md`, a referência do projeto, as configurações das ferramentas, os modelos, os documentos de `docs/`, os scripts de horas e a checagem de escopo);
 - `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, o validador e o próprio instalador);
 - `adapters`: os adaptadores, que só entram quando escolhidos com `--adaptador`.
 
@@ -168,3 +168,72 @@ O validador fica no kit porque confere a montagem do próprio kit. Num projeto q
 
 O código não diz quantos arquivos faltam copiar. Com `--json`, o `contagem.novo` do plano diz quantos o `--aplicar` copiaria. O código 3 continua depois da fusão, porque o instalador não sabe se ela foi feita: num projeto com `.gitignore`, ou com um `AGENTS.md` diferente do kit, ele aparece sempre. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
 
+## Checagem de escopo (`check-scope.py`)
+
+O `check-scope.py` compara os arquivos que mudaram com a lista de arquivos da story ou do plano. Ele mostra os arquivos mudados que estão fora da lista e os itens da lista que ninguém tocou. Vai para o projeto que adota o kit, e o [`phase-code-review`](../processes/phase-code-review.md) o roda quando a story tem a lista. Roda com Python 3, só com a biblioteca padrão, e precisa do git.
+
+### Uso
+
+Os comandos rodam na raiz do repositório do projeto. De outra pasta, acrescente `--repo <pasta do repositório>`.
+
+```bash
+# Os commits do ramo desde a base
+python3 scripts/check-scope.py <story ou plano> --base main
+
+# Também o que ainda não foi commitado
+python3 scripts/check-scope.py <story ou plano> --base main --nao-commitados
+
+# Saída estruturada, para scripts e agentes
+python3 scripts/check-scope.py <story ou plano> --base main --json
+```
+
+A `--base` é o ramo, a tag ou o commit de onde o trabalho saiu, e não tem padrão.
+
+### A lista que o script lê
+
+O script lê o campo **Arquivos a criar/editar:** do [modelo de story](../templates/story.template.md), com um item por caminho, entre crases, relativo à raiz do repositório:
+
+```markdown
+- **Arquivos a criar/editar:**
+  - `src/pedidos/cancelar.py`
+  - `src/pedidos/testes/`
+  - `docs/**/*.md`
+```
+
+- Uma pasta termina em `/` e cobre tudo dentro dela. Um item sem curinga que nomeia uma pasta que existe também conta como pasta.
+- `*` vale dentro de um trecho do caminho e não atravessa `/`, `?` vale um caractere e `**` vale qualquer número de pastas.
+- Só o primeiro trecho entre crases de cada item é o caminho. Um item sem crases, um marcador do modelo como `<caminho/do/arquivo>` e um caminho absoluto ou com `..` ficam de fora e aparecem nos avisos.
+- Num plano com várias listas, vale a união delas.
+- Maiúsculas e minúsculas contam.
+
+Se o arquivo não tem o campo, ou o campo não tem nenhum caminho entre crases, o script diz qual dos dois aconteceu e sai com o código 3.
+
+### O que conta como mudado
+
+- Sem opção, os arquivos que mudaram entre o último commit em comum da base com o HEAD e o HEAD, como em `git diff --name-only <base>...HEAD`. O que mudou só na base, depois que o ramo saiu dela, não conta.
+- Com `--nao-commitados`, também o que está no índice, o que mudou na árvore de trabalho e os arquivos novos que o `.gitignore` não ignora.
+- Um arquivo renomeado conta pelos dois caminhos, o antigo e o novo.
+- O próprio arquivo da story ou do plano, se mudou no ramo e não está na lista, aparece fora da lista.
+
+### O que a saída mostra
+
+| Seção | O que quer dizer |
+| --- | --- |
+| fora da lista | mudou e nenhum item da lista o cobre |
+| da lista e não tocados | item da lista que não cobre nenhum arquivo mudado |
+| na lista e mudados | mudou e algum item da lista o cobre |
+| avisos | itens que o script não leu, com o motivo |
+
+Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista. Quem decide é a pessoa. O script só informa: não desfaz nada e não muda arquivo, índice nem ramo. Ele roda o git sem as travas opcionais (`GIT_OPTIONAL_LOCKS=0`), para que nenhum comando regrave o índice.
+
+### Códigos de saída
+
+| Código | Quando |
+| --- | --- |
+| 0 | nenhum arquivo mudado fora da lista; pode haver item da lista não tocado |
+| 1 | há arquivo mudado fora da lista |
+| 2 | erro de uso: story, pasta ou base que não existe, pasta fora de um repositório git ou git indisponível |
+| 3 | a story não tem o campo, ou o campo não tem nenhum caminho entre crases |
+| 130 | interrompido com Ctrl-C |
+
+Com `--json`, a saída traz `lista`, `mudados`, `na_lista`, `fora_da_lista`, `nao_tocados`, `avisos`, `lista_encontrada`, `motivo` e `codigo_saida`. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
