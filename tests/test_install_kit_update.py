@@ -1655,6 +1655,10 @@ class UpdateDocsTests(unittest.TestCase):
         update = self.section("processes/integrar.md", "## Atualizar um projeto que já tem o kit")
         for word in ("--atualizar", "--aplicar", "aprovação", "Política de automação", "trecho a trecho", "registro de instalação"):
             self.assertIn(word, update)
+        # O --aplicar monta o plano de novo: o kit e o projeto não podem mudar depois da aprovação.
+        for word in ("entre o plano e o `--aplicar`", "confira o resumo do `--aplicar` com o plano aprovado"):
+            self.assertIn(word, update)
+        self.assertIn("entre o plano e o `--aplicar`", self.section("processes/integrar.md", "## Passo 4 — Aplicar (após aprovação)"))
         self.assertIn("atualizar-um-projeto-que-já-tem-o-kit", self.section("processes/integrar.md", "## Passo 1 — Detectar o contexto do projeto"))
 
     def test_simbiose_routes_a_project_that_has_the_kit_to_the_update(self):
