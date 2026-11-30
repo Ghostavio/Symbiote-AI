@@ -1266,5 +1266,100 @@ class ZipOfTheRealKitTests(unittest.TestCase):
         self.assertIn("histórico", files["docs/e2e.md"]["motivo"])
 
 
+class UpdateDocsTests(unittest.TestCase):
+    """Os textos explicam o registro e o modo de atualizar."""
+
+    ROOT = REPO_ROOT
+
+    def text(self, path):
+        return (self.ROOT / path).read_text(encoding="utf-8")
+
+    def section(self, path, heading):
+        import re
+
+        text = self.text(path)
+        found = re.search(rf"^{re.escape(heading)}\n(.*?)(?=^#{{2,3}} |\Z)", text, re.DOTALL | re.MULTILINE)
+        self.assertIsNotNone(found, f"{path}: seção '{heading}' não encontrada")
+        return found.group(1)
+
+    def test_readmes_show_how_to_update_a_project(self):
+        for path, apply_heading, update_heading in (
+            ("README.md", "### Aplicar o kit a um projeto", "### Atualizar um projeto que já tem o kit"),
+            ("README.en.md", "### Apply the kit to a project", "### Update a project that already has the kit"),
+        ):
+            with self.subTest(path=path):
+                import re
+
+                self.assertIn(RECORD, self.section(path, apply_heading))
+                update = self.section(path, update_heading)
+                self.assertRegex(update, r"python3 scripts/install-kit\.py \S+ --atualizar +#")
+                self.assertRegex(update, r"python3 scripts/install-kit\.py \S+ --atualizar --aplicar +#")
+                self.assertIn("integrar", update)
+                self.assertTrue(re.search(r"\bzip\b", update))
+
+    def test_kit_only_lists_cite_the_installer_and_the_install_list(self):
+        for path, heading, words in (
+            ("README.md", "### Aplicar o kit a um projeto", ("o próprio instalador", "a lista de instalação")),
+            ("README.en.md", "### Apply the kit to a project", ("the installer itself", "the install list")),
+            ("processes/simbiose.md", "## Passo 3 — Instalar o kit no projeto novo", ("o próprio instalador", "a lista de instalação")),
+            ("scripts/README.md", "### A lista de instalação", ("o próprio instalador", "esta lista")),
+        ):
+            for word in words:
+                with self.subTest(path=path, word=word):
+                    self.assertIn(word, self.section(path, heading))
+
+    def test_scripts_readme_documents_the_record_and_the_update_mode(self):
+        text = self.text("scripts/README.md")
+        installer_part = text.split("## Instalador do kit", 1)[1].split("\n## ", 1)[0]
+        usage = self.section_in(installer_part, "### Uso")
+        self.assertIn("--atualizar --aplicar", usage)
+        states = self.section_in(installer_part, "### O que o plano mostra")
+        for state in ("atualizável", "personalizado", "removido pelo projeto", "saiu do kit"):
+            self.assertIn(f"| {state} |", states)
+        record = self.section_in(installer_part, "### O registro de instalação")
+        for word in (RECORD, "formato", "SHA-256", "CRLF", "código 2", "--trocar-adaptadores"):
+            self.assertIn(word, record)
+        update = self.section_in(installer_part, "### O modo de atualizar")
+        for word in ("Pelo registro", "Pelo histórico do kit", "zip", "clone raso", "nem regrava o índice"):
+            self.assertIn(word, update)
+        codes = self.section_in(installer_part, "### Códigos de saída")
+        self.assertIn("registro de instalação ilegível", codes)
+        self.assertIn("atualizáveis a trocar", codes)
+        guarantees = self.section_in(installer_part, "### Garantias")
+        self.assertNotIn("Não atualiza um kit já instalado", guarantees)
+        self.assertIn("Nunca apaga", guarantees)
+
+    def test_integrar_has_the_update_procedure(self):
+        update = self.section("processes/integrar.md", "## Atualizar um projeto que já tem o kit")
+        for word in ("--atualizar", "--aplicar", "aprovação", "Política de automação", "trecho a trecho", "registro de instalação"):
+            self.assertIn(word, update)
+        self.assertIn("atualizar-um-projeto-que-já-tem-o-kit", self.section("processes/integrar.md", "## Passo 1 — Detectar o contexto do projeto"))
+
+    def test_simbiose_routes_a_project_that_has_the_kit_to_the_update(self):
+        text = self.text("processes/simbiose.md")
+        self.assertIn("integrar.md#atualizar-um-projeto-que-já-tem-o-kit", text)
+        self.assertIn(RECORD, self.section("processes/simbiose.md", "## Passo 3 — Instalar o kit no projeto novo"))
+
+    def test_security_says_how_a_fix_reaches_a_project(self):
+        text = self.text("SECURITY.md")
+        self.assertNotIn("Rodar o instalador de novo não basta", text)
+        self.assertNotIn("Running the installer again is not enough", text)
+        portuguese, english = text.split("\n# Security policy", 1)
+        for half in (portuguese, english):
+            self.assertIn("--atualizar --aplicar", half)
+            self.assertIn(RECORD, half)
+
+    def test_contributing_reserves_the_record_folder_in_both_halves(self):
+        portuguese, english = self.text("CONTRIBUTING.md").split("\n# Contributing", 1)
+        self.assertIn("`.symbiote-ai/`", self.section_in(portuguese, "### Lista de instalação"))
+        self.assertIn("`.symbiote-ai/`", self.section_in(english, "### Install list"))
+
+    def section_in(self, text, heading):
+        start = text.index(heading)
+        rest = text[start + len(heading) :]
+        end = min((rest.find(mark) for mark in ("\n## ", "\n### ") if rest.find(mark) >= 0), default=len(rest))
+        return rest[:end]
+
+
 if __name__ == "__main__":
     unittest.main()
