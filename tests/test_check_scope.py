@@ -534,6 +534,59 @@ class CheckTests(unittest.TestCase):
             self.assertEqual(snapshot(repo.root), before)
             self.assertEqual(repo.git("status", "--porcelain=v1", "-uall"), status_before)
 
+    def test_names_with_accents_and_spaces_links_and_submodules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            library = FakeRepo(Path(tmp) / "biblioteca")
+            library.write("lib.py", "x\n")
+            library.commit("biblioteca")
+            repo.git("-c", "protocol.file.allow=always", "submodule", "add", "-q", str(library.root), "vendor/sub")
+            repo.write("src/pedidos/coração.py", "x\n")
+            repo.write("src/nome com espaço.py", "x\n")
+            try:
+                os.symlink("src/pedidos", repo.root / "linkdir")
+            except OSError as exc:
+                self.skipTest(f"links simbólicos indisponíveis: {exc}")
+            repo.commit("nomes difíceis")
+            listed = "`src/outro.py`\n  - `src/pedidos/coração.py`\n  - `src/nome com espaço.py`\n" + (
+                "  - `linkdir`\n  - `vendor/sub`\n  - `.gitmodules`"
+            )
+            story.write_text(STORY_TEMPLATE.replace("`docs/*.md`", listed), encoding="utf-8")
+            code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root), "--json")
+            data = json.loads(out)
+            expected = [
+                ".gitmodules",
+                "linkdir",
+                "src/nome com espaço.py",
+                "src/outro.py",
+                "src/pedidos/cancelar.py",
+                "src/pedidos/coração.py",
+                "src/pedidos/testes/test_cancelar.py",
+                "vendor/sub",
+            ]
+            self.assertEqual(data["mudados"], expected)
+            self.assertEqual(data["fora_da_lista"], [])
+            self.assertEqual(data["nao_tocados"], [])
+            self.assertEqual(code, checker.EXIT_OK)
+
+    def test_git_variables_from_a_hook_do_not_point_to_another_repository(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            other = FakeRepo(Path(tmp) / "outro")
+            other.write("README.md", "outro\n")
+            other.commit("outro")
+            hook_env = {
+                "GIT_DIR": str(other.root / ".git"),
+                "GIT_WORK_TREE": str(other.root),
+                "GIT_INDEX_FILE": str(other.root / ".git" / "index"),
+            }
+            with mock.patch.dict(os.environ, hook_env):
+                code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root), "--json")
+            data = json.loads(out)
+            self.assertEqual(Path(data["repositorio"]).resolve(), repo.root.resolve())
+            self.assertEqual(data["fora_da_lista"], ["src/outro.py"])
+            self.assertEqual(code, checker.EXIT_OUT_OF_SCOPE)
+
 
 class NoListTests(unittest.TestCase):
     def test_story_without_the_field_says_so_and_uses_its_own_exit_code(self):
@@ -602,6 +655,34 @@ class ErrorTests(unittest.TestCase):
             code, _, err = run_cli(str(story), "--base", "main", "--repo", str(Path(tmp) / "nao-existe"))
             self.assertEqual(code, checker.EXIT_ERROR)
             self.assertIn("nao-existe", err)
+
+    def test_a_base_that_looks_like_an_option_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            for base in ("--output=x", "-p", " "):
+                code, _, err = run_cli(str(story), f"--base={base}", "--repo", str(repo.root))
+                self.assertEqual(code, checker.EXIT_ERROR, base)
+                self.assertIn("base inválida", err)
+            self.assertEqual(sorted(path.name for path in repo.root.iterdir()), [".git", "README.md", "src"])
+
+    def test_repository_without_any_commit_is_a_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = FakeRepo(Path(tmp) / "vazio")
+            story = Path(tmp) / "story.md"
+            story.write_text(STORY_TEMPLATE, encoding="utf-8")
+            code, out, err = run_cli(str(story), "--base", "main", "--repo", str(repo.root), "--json")
+            self.assertEqual(code, checker.EXIT_ERROR)
+            self.assertIn("ainda não tem commit", json.loads(out)["erro"])
+            self.assertIn("ainda não tem commit", err)
+
+    def test_ctrl_c_has_its_own_exit_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, story = repo_with_branch(tmp)
+            with mock.patch.object(checker, "check", side_effect=KeyboardInterrupt):
+                code, out, err = run_cli(str(story), "--base", "main", "--json")
+            self.assertEqual(code, checker.EXIT_INTERRUPTED)
+            self.assertEqual(json.loads(out)["codigo_saida"], checker.EXIT_INTERRUPTED)
+            self.assertIn("interrompido", err)
 
     def test_base_is_required(self):
         with tempfile.TemporaryDirectory() as tmp:
