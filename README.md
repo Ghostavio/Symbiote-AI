@@ -6,21 +6,20 @@
 
 O Symbiote-AI é um kit para equipes que programam com agentes de IA. Ele faz o agente cuidar também do que fica em volta do código: levantar requisitos com você, documentar, revisar, testar, manter o board e as horas em dia e abrir o PR, sempre pelas regras de automação da sua equipe.
 
-Funciona em projetos novos ou existentes, nativamente com **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor** e **VSCode + Copilot**, e usa o [Superpowers](https://github.com/obra/superpowers), um pacote de skills de processo para agentes que se instala à parte. O fluxo completo gasta bem mais tokens do que pedir o código direto: veja [Quanto custa em tokens](#quanto-custa-em-tokens). Para testar, vá a [Experimente](#experimente).
+Funciona em projetos novos ou existentes, nativamente com **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor** e **VSCode + Copilot**, e usa o [Superpowers](https://github.com/obra/superpowers), um pacote de skills instalado à parte. O fluxo completo gasta bem mais tokens do que pedir o código direto ([custo](#quanto-custa-em-tokens)). Para testar, vá a [Experimente](#experimente).
 
 > O kit é um conjunto de processos em Markdown que o agente lê e segue, com invólucros finos para cada ferramenta de IA, um validador de consistência e scripts de apoio. O core é **neutro de stack**, os dados específicos de projeto usam **placeholders** (`<...>`) e especializações por tecnologia vivem como **adaptadores opcionais** em [`adapters/`](adapters/README.md).
 
 ## O que a equipe ganha
 
-- **"Pronto" com evidência, não só com código.** Cada fase passa por revisão e testes antes da próxima, e o agente mostra as verificações que rodou e as que não pôde rodar. Em projeto web com o Playwright MCP, ele reproduz bugs e confere ajustes de tela no navegador.
-- **Requisitos antes do código.** A spec, o design e o plano ficam escritos, no repositório ou na plataforma de documentação da equipe, que você escolhe com a skill [`docs-target`](processes/docs-target.md). Um leitor sem o histórico da conversa revisa a spec e aponta lacunas antes da implementação.
-- **Histórico do trabalho.** O diário de implementação, o post-mortem dos bugs tratados no fluxo de bug, o relatório final e os aprendizados guardam o que se decidiu e por quê.
-- **Board e horas em dia durante o trabalho.** Quando o projeto usa board e registro de horas, o agente atualiza os dois a cada fase, com os horários do diário, em vez de reconstruí-los no fim a partir dos commits.
-- **O mesmo processo nas ferramentas suportadas.** Os passos não mudam ao trocar de ferramenta. Muda o mecanismo: onde não há subagentes, como no VSCode + Copilot, o trabalho roda na sessão principal ([matriz de ferramentas](ai-tools-matrix.md#convenções-equivalentes--sub-agents--sub-tasks)).
+- **"Pronto" com evidência.** O agente diz que terminou e, no teste, não funciona? Aqui cada fase passa por revisão e testes, e o agente mostra o que verificou e o que não pôde verificar.
+- **Requisitos antes do código.** Spec, design e plano ficam escritos, e um leitor sem o histórico da conversa revisa a spec.
+- **Histórico do trabalho.** Diário, post-mortem do fluxo de bug, relatório final e aprendizados guardam o porquê das decisões.
+- **Board e horas em dia.** Quando o projeto usa, o agente atualiza os dois a cada fase.
 
 ## Do pedido ao PR
 
-Skills do kit conduzem os passos: são roteiros em Markdown que o agente segue. Você chama só a primeira, `start-workflow` (por exemplo, `/start-workflow` no Claude Code), e ela aciona as outras quando chega a vez delas.
+Você chama só a skill `start-workflow` (`/start-workflow` no Claude Code), e ela aciona as outras.
 
 ```mermaid
 flowchart TD
@@ -43,30 +42,30 @@ flowchart TD
     express -.->|"se houver PR"| pr
 ```
 
-1. **Escolher o fluxo.** O [`start-workflow`](processes/start-workflow.md) pergunta o tipo de trabalho: feature nova, bug, follow-up / polimento, refatoração, testes, Express ou sessão livre. Se o pedido já deixa isso claro, ele segue direto. Uma mudança pequena e de baixo risco vai pelo Fluxo Express, feita e verificada na própria sessão.
-2. **Ligar a tarefa ao board.** O [`create-work-item`](processes/create-work-item.md) pergunta se já existe um item, se é para criar um no padrão da equipe ou se o trabalho segue sem item, registrado só no diário de implementação.
-3. **Especificar com você.** Numa feature nova, o [`spec-builder`](processes/spec-builder.md) faz uma pergunta por vez e preenche o [modelo de spec](templates/spec-template.md). Se houver design no Figma, o [`figma-requirements`](processes/figma-requirements.md) levanta os requisitos antes. Na revisão fria, um leitor sem o histórico da conversa lê só a spec e aponta lacunas. Num bug, em vez de spec e plano, o agente coleta os dados com você, reproduz o problema, corrige com um teste que cobre o caso e escreve o post-mortem.
-4. **Planejar.** O agente estuda o código (discovery), discute as decisões com você (brainstorm) e escreve o design técnico e o plano em fases. Cada tarefa do plano segue o [modelo de story](templates/story.template.md), pronta para entregar a um subagente, um agente auxiliar com contexto próprio. Detalhes em [`docs/workflow.md`](docs/workflow.md).
-5. **Implementar em fases.** Subagentes implementam as tarefas, em paralelo quando não mexem nos mesmos arquivos e a ferramenta permite. A cada fase, o agente anota no diário de implementação as decisões e os horários de início e fim e, quando o projeto usa board e registro de horas, atualiza o item e lança as horas sem deixar para o fim. Ao fim da última fase, ele escreve o relatório final com o que ficou pendente.
-6. **Revisar e testar cada fase.** O [`phase-code-review`](processes/phase-code-review.md) compara a entrega com a spec e o plano, roda lint, checagem de tipos e testes e corrige o que está no escopo autorizado. O resto vem para você decidir, como um arquivo mudado fora da lista da tarefa, quando ela traz essa lista. Em projeto web com o Playwright MCP, o agente abre a página no navegador para reproduzir bugs e conferir ajustes de tela. Sem a ferramenta, ele avisa que não pôde conferir. Os testes de ponta a ponta (E2E) seguem o guia [`docs/e2e.md`](docs/e2e.md) quando o projeto usa Playwright.
-7. **Polir, se você quiser.** Numa sessão nova, no fluxo Follow-up / Polimento, o agente retoma o que o relatório final deixou pendente, como lacunas, bugs, melhorias e dívida técnica, antes do PR.
-8. **Abrir o PR.** O agente abre o PR com o link do item e segue o fluxo de revisão que a equipe registrou. No fim da sessão, se o projeto registra horas, lança as que ainda faltavam pelo [`timesync`](processes/timesync.md), que tem integração pronta para 7pace e Clockify.
+1. **Escolher o fluxo.** O [`start-workflow`](processes/start-workflow.md) define com você o tipo de trabalho. Mudança pequena e de baixo risco vai pelo Fluxo Express.
+2. **Ligar a tarefa ao board.** O [`create-work-item`](processes/create-work-item.md) vincula um item existente, cria um novo ou segue sem item.
+3. **Especificar com você.** Numa feature nova, o [`spec-builder`](processes/spec-builder.md) monta a spec, uma pergunta por vez. Num bug, o agente reproduz o problema, corrige com teste e escreve o post-mortem.
+4. **Planejar.** O agente estuda o código (discovery), discute decisões com você (brainstorm) e escreve o design técnico e o [plano em fases](docs/workflow.md#3-etapas-do-processo).
+5. **Implementar em fases.** [Subagentes](docs/workflow.md#4-implementação-com-subagentes), quando a ferramenta tem, implementam as tarefas, em paralelo quando possível. O agente atualiza o diário a cada fase.
+6. **Revisar cada fase.** O [`phase-code-review`](processes/phase-code-review.md) roda lint e testes, corrige o que está no escopo e traz o resto para você. Em projeto web com o Playwright MCP, o agente confere no navegador.
+7. **Polir, se você quiser.** Numa sessão nova, o agente retoma o que o relatório final deixou pendente ([Follow-up / Polimento](processes/start-workflow.md#fluxo-c-follow-up--polimento)).
+8. **Abrir o PR.** O agente abre o PR com o link do item. Se o projeto registra horas, o [`timesync`](processes/timesync.md) lança as que faltam.
 
-Commit, push, PR, merge, deploy, exclusões, mudança de estado no board e registro de horas seguem a [política de automação](templates/project-reference.template.md#política-de-automação) do projeto. Para cada ação, ela diz quem faz: só a pessoa, o agente depois de confirmação ou o agente sozinho. Por padrão, o agente pede confirmação antes de commit, push, PR e lançamento de horas, e deixa com você mesclar, publicar, apagar ramos ou dados e mudar o estado dos itens. A equipe ajusta cada ação na referência do projeto.
+Por padrão, o agente pede confirmação antes de commit, push, PR e lançamento de horas, e deixa com você mesclar, publicar, apagar e mudar o estado dos itens. A equipe ajusta isso na [política de automação](templates/project-reference.template.md#política-de-automação) do projeto.
 
 ## Quanto custa em tokens
 
-O Symbiote-AI consome bem mais tokens do que pedir o código direto ao agente. Antes da primeira linha de código, o agente lê o projeto e escreve spec, discovery, brainstorm, design técnico e plano. Cada subagente relê os documentos de referência, e cada fase passa por revisão e testes. O kit não mede esse consumo nem o registra por tarefa. Se a sua ferramenta de IA mostra o uso, acompanhe-o na primeira feature.
+Escrever spec, design e plano, e revisar e testar cada fase, gasta bem mais tokens do que pedir o código direto. O kit não mede nem registra esse consumo.
 
-Você controla o gasto em cinco pontos:
+Para dosar o gasto:
 
-- **Fluxo Express para mudança pequena.** Sem spec, design, plano nem subagentes. Escolha pelo risco, pelo escopo e pela facilidade de reverter, não só pelo número de arquivos. O fluxo completo é para escopo ambíguo, dependências entre fases, alto impacto ou decisões de design em aberto ([`start-workflow`](processes/start-workflow.md#express-vs-completo--como-escolher)).
-- **Esforço e modelo pela tarefa.** O kit usa quatro níveis de esforço (`low`, `medium`, `high`, `max`), com `medium` como padrão, e sugere outro nível quando a tarefa pede: `low` para tarefa mecânica, `high` ou `max` só quando o risco justifica. Um modelo mais econômico pode fazer a primeira passagem, e um mais capaz revisa e refina ([Passo 1.5](processes/start-workflow.md#passo-15--esforço-e-seleção-de-modelo)).
-- **Revisão do tamanho do risco.** Uma mudança pequena e reversível se revisa na própria sessão. A revisão independente fica para o que tem alto impacto ([`phase-code-review`](processes/phase-code-review.md)).
-- **Polimento só quando faltar algo.** A sessão de Follow-up / Polimento é opcional.
-- **`ultracode` só se você quiser.** No Claude Code, numa tarefa de alta complexidade, o kit pode sugerir o `ultracode`, que divide o trabalho entre muitos subagentes e consome muito mais tokens. Ele é opcional, e a decisão é sua ([`start-workflow`](processes/start-workflow.md#claude-code--sugerir-ultracode-em-alta-complexidade)).
+- **Fluxo Express** para mudança pequena, de baixo risco e fácil de reverter ([como escolher](processes/start-workflow.md#express-vs-completo--como-escolher)).
+- **Esforço pela tarefa:** `low` no trabalho mecânico, `high` ou `max` só quando o risco justifica ([Passo 1.5](processes/start-workflow.md#passo-15--esforço-e-seleção-de-modelo)).
+- **Revisão independente** só no que tem alto impacto ([`phase-code-review`](processes/phase-code-review.md)).
+- **Polimento** opcional, só quando faltar algo ([Follow-up / Polimento](processes/start-workflow.md#fluxo-c-follow-up--polimento)).
+- **`ultracode`**, opcional e só no Claude Code, gasta muito mais tokens ([`start-workflow`](processes/start-workflow.md#claude-code--sugerir-ultracode-em-alta-complexidade)).
 
-Os processos também orientam o agente a economizar: agrupar tarefas num subagente só, colar o texto da tarefa no prompt em vez de mandar ler o plano inteiro, usar o discovery como referência comum e rodar lint e checagem de tipos antes da suíte longa ([`docs/workflow.md`](docs/workflow.md#92-trade-off-de-tokens)). Mais sobre essas escolhas em [Princípios](#princípios).
+Os processos também orientam o agente a economizar tokens ([`docs/workflow.md`](docs/workflow.md#92-trade-off-de-tokens)).
 
 ## Experimente
 
