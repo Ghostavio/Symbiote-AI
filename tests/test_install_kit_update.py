@@ -656,6 +656,21 @@ class UntrustedRecordTests(TempCase):
         raw = valid_record() + b" " * installer.RECORD_MAX_BYTES
         self.assert_refused(raw, says="grande")
 
+    def test_a_record_nested_too_deep_is_a_clear_error(self):
+        nested = b'{"formato": 1, "x": ' + b"[" * 200000 + b"]" * 200000 + b"}"
+        self.assert_refused(nested, says="aninhado")
+
+    def test_record_text_that_is_not_utf8_is_refused(self):
+        # Um escape \ud800 ou \udc80 no JSON vira um caractere que não existe em UTF-8.
+        for overrides in (
+            {"arquivos": {"docs/\ud800.md": "0" * 64}},
+            {"arquivos": {"docs/\udc80.md": "0" * 64}},
+            {"adaptadores": ["stacks/\ud800"]},
+            {"kit": {"versao": "v1\udc80", "commit": None}},
+        ):
+            with self.subTest(registro=overrides):
+                self.assert_refused(valid_record(**overrides), says="UTF-8")
+
     def test_a_record_that_is_a_link_is_not_followed(self):
         target = write(self.outside, "registro.json", valid_record())
         (self.dest / ".symbiote-ai").mkdir()

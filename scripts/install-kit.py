@@ -976,13 +976,28 @@ def _hash_regular(path: Path) -> str | None:
 
 def _shown(value: object) -> str:
     """Um valor do registro pronto para a mensagem, sem caractere de controle."""
-    return json.dumps(value, ensure_ascii=False)[:MAX_LABEL]
+    try:
+        text = json.dumps(value, ensure_ascii=False)
+    except (RecursionError, ValueError):
+        text = "(valor aninhado demais)"
+    return text[:MAX_LABEL]
+
+
+def _is_utf8(value: str) -> bool:
+    """Diz se o texto existe em UTF-8. Um escape solto no JSON, como \\ud800, não existe."""
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def _label_problem(value: object, pattern: re.Pattern[str] | None = None) -> bool:
     if value is None:
         return False
     if not isinstance(value, str) or not value or len(value) > MAX_LABEL or CONTROL_RE.search(value):
+        return True
+    if not _is_utf8(value):
         return True
     return pattern is not None and pattern.fullmatch(value) is None
 
@@ -993,6 +1008,8 @@ def record_path_problem(rel: object) -> str | None:
         return "precisa ser um caminho não vazio"
     if CONTROL_RE.search(rel):
         return "tem caractere de controle"
+    if not _is_utf8(rel):
+        return "não é um texto UTF-8 válido"
     segments = rel.split("/")
     checks = (
         (rel != rel.strip(), "tem espaço no começo ou no fim"),
@@ -1010,6 +1027,8 @@ def record_path_problem(rel: object) -> str | None:
 def _adapter_problem(value: object) -> str | None:
     if not isinstance(value, str):
         return "precisa ser um texto"
+    if not _is_utf8(value):
+        return "não é um texto UTF-8 válido"
     if len(value.split("/")) != 2 or any(char in WILDCARD_CHARS for char in value) or record_path_problem(value):
         return "precisa ser <categoria>/<id>"
     return None
@@ -1022,7 +1041,7 @@ def _kit_problems(kit: object) -> list[str]:
         return ["'kit' precisa ter só as chaves versao e commit"]
     problems = []
     if _label_problem(kit["versao"]):
-        problems.append("'kit.versao' precisa ser um texto curto, sem caractere de controle, ou null")
+        problems.append("'kit.versao' precisa ser um texto UTF-8 curto, sem caractere de controle, ou null")
     if _label_problem(kit["commit"], COMMIT_RE):
         problems.append("'kit.commit' precisa ser um commit em hexadecimal, ou null")
     return problems
@@ -1101,6 +1120,8 @@ def parse_record(raw: bytes) -> Record:
         raise RecordError(f"é grande demais (mais de {RECORD_MAX_BYTES // (1024 * 1024)} MiB)")
     try:
         data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique_keys, parse_constant=_no_constant)
+    except RecursionError:
+        raise RecordError("não é um JSON válido (aninhado demais)") from None
     except (UnicodeDecodeError, ValueError) as exc:
         raise RecordError(f"não é um JSON válido ({exc})") from None
     formato = data.get("formato") if isinstance(data, dict) else None
@@ -1109,7 +1130,10 @@ def parse_record(raw: bytes) -> Record:
             f"é de um formato mais novo ({_shown(formato)}) do que este instalador lê ({RECORD_FORMAT}); "
             "use um kit mais novo"
         )
-    problems = record_problems(data)
+    try:
+        problems = record_problems(data)
+    except RecursionError:
+        raise RecordError("é inválido (aninhado demais)") from None
     if problems:
         shown = problems[:MAX_PROBLEMS_SHOWN]
         if len(problems) > len(shown):
