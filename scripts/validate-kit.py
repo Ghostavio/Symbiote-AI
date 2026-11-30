@@ -954,11 +954,12 @@ def validate_install_manifest(root: Path, tracked: list[str] | None = None) -> l
         return []
     installer = _load_installer()
     if installer is None:
-        return [f"{INSTALL_MANIFEST_REL}: scripts/install-kit.py não encontrado ao lado do validador"]
+        return [f"{INSTALL_MANIFEST_REL}: scripts/install-kit.py not found next to the validator"]
     try:
         manifest = installer.load_manifest(root)
     except installer.ManifestError as exc:
-        return [f"{INSTALL_MANIFEST_REL}: {problem}" for problem in exc.problems]
+        # The problem text comes from install-kit.py, whose messages are in Portuguese.
+        return [f"{INSTALL_MANIFEST_REL}: invalid install manifest: {problem}" for problem in exc.problems]
 
     files = installer.kit_files(root)[0] if tracked is None else sorted(tracked)
     errors: list[str] = []
@@ -966,22 +967,19 @@ def validate_install_manifest(root: Path, tracked: list[str] | None = None) -> l
         classes = installer.classes_of(rel, manifest)
         if not classes:
             errors.append(
-                f"{rel}: arquivo rastreado sem classificação em {INSTALL_MANIFEST_REL} "
-                "(install, kit_only ou adapters)"
+                f"{rel}: tracked file not classified in {INSTALL_MANIFEST_REL} "
+                "(install, kit_only or adapters)"
             )
         elif len(classes) > 1:
             errors.append(
-                f"{rel}: classificado em mais de uma lista de {INSTALL_MANIFEST_REL} "
+                f"{rel}: classified in more than one list of {INSTALL_MANIFEST_REL} "
                 f"({', '.join(classes)})"
             )
         elif classes == ["install"] and installer.is_env_file(rel.rsplit("/", 1)[-1]):
-            errors.append(f"{rel}: arquivo .env não pode ser instalado")
+            errors.append(f"{rel}: .env file cannot be installed")
     for pattern in manifest.install:
         if not any(installer.match(pattern, rel) for rel in files):
-            errors.append(
-                f"{INSTALL_MANIFEST_REL}: a entrada '{pattern}' de install não corresponde "
-                "a nenhum arquivo rastreado"
-            )
+            errors.append(f"{INSTALL_MANIFEST_REL}: install entry '{pattern}' matches no tracked file")
     return errors
 
 

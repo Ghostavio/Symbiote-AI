@@ -137,8 +137,8 @@ class ValidateKitTests(unittest.TestCase):
             ]
             errors = validator.validate_install_manifest(root, tracked)
             joined = "\n".join(errors)
-            self.assertIn("docs/novo.md: arquivo rastreado sem classificação", joined)
-            self.assertIn("processes/demo.md: classificado em mais de uma lista", joined)
+            self.assertIn("docs/novo.md: tracked file not classified", joined)
+            self.assertIn("processes/demo.md: classified in more than one list", joined)
             self.assertNotIn("processes/other.md", joined)
             self.assertNotIn("adapters/stacks/demo/adapter.json", joined)
             self.assertEqual(len(errors), 2, joined)
@@ -149,8 +149,8 @@ class ValidateKitTests(unittest.TestCase):
             write_install_manifest(root, install=["processes/*.md", "docs/sumiu.md", "config/*"])
             tracked = ["README.md", "processes/demo.md", "config/.env", "config/app.ini"]
             joined = "\n".join(validator.validate_install_manifest(root, tracked))
-            self.assertIn("'docs/sumiu.md'", joined)
-            self.assertIn("config/.env: arquivo .env não pode ser instalado", joined)
+            self.assertIn("install entry 'docs/sumiu.md' matches no tracked file", joined)
+            self.assertIn("config/.env: .env file cannot be installed", joined)
             self.assertNotIn("config/app.ini", joined)
 
     def test_reports_invalid_install_manifest(self):
@@ -159,7 +159,10 @@ class ValidateKitTests(unittest.TestCase):
             write_install_manifest(root, install=["../fora.md"])
             errors = validator.validate_install_manifest(root, ["README.md"])
             self.assertTrue(errors)
-            self.assertTrue(all(e.startswith("scripts/install-manifest.json:") for e in errors), errors)
+            self.assertTrue(
+                all(e.startswith("scripts/install-manifest.json: invalid install manifest: ") for e in errors),
+                errors,
+            )
             (root / "scripts" / "install-manifest.json").write_text("{", encoding="utf-8")
             errors = validator.validate_install_manifest(root, ["README.md"])
             self.assertTrue(errors)
@@ -180,7 +183,7 @@ class ValidateKitTests(unittest.TestCase):
                 ],
             )
             joined = "\n".join(validator.validate_repo(root))
-            self.assertIn("scripts/ok.sh: arquivo rastreado sem classificação", joined)
+            self.assertIn("scripts/ok.sh: tracked file not classified", joined)
 
     def test_minimal_synthetic_repo_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
