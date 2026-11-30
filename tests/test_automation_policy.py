@@ -239,53 +239,71 @@ KIT_SECTIONS = (
 # Só o repositório oficial do kit usa a seção do CONTRIBUTING.md. Um fork ou uma cópia leva esse
 # arquivo junto, e por isso a regra do destino está no aviso do modelo e nas duas metades da seção.
 OFFICIAL_REPOSITORY = "`Ghostavio/Symbiote-AI`"
-DESTINATION_PARTS = ("destino oficial", "remoto que não basta", "sem confirmar o destino, vale a tabela")
+
+# O destino se confirma pela base do PR, como o GitHub a mostra: o endereço de um remoto continua
+# valendo depois de uma renomeação ou de uma transferência. Trazer commits para o ramo principal no
+# clone local, sem PR, segue a tabela, porque os commits só chegam a um repositório no push.
+DESTINATION_PARTS = (
+    "destino oficial, pela base do PR",
+    "ramo principal no clone local segue a tabela",
+    "remoto que não basta",
+    "sem confirmar o destino, vale a tabela",
+)
 
 DESTINATION_NOTICE = (
     (
         "The kit's own repository is the official one, `Ghostavio/Symbiote-AI` on GitHub.",
         "When the destination of the operation is that repository, each row of the section \"Política de automação neste repositório\" of `CONTRIBUTING.md` (\"Automation policy in this repository\" in its English half) replaces the same row of the table below, and a change asked of the agent for work on the kit is recorded in that section, never in this file.",
-        "The destination is the repository the PR will be merged into, or the one whose main branch receives the commits.",
-        "The agent confirms the destination before using that section, by the PR's base repository or by the address of the remote that receives the operation.",
+        "The destination is the repository the PR will be merged into.",
+        "The agent confirms it before using that section, by the PR's base repository as GitHub shows it, and not by a remote's address, which GitHub still accepts after a rename or a transfer.",
+    ),
+    (
+        "Bringing commits from another branch into the main branch in the local clone, without a PR, follows the table below, even in a clone of the official repository.",
     ),
     (
         "A remote that points to the official repository is not enough:",
         "in a fork with the official repository as upstream, an operation whose destination is the fork follows the table below.",
     ),
     (
-        "If the agent cannot confirm the official destination, as in a copy, a fork, a repository with no remote, or a renamed or transferred repository, the table below applies, and no `CONTRIBUTING.md` loosens it.",
+        "If the agent cannot confirm the official destination, as in a copy, a repository with no remote, or a renamed or transferred repository, the table below applies, and no `CONTRIBUTING.md` loosens it.",
     ),
 )
 
 DESTINATION_PT = (
     (
-        "Esta seção, inclusive o ajuste gravado nela, só vale quando o destino da operação é o repositório oficial do kit, `Ghostavio/Symbiote-AI` no GitHub:",
-        "o repositório em que o PR vai ser mesclado, ou aquele cujo ramo principal recebe os commits.",
+        "Esta seção, inclusive o ajuste gravado nela, só vale quando o destino da operação é o repositório oficial do kit, `Ghostavio/Symbiote-AI` no GitHub.",
+        "O destino é o repositório em que o PR vai ser mesclado.",
         "Um fork ou uma cópia do kit leva este guia junto.",
-        "Por isso, antes de usar esta seção, o agente confirma o destino pelo repositório base do PR ou pelo endereço do remoto que recebe a operação.",
+        "Por isso, antes de usar esta seção, o agente confirma o destino pelo repositório base do PR, como o GitHub o mostra, e não pelo endereço de um remoto, que o GitHub continua aceitando depois de uma renomeação ou de uma transferência.",
+    ),
+    (
+        "Trazer para o ramo principal commits de outro ramo no clone local, sem PR, segue a tabela do `.claude/PROJECT_REFERENCE.md`, mesmo num clone do repositório oficial.",
     ),
     (
         "Um remoto que aponta para o repositório oficial não basta:",
-        "num fork com o repositório oficial como upstream, uma operação cujo destino é o fork segue a tabela do `.claude/PROJECT_REFERENCE.md`.",
+        "num fork com o repositório oficial como upstream, uma operação cujo destino é o fork segue essa tabela.",
     ),
     (
-        "Se o agente não consegue confirmar o destino oficial, como numa cópia, num fork, num repositório sem remoto ou num repositório renomeado ou transferido, vale essa tabela.",
+        "Se o agente não consegue confirmar o destino oficial, como numa cópia, num repositório sem remoto ou num repositório renomeado ou transferido, vale essa tabela.",
     ),
 )
 
 DESTINATION_EN = (
     (
-        "This section, including a change recorded in it, applies only when the destination of the operation is the kit's official repository, `Ghostavio/Symbiote-AI` on GitHub:",
-        "the repository the pull request will be merged into, or the one whose main branch receives the commits.",
+        "This section, including a change recorded in it, applies only when the destination of the operation is the kit's official repository, `Ghostavio/Symbiote-AI` on GitHub.",
+        "The destination is the repository the pull request will be merged into.",
         "A fork or a copy of the kit takes this guide along.",
-        "So, before using this section, the agent confirms the destination by the pull request's base repository or by the address of the remote that receives the operation.",
+        "So, before using this section, the agent confirms the destination by the pull request's base repository, as GitHub shows it, and not by a remote's address, which GitHub still accepts after a rename or a transfer.",
+    ),
+    (
+        "Bringing commits from another branch into the main branch in the local clone, without a pull request, follows the table in `.claude/PROJECT_REFERENCE.md`, even in a clone of the official repository.",
     ),
     (
         "A remote that points to the official repository is not enough:",
-        "in a fork with the official repository as upstream, an operation whose destination is the fork follows the table in `.claude/PROJECT_REFERENCE.md`.",
+        "in a fork with the official repository as upstream, an operation whose destination is the fork follows that table.",
     ),
     (
-        "If the agent cannot confirm the official destination, as in a copy, a fork, a repository with no remote, or a renamed or transferred repository, that table applies.",
+        "If the agent cannot confirm the official destination, as in a copy, a repository with no remote, or a renamed or transferred repository, that table applies.",
     ),
 )
 
@@ -342,8 +360,12 @@ KIT_SECTION_RULES = (
         ),
     ),
     (
-        sum(DESTINATION_PT, ()),
-        sum(DESTINATION_EN, ()),
+        DESTINATION_PT[0],
+        DESTINATION_EN[0],
+    ),
+    (
+        sum(DESTINATION_PT[1:], ()),
+        sum(DESTINATION_EN[1:], ()),
     ),
     (
         (
@@ -388,7 +410,10 @@ KIT_NOTICE = (
         "In the kit's own repository only.",
         "There, this file is the model the installer copies to projects:",
         "it is never generated, and its table keeps the kit's defaults.",
-        *sum(DESTINATION_NOTICE, ()),
+        *DESTINATION_NOTICE[0],
+    ),
+    (
+        *sum(DESTINATION_NOTICE[1:], ()),
         "Changing the kit's defaults, which reach every project, is a different request:",
         "that section says how.",
     ),
