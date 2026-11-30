@@ -19,6 +19,12 @@ Integração **opcional** para quem precisa registrar horas no **Clockify** (ex.
 
 ### 1. (Opcional) MCP do Clockify, para uso direto pelo assistente de IA
 
+**Se você seguiu a versão anterior deste guia**, faça isto antes dos passos abaixo. Ela mandava gravar o token literal no `~/.claude.json` ou no `.mcp.json` do projeto e clonar o servidor em `.claude/integrations/clockify-mcp`.
+
+1. Remova o servidor antigo em cada escopo onde ele estiver: `claude mcp remove clockify --scope local`, `--scope project` e `--scope user`. No escopo `project`, confira também que a entrada `clockify` saiu do `.mcp.json`. Um servidor de mesmo nome no escopo local ou de projeto vale mais que o do escopo `user` (ver a [documentação de MCP do Claude Code](https://code.claude.com/docs/en/mcp)), e o registro antigo, com o token literal, continuaria em uso.
+2. Troque a chave no Clockify: a antiga ficou gravada em arquivo. Se o `.mcp.json` foi commitado, ela continua no histórico do git, e só a troca a invalida.
+3. Apague a pasta `.claude/integrations/clockify-mcp`, com o clone e o `node_modules`, e clone de novo fora do projeto, como abaixo.
+
 O servidor é de terceiro: [https-eduardo/clockify-mcp-server](https://github.com/https-eduardo/clockify-mcp-server). Clone fora do projeto, para não pôr outro repositório e `node_modules` dentro dele, e fixe um commit, para saber que código você roda:
 
 ```bash
@@ -46,13 +52,15 @@ grep -cF '${CLOCKIFY_API_TOKEN}' ~/.claude.json
 
 Resultado `0` quer dizer que a referência não está lá: remova o servidor com `claude mcp remove clockify`, registre de novo com o comando acima e troque o token no Clockify se ele chegou a ficar gravado.
 
-Não registre o servidor no `.mcp.json` do projeto: esse arquivo é versionado, e o caminho do clone é da sua máquina. Em outra ferramenta de IA, confira na documentação dela como o arquivo de MCP lê variável de ambiente. Se ela não ler, não grave o token no arquivo: use só o `sync-clockify.sh`.
+Não registre o servidor no `.mcp.json` do projeto: esse arquivo é versionado, e o caminho do clone é da sua máquina. No Cursor, a sintaxe é outra: use `"CLOCKIFY_API_TOKEN": "${env:CLOCKIFY_API_TOKEN}"` no bloco `env` do servidor, no `~/.cursor/mcp.json` (global), e não no `.cursor/mcp.json` do projeto (ver a [documentação de MCP do Cursor](https://cursor.com/docs/context/mcp)). Em outra ferramenta de IA, confira na documentação dela como o arquivo de MCP lê variável de ambiente. Se ela não ler, não grave o token no arquivo: use só o `sync-clockify.sh`.
 
 O servidor dá à ferramenta de IA o que a sua chave permite no Clockify, inclusive criar, editar e apagar entradas de tempo.
 
 ### 2. Preencher credenciais
 
 O `sync-clockify.sh` lê `CLOCKIFY_API_TOKEN`, `CLOCKIFY_WORKSPACE_ID` e `CLOCKIFY_PROJECT_ID` do ambiente. O recomendado é exportar o token no shell, lido do Keychain ou de um secret manager, do mesmo jeito que o `SEVENPACE_API_TOKEN` no [`setup-7pace`](../../../processes/setup-7pace.md) (troque o nome do item e da variável). Os ids não são segredo.
+
+Exportado, o token fica no ambiente da ferramenta de IA aberta desse shell, que pode lê-lo. Veja "O que este setup garante e o que não garante" no [`setup-7pace`](../../../processes/setup-7pace.md): vale o mesmo para o Clockify. Troque a chave no Clockify se ela aparecer numa conversa, num log ou num arquivo versionado, e não rode `env`, `printenv` nem `bash -x` com ela carregada.
 
 O `.env` desta pasta é opcional. Fora do `--dry-run`, e só quando falta alguma das três variáveis, ele completa o que não estiver exportado. O que está exportado no shell vale mais que o `.env`. Para usá-lo, copie o `.env.example` para `.env` e preencha só o que faltar (troque cada valor de exemplo pelo valor real):
 
