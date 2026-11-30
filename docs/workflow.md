@@ -89,11 +89,11 @@ Em outras ferramentas, usar o mecanismo equivalente (Cursor Background Agents, s
 
 Cada subagente recebe:
 
-1. **Task completa** — texto colado no prompt (não path para ler)
-2. **Contexto** — quais arquivos já existem, dependências disponíveis
-3. **Referências** — paths para `docs/discovery.md`, design técnico, `.claude/PROJECT_REFERENCE.md` e adaptadores ativos em `adapters/`
-4. **Regras**: convenções da stack documentadas em `.claude/PROJECT_REFERENCE.md` (e adaptadores acoplados), idioma do projeto (padrão pt-BR) e a política de atribuição de autoria em commits do projeto (referência do projeto ou `AGENTS.md`)
-5. **Commit** — mensagem no idioma configurado para o projeto (português brasileiro `pt-BR` por padrão na ausência de escolha)
+1. **Task completa:** texto colado no prompt (não path para ler)
+2. **Contexto:** quais arquivos já existem, dependências disponíveis
+3. **Referências:** paths para `docs/discovery.md`, design técnico, `.claude/PROJECT_REFERENCE.md` e adaptadores ativos em `adapters/`
+4. **Regras:** convenções da stack documentadas em `.claude/PROJECT_REFERENCE.md` (e adaptadores acoplados), idioma do projeto (padrão pt-BR) e a política de atribuição de autoria em commits. Essa política vem do campo **Commits** da referência do projeto, que prevalece sobre o `AGENTS.md` quando os dois divergem. Sem o campo preenchido, siga o `AGENTS.md`
+5. **Commit:** mensagem no idioma configurado para o projeto (português brasileiro `pt-BR` por padrão na ausência de escolha)
 
 ### 4.3 Agrupamento de Tasks
 
