@@ -144,7 +144,7 @@ O validador fica no kit porque confere a montagem do próprio kit. Num projeto q
 - Nunca sobrescreve e nunca apaga. Não existe opção de forçar.
 - Não toca na pasta `.git`, não copia arquivo `.env` e não mexe em manifesto de pacote do projeto (`package.json`, `pyproject.toml` e afins).
 - Rodar de novo dá o mesmo resultado: o que foi copiado aparece como igual.
-- Não oferece escolha por ferramenta de IA. Todos os invólucros entram, e o `integrar` retira os que o time não usa.
+- Não oferece escolha por ferramenta de IA. Todos os invólucros entram, e o `integrar` retira os que o time não usa, preservando os arquivos neutros que ficam em `.claude/`.
 - Não atualiza um kit já instalado. Depois do `integrar`, os arquivos do projeto mudam e aparecem como conflito; trazer uma versão nova do kit é trabalho de comparação, feito à mão.
 
 ### Códigos de saída

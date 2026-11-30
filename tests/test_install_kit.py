@@ -490,6 +490,7 @@ class DocsTests(unittest.TestCase):
         self.assertIn("--aplicar", step3)
         integrar = (REPO_ROOT / "processes" / "integrar.md").read_text(encoding="utf-8")
         self.assertIn("install-kit.py", integrar)
+        self.assertIn(".claude/PROJECT_REFERENCE.md", self.section("processes/integrar.md", "### 2.6 Ferramentas de IA em uso"))
 
 
 if __name__ == "__main__":
