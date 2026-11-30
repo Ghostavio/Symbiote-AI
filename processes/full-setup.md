@@ -35,7 +35,7 @@ Plugins da ferramenta de IA
 Integrações declaradas: board, análise estática, horas, documentação
        |
        v
-Ferramentas opcionais de produtividade (só se o usuário pedir)
+Ferramentas opcionais de produtividade (padrão: nenhuma)
        |
        v
 Verificação final
@@ -299,7 +299,7 @@ Jornada, rituais, tipos de atividade e horas faturáveis não fazem parte do set
 
 ### Passo 6: Ferramentas opcionais de produtividade
 
-RTK e SCM Breeze são preferências pessoais. O fluxo do kit funciona sem eles, e o setup não os instala por padrão. Ofereça só se o usuário pedir, e avise antes o efeito de cada um fora do projeto:
+RTK e SCM Breeze são preferências pessoais. O fluxo do kit funciona sem eles, e o setup não os instala por padrão. Pergunte uma vez se o usuário quer algum deles, com "nenhum" como resposta padrão. Antes de instalar, avise o efeito de cada um fora do projeto:
 
 | Ferramenta | O que faz | Efeito fora do projeto |
 | --- | --- | --- |
@@ -334,7 +334,7 @@ rtk init --agent kilocode       # Kilo Code
 rtk init --agent antigravity    # Google Antigravity
 ```
 
-No Claude Code, `--no-patch` mostra as instruções para configurar o hook à mão, sem alterar o `settings.json`. Depois de ativar, reinicie a ferramenta de IA. Para conferir a economia, use `rtk gain --history`.
+No Claude Code, `rtk init -g --no-patch` mostra as instruções para configurar o hook à mão, sem alterar o `settings.json`. Depois de ativar, reinicie a ferramenta de IA. Para conferir a economia, use `rtk gain --history`.
 
 Com o hook ativo, rode as verificações críticas sem compressão antes de declarar o resultado ou abrir o PR (ex.: `rtk proxy <cmd>`), como pedem o `phase-code-review` e a validação pré-PR do `start-workflow`.
 
