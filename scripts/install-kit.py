@@ -117,6 +117,13 @@ HISTORY_TEXT = {
     HISTORY_FAILED: "o git não conseguiu ler o histórico do kit",
 }
 
+# O kit que atualiza diante do commit do kit que gravou o registro.
+RELATION_UNUSED = "nao_consultado"
+RELATION_SAME = "mesmo_commit"
+RELATION_NEWER = "mais_novo"
+RELATION_OLDER = "mais_antigo_ou_outro_ramo"
+RELATION_UNKNOWN = "desconhecido"
+
 REMOVED_REASON = "o registro diz que o kit já instalou este arquivo, e o projeto o tirou; o instalador não o traz de volta"
 CUSTOMIZED_REASON = "o projeto mexeu, e o kit não mudou este arquivo desde a instalação; fica como está"
 CONFLICT_REASON = (
@@ -125,18 +132,22 @@ CONFLICT_REASON = (
 NO_RECORD_NEW_REASON = (
     "sem registro, o instalador não sabe se o projeto apagou este arquivo de propósito; confira antes de aplicar"
 )
-UPDATABLE_BY_RECORD = "o projeto não mexeu, como prova o registro de instalação, e o kit tem versão nova"
+KIT_NEWER = "o kit tem versão nova"
+KIT_OTHER = "o kit tem versão diferente"
+KIT_BEHIND = "o commit do kit que gravou o registro não está no histórico deste kit, que é mais antigo ou de outro ramo"
+KEPT_FOR_BEHIND = "fica como está: use um kit que tenha esse commit"
+BY_RECORD = "o projeto não mexeu, como prova o registro de instalação"
+RECORD_UNCHECKED = "que não pôde ser conferido com o histórico do kit"
 UPDATABLE_BY_HISTORY = (
     "o projeto não mexeu, como prova uma versão que o kit já publicou, lida no histórico do kit, "
-    "e o kit tem versão nova"
+    f"e {KIT_NEWER}"
 )
 MERGE_BY_HAND = "compare com o arquivo do kit e funda à mão pelo integrar, com a aprovação da pessoa"
-CONFLICT_ALTERED = (
-    f"o projeto mexeu: o conteúdo difere do que o registro diz que o kit instalou; o kit tem versão nova: {MERGE_BY_HAND}"
-)
+ALTERED = "o projeto mexeu: o conteúdo difere do que o registro diz que o kit instalou"
+CONFLICT_KIT_BEHIND = f"o registro diz que o projeto não mexeu, mas {KIT_BEHIND}; {KEPT_FOR_BEHIND}"
 CONFLICT_UNPUBLISHED = (
-    "o registro diz um conteúdo que o kit nunca publicou neste caminho; na dúvida, fica como está; "
-    f"o kit tem versão nova: {MERGE_BY_HAND}"
+    "o registro diz um conteúdo que este kit nunca publicou neste caminho, como num registro mudado à mão "
+    f"ou gravado por um kit mais novo ou de outro ramo; na dúvida, fica como está; {KIT_OTHER}: {MERGE_BY_HAND}"
 )
 CONFLICT_NOT_PUBLISHED = (
     "sem registro, e o conteúdo não bate com nenhuma versão que o kit publicou: o projeto mexeu; "
@@ -343,6 +354,7 @@ class Plan:
     record_error: str = ""
     update: bool = False
     history: str = HISTORY_UNUSED
+    kit_relation: str = RELATION_UNUSED
 
     def counts(self) -> dict[str, int]:
         result = {status: 0 for status in STATUSES}
@@ -623,13 +635,13 @@ def _git_env() -> dict[str, str]:
     return env
 
 
-def _git(root: Path, *args: str, data: bytes | None = None) -> bytes | None:
-    """Roda um comando de leitura do git no kit e devolve a saída, ou None se ele falhou."""
+def _run_git(root: Path, *args: str, data: bytes | None = None) -> subprocess.CompletedProcess[bytes] | None:
+    """Roda um comando de leitura do git no kit, ou devolve None se o git não rodou."""
     git = shutil.which("git")
     if git is None or not os.path.lexists(root / ".git"):
         return None
     try:
-        result = subprocess.run(
+        return subprocess.run(
             [git, "-C", str(root), *GIT_READ_CONFIG, *args],
             input=data,
             capture_output=True,
@@ -639,7 +651,12 @@ def _git(root: Path, *args: str, data: bytes | None = None) -> bytes | None:
         )
     except (OSError, subprocess.SubprocessError):
         return None
-    if result.returncode != 0:
+
+
+def _git(root: Path, *args: str, data: bytes | None = None) -> bytes | None:
+    """Roda um comando de leitura do git no kit e devolve a saída, ou None se ele falhou."""
+    result = _run_git(root, *args, data=data)
+    if result is None or result.returncode != 0:
         return None
     return result.stdout
 
@@ -690,6 +707,24 @@ def history_state(kit_root: Path, listing: str) -> str:
     if _git_text(kit_root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}") is None:
         return HISTORY_EMPTY
     return HISTORY_OK
+
+
+def kit_relation(kit_root: Path, history: str, recorded: str | None, current: str | None) -> str:
+    """Diz se o kit é o do commit que gravou o registro, mais novo, mais antigo ou de outro ramo.
+
+    Só lê: git merge-base --is-ancestor. Sem o histórico inteiro, só a
+    resposta "é ancestral" vale; as outras ficam como desconhecido.
+    """
+    if recorded is None or current is None:
+        return RELATION_UNKNOWN
+    if current == recorded:
+        return RELATION_SAME
+    result = _run_git(kit_root, "merge-base", "--is-ancestor", recorded, "HEAD")
+    if result is not None and result.returncode == 0:
+        return RELATION_NEWER
+    if result is not None and history == HISTORY_OK:
+        return RELATION_OLDER
+    return RELATION_UNKNOWN
 
 
 def _blobs_by_path(raw_log: bytes, wanted: set[str]) -> dict[str, set[str]]:
@@ -1346,20 +1381,37 @@ def _choose_adapters(plan: Plan, raw: list[str], replace: bool) -> None:
     plan.record_adapters = recorded
 
 
-def _prove_untouched(entry: Entry, recorded: str | None, published: set[str] | None) -> None:
+def _kit_side(plan: Plan) -> str:
+    """O que o plano pode dizer da versão do kit: nova só quando o histórico ou o commit do registro provam."""
+    if plan.history == HISTORY_OK or plan.kit_relation in (RELATION_SAME, RELATION_NEWER):
+        return KIT_NEWER
+    return KIT_OTHER
+
+
+def _prove_by_record(plan: Plan, entry: Entry, recorded: str, published: set[str] | None) -> None:
+    behind = plan.kit_relation == RELATION_OLDER
+    if entry.found_hash != recorded:
+        tail = f"{KIT_BEHIND}; {KEPT_FOR_BEHIND}" if behind else f"{_kit_side(plan)}: {MERGE_BY_HAND}"
+        entry.reason = f"{ALTERED}; {tail}"
+    elif behind:
+        entry.reason = CONFLICT_KIT_BEHIND
+    elif published is not None and recorded not in published:
+        entry.reason = CONFLICT_UNPUBLISHED
+    else:
+        proof = BY_RECORD if published is not None else f"{BY_RECORD}, {RECORD_UNCHECKED}"
+        entry.status, entry.reason = STATUS_UPDATABLE, f"{proof}, e {_kit_side(plan)}"
+
+
+def _prove_untouched(plan: Plan, entry: Entry, recorded: str | None, published: set[str] | None) -> None:
     """Decide se um arquivo diferente do kit é atualizável ou conflito.
 
     Com o arquivo no registro, vale o registro, conferido com o histórico do kit
-    quando ele existe. Sem ele, vale uma versão que o kit já publicou. Na
+    quando ele existe, e nunca com um kit mais antigo ou de outro ramo que o que
+    gravou o registro. Sem ele, vale uma versão que o kit já publicou. Na
     dúvida, fica como conflito.
     """
     if recorded is not None:
-        if entry.found_hash != recorded:
-            entry.reason = CONFLICT_ALTERED
-        elif published is not None and recorded not in published:
-            entry.reason = CONFLICT_UNPUBLISHED
-        else:
-            entry.status, entry.reason = STATUS_UPDATABLE, UPDATABLE_BY_RECORD
+        _prove_by_record(plan, entry, recorded, published)
     elif published is None:
         entry.reason = CONFLICT_NO_PROOF
     elif entry.found_hash in published:
@@ -1376,17 +1428,17 @@ def _plan_update(plan: Plan) -> None:
             if entry.status == STATUS_NEW:
                 entry.reason = NO_RECORD_NEW_REASON
     pending = [entry for entry in plan.entries if entry.status == STATUS_CONFLICT and entry.found_hash]
-    if not pending:
-        return
     versions: dict[str, set[str]] | None = None
-    if plan.history == HISTORY_OK:
+    if pending and plan.history == HISTORY_OK:
         versions = kit_versions(plan.kit_root, {entry.path for entry in pending})
         if versions is None:
             plan.history = HISTORY_FAILED
+    if plan.record is not None:
+        plan.kit_relation = kit_relation(plan.kit_root, plan.history, plan.record.kit.commit, plan.kit_version.commit)
     recorded = plan.record.files if plan.record is not None else {}
     for entry in pending:
         published = versions.get(entry.path, set()) if versions is not None else None
-        _prove_untouched(entry, recorded.get(entry.path), published)
+        _prove_untouched(plan, entry, recorded.get(entry.path), published)
 
 
 def build_plan(
@@ -1541,11 +1593,22 @@ def _record_files(plan: Plan) -> dict[str, str]:
     return dict(sorted(files.items()))
 
 
+def _record_kit(plan: Plan) -> KitVersion:
+    """A versão do kit no registro: a do kit que copiou ou trocou um arquivo por último.
+
+    Uma execução que não grava nenhum arquivo, como a de um kit em zip sem
+    versão que só confere, mantém a versão do registro.
+    """
+    if plan.record is not None and not any(entry.copied for entry in plan.entries):
+        return plan.record.kit
+    return plan.kit_version
+
+
 def _record_payload(plan: Plan, files: dict[str, str]) -> bytes:
     data = {
         "formato": RECORD_FORMAT,
         "descricao": RECORD_DESCRIPTION,
-        "kit": plan.kit_version.as_json(),
+        "kit": _record_kit(plan).as_json(),
         "adaptadores": sorted(plan.record_adapters),
         "arquivos": files,
     }
@@ -1727,6 +1790,29 @@ def _history_lines(plan: Plan) -> list[str]:
     return lines
 
 
+def _relation_lines(plan: Plan) -> list[str]:
+    """O aviso quando o kit não é, com certeza, o que gravou o registro ou um mais novo."""
+    if not plan.update or plan.record is None:
+        return []
+    recorded = plan.record.kit
+    where = f"pelo kit {recorded.label()}" if recorded.commit is not None else "por um kit de versão desconhecida"
+    if plan.kit_relation == RELATION_OLDER:
+        return [
+            "",
+            "Aviso: o commit do kit que gravou o registro não está no histórico deste kit, que é mais",
+            "  antigo ou de outro ramo. O registro não prova nada com ele, e o que difere do kit fica",
+            f"  como conflito. Para atualizar, use um kit que tenha esse commit. O registro foi gravado {where}.",
+        ]
+    if plan.kit_relation == RELATION_UNKNOWN and plan.history != HISTORY_OK:
+        return [
+            "",
+            "Aviso: sem o histórico deste kit, não há como saber se ele é mais novo que o kit que gravou",
+            "  o registro. Confira a versão do kit antes de aplicar: um kit mais antigo voltaria os",
+            f"  atualizáveis para a versão dele. O registro foi gravado {where}.",
+        ]
+    return []
+
+
 def _header(plan: Plan) -> list[str]:
     if plan.update:
         title = "Atualização do Symbiote-AI" if plan.applied else "Plano de atualização do Symbiote-AI"
@@ -1736,6 +1822,7 @@ def _header(plan: Plan) -> list[str]:
     lines.append(_record_line(plan))
     lines.extend(_adapter_lines(plan))
     lines.extend(_history_lines(plan))
+    lines.extend(_relation_lines(plan))
     if plan.listing == LISTING_FOLDERS:
         lines.extend(
             [
@@ -1754,7 +1841,7 @@ def _copy_sections(plan: Plan, lines: list[str], group) -> None:
         _section(lines, f"Copiados ({len(copied)}):", "+", copied, reasons=False)
         replaced = [entry for entry in group(STATUS_UPDATABLE) if entry.copied]
         if plan.update:
-            _section(lines, f"Trocados pela versão nova do kit ({len(replaced)}):", "^", replaced, reasons=False)
+            _section(lines, f"Trocados pela versão do kit ({len(replaced)}):", "^", replaced, reasons=False)
         if plan.interrupted:
             left = [entry for entry in group(STATUS_NEW) + group(STATUS_UPDATABLE) if not entry.copied]
             _section(
@@ -1788,7 +1875,9 @@ def _conflict_section(plan: Plan, lines: list[str], conflicts: list[Entry]) -> N
             conflicts,
             reasons=True,
         )
-        if conflicts:
+        if conflicts and plan.kit_relation == RELATION_OLDER:
+            lines.append("  Não funda nada deste kit: use um kit que tenha o commit do registro e rode o plano de novo.")
+        elif conflicts:
             lines.append("  Compare cada um com o arquivo do kit e funda à mão pelo integrar, com a aprovação da pessoa.")
         return
     _section(
@@ -1942,6 +2031,7 @@ def render_json(plan: Plan) -> dict:
         "modo": "aplicar" if plan.applied else "plano",
         "operacao": "atualizar" if plan.update else "instalar",
         "historico_do_kit": plan.history,
+        "kit_frente_ao_registro": plan.kit_relation,
         "kit": str(plan.kit_root),
         "kit_versao": plan.kit_version.as_json(),
         "destino": str(plan.dest_root),

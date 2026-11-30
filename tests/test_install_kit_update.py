@@ -1132,7 +1132,8 @@ class UpdateWithoutHistoryTests(TempCase):
         self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_UPDATABLE)
         _, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=kit)
         self.assertIn("Histórico do kit: indisponível", out)
-        run_cli(str(self.dest), "--atualizar", "--aplicar", kit_root=kit)
+        _, out, _ = run_cli(str(self.dest), "--atualizar", "--aplicar", kit_root=kit)
+        self.assertIn("Trocados pela versão do kit (1)", out)
         self.assertEqual((self.dest / "docs" / "guia.md").read_bytes(), GUIA_V2)
 
     def test_without_record_and_without_history_what_differs_is_a_conflict(self):
@@ -1162,6 +1163,101 @@ class UpdateWithoutHistoryTests(TempCase):
         self.assertEqual(code, installer.EXIT_PENDING)
         _, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=clone)
         self.assertIn("raso", out)
+
+
+class KitAgainstRecordTests(TempCase):
+    """O kit que atualiza diante do commit do kit que gravou o registro.
+
+    O v2 muda o guia; o v3 volta o guia ao conteúdo do v1 e muda o fluxo. O
+    projeto foi atualizado até o v3.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.install()
+        self.kit.write("docs/guia.md", GUIA_V2)
+        self.kit.commit("v2 do guia")
+        git(self.kit.root, *COMMITTER, "tag", "v2")
+        self.kit.write("docs/guia.md", MINI_FILES["docs/guia.md"])
+        self.kit.write("processes/fluxo.md", b"fluxo v3\n")
+        self.kit.commit("v3")
+        code, out, _ = run_cli(str(self.dest), "--atualizar", "--aplicar", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_OK, out)
+        self.v3 = read_record(self.dest)["kit"]
+        self.assertEqual(self.v3["commit"], self.kit.head())
+
+    def clone_at(self, tag):
+        clone = self.tmp / f"clone-{tag}"
+        subprocess.run(
+            [GIT, "clone", "-q", self.kit.root.as_uri(), str(clone)], check=True, capture_output=True, env=git_env()
+        )
+        git(clone, "checkout", "-q", tag)
+        return clone
+
+    def test_the_same_or_a_newer_kit_is_said_so(self):
+        _, data, _ = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(data["kit_frente_ao_registro"], "mesmo_commit")
+        self.kit.write("docs/extra.md", b"extra v4\n")
+        self.kit.commit("v4")
+        _, data, files = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(data["kit_frente_ao_registro"], "mais_novo")
+        self.assertIn("versão nova", files["docs/extra.md"]["motivo"])
+        _, install, _ = run_json(str(self.dest), kit_root=self.kit.root)
+        self.assertEqual(install["kit_frente_ao_registro"], "nao_consultado")
+
+    def test_an_older_kit_with_history_replaces_nothing_and_says_why(self):
+        old = self.clone_at("v2")
+        code, data, files = run_json(str(self.dest), "--atualizar", kit_root=old)
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(data["kit_frente_ao_registro"], "mais_antigo_ou_outro_ramo")
+        # O guia do projeto é o do v1, que o v2 também publicou: sem a regra, ele voltaria ao v2.
+        for rel in ("docs/guia.md", "processes/fluxo.md"):
+            with self.subTest(arquivo=rel):
+                self.assertEqual(files[rel]["situacao"], installer.STATUS_CONFLICT)
+                self.assertIn("mais antigo ou de outro ramo", files[rel]["motivo"])
+                self.assertNotIn("versão nova", files[rel]["motivo"])
+        _, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=old)
+        self.assertIn("Aviso: o commit do kit que gravou o registro não está no histórico deste kit", out)
+        self.assertIn(f"O registro foi gravado pelo kit {self.v3['versao']}", out)
+        self.assertIn("Não funda nada deste kit", out)
+        before = snapshot(self.dest)
+        code, _, files = run_json(str(self.dest), "--atualizar", "--aplicar", kit_root=old)
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(snapshot(self.dest), before)
+
+    def test_a_project_change_with_an_older_kit_does_not_say_the_kit_is_newer(self):
+        write(self.dest, "processes/fluxo.md", b"fluxo do projeto\n")
+        _, _, files = run_json(str(self.dest), "--atualizar", kit_root=self.clone_at("v2"))
+        reason = files["processes/fluxo.md"]["motivo"]
+        self.assertIn("o projeto mexeu", reason)
+        self.assertIn("mais antigo ou de outro ramo", reason)
+        self.assertNotIn("versão nova", reason)
+
+    def test_a_kit_without_history_warns_it_cannot_tell_which_is_newer(self):
+        old = copy_without_git(self.clone_at("v2"), self.tmp / "zip-v2")
+        code, data, files = run_json(str(self.dest), "--atualizar", kit_root=old)
+        self.assertEqual(data["kit_frente_ao_registro"], "desconhecido")
+        item = files["processes/fluxo.md"]
+        self.assertEqual(item["situacao"], installer.STATUS_UPDATABLE)
+        self.assertIn("não pôde ser conferido", item["motivo"])
+        self.assertIn("versão diferente", item["motivo"])
+        self.assertNotIn("versão nova", item["motivo"])
+        _, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=old)
+        self.assertIn("não há como saber", out)
+        self.assertIn("um kit mais antigo voltaria", out)
+
+    def test_a_run_that_copies_or_replaces_nothing_keeps_the_kit_of_the_record(self):
+        same = copy_without_git(self.kit.root, self.tmp / "zip-v3")
+        for extra in (("--aplicar",), ("--atualizar", "--aplicar")):
+            with self.subTest(modo=extra):
+                code, out, _ = run_cli(str(self.dest), *extra, kit_root=same)
+                self.assertEqual(code, installer.EXIT_OK, out)
+                self.assertEqual(read_record(self.dest)["kit"], self.v3)
+        # Um kit sem versão que copia um arquivo grava que a versão é desconhecida.
+        write(same, "docs/novo.md", b"novo\n")
+        code, out, _ = run_cli(str(self.dest), "--aplicar", kit_root=same)
+        self.assertEqual(code, installer.EXIT_OK, out)
+        self.assertEqual(read_record(self.dest)["kit"], {"versao": None, "commit": None})
 
 
 class KitCloneIsReadOnlyTests(TempCase):
