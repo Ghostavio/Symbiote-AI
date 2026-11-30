@@ -179,7 +179,7 @@ Sem registro, o instalador também não sabe se o projeto apagou um arquivo de p
 
 A consulta ao histórico só lê: roda `git log`, `git cat-file` e `git merge-base --is-ancestor` no clone do kit, sem as travas opcionais, sem buscar objeto na rede e sem as variáveis de gancho do git que apontariam para outro repositório. Ela não muda o clone do kit nem regrava o índice dele.
 
-Na hora de trocar, o instalador confere de novo o arquivo do projeto e o do kit. Se um deles mudou depois do plano, o arquivo fica bloqueado e como está. O arquivo trocado vem com o conteúdo, o fim de linha e a permissão do arquivo do kit.
+Na hora de trocar, o instalador confere de novo o arquivo do projeto e o do kit. Se um deles mudou depois do plano, o arquivo fica bloqueado e como está. O arquivo trocado vem com o conteúdo e o fim de linha do arquivo do kit e mantém a permissão do arquivo do projeto, porque a prova de intocado não olha a permissão. Quando o arquivo do kit é executável e o do projeto não, ele ganha a permissão de execução onde já tem a de leitura, e o plano avisa no motivo.
 
 O registro é do projeto. Num kit sem histórico, um registro mudado à mão, com o hash de um conteúdo que o projeto mexeu, faz esse arquivo passar por intocado e ser trocado; a troca aparece no diff do git do projeto. Com o histórico do kit, um hash que o kit nunca publicou não prova nada, e o arquivo fica como conflito.
 

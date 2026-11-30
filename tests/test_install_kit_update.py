@@ -799,15 +799,36 @@ class UpdateTests(TempCase):
         self.assertEqual(code, installer.EXIT_OK, out)
         self.assertIn("Resumo: copiados 0, trocados 0,", out)
 
-    def test_the_replaced_file_takes_the_mode_of_the_kit_file(self):
+    def test_the_replaced_file_keeps_the_mode_of_the_project_file(self):
         if os.name != "posix":
             self.skipTest("permissões POSIX")
+        # O projeto deu permissão de execução ao guia, e a prova de intocado não olha a permissão.
+        (self.dest / "docs" / "guia.md").chmod(0o750)
         self.kit.write("scripts/tarefa.sh", b"#!/bin/sh\necho v2\n")
         self.kit.commit("v2 da tarefa")
+        # Um kit extraído sem o bit de execução, como o de um zip aberto por uma ferramenta que não o guarda.
+        kit = copy_without_git(self.kit.root, self.tmp / "kit-sem-modo")
+        (kit / "scripts" / "tarefa.sh").chmod(0o644)
+        code, _, files = run_json(str(self.dest), "--atualizar", "--aplicar", kit_root=kit)
+        self.assertEqual(code, installer.EXIT_OK)
+        for rel, mode in (("docs/guia.md", 0o750), ("scripts/tarefa.sh", 0o755)):
+            with self.subTest(arquivo=rel):
+                self.assertTrue(files[rel]["copiado"])
+                self.assertEqual(stat.S_IMODE((self.dest / rel).stat().st_mode), mode)
+
+    def test_the_replaced_file_gains_the_execution_the_kit_file_has(self):
+        if os.name != "posix":
+            self.skipTest("permissões POSIX")
+        (self.dest / "scripts" / "tarefa.sh").chmod(0o640)
+        self.kit.write("scripts/tarefa.sh", b"#!/bin/sh\necho v2\n")
+        self.kit.commit("v2 da tarefa")
+        _, _, files = self.update()
+        self.assertIn("permissão de execução", files["scripts/tarefa.sh"]["motivo"])
+        self.assertNotIn("permissão de execução", files["docs/guia.md"]["motivo"])
         code, _, files = self.update("--aplicar")
         self.assertEqual(code, installer.EXIT_OK)
         self.assertTrue(files["scripts/tarefa.sh"]["copiado"])
-        self.assertTrue(os.access(self.dest / "scripts" / "tarefa.sh", os.X_OK))
+        self.assertEqual(stat.S_IMODE((self.dest / "scripts" / "tarefa.sh").stat().st_mode), 0o750)
 
     def test_the_update_copies_new_kit_files(self):
         self.kit.write("docs/novo.md", b"novo\n")

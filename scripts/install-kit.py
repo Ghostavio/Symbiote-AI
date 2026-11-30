@@ -188,6 +188,9 @@ GIT_READ_CONFIG = (
     "diff.relative=false",
 )
 GIT_TIMEOUT = 60
+EXEC_BITS = 0o111
+READ_BITS = 0o444
+GAINS_EXECUTION = "ganha a permissão de execução do arquivo do kit"
 LISTING_GIT = "git"
 LISTING_FOLDERS = "pastas"
 WILDCARD_CHARS = frozenset("*?[")
@@ -1455,6 +1458,8 @@ def _plan_update(plan: Plan) -> None:
     for entry in pending:
         published = versions.get(entry.path, set()) if versions is not None else None
         _prove_untouched(plan, entry, recorded.get(entry.path), published)
+        if entry.status == STATUS_UPDATABLE and _gains_execution(plan.kit_root, plan.dest_root, entry.path):
+            entry.reason = f"{entry.reason}; {GAINS_EXECUTION}"
     # Um caminho do registro que o kit nunca publicou é do projeto: o plano não o trata como do kit.
     for entry in left:
         if versions is not None and not versions.get(entry.path):
@@ -1682,6 +1687,29 @@ def _copy_new(plan: Plan, entry: Entry) -> None:
         entry.copied = True
 
 
+def _replaced_mode(project_mode: int, kit_mode: int) -> int:
+    """A permissão do arquivo trocado: a do projeto, mais a execução quando o arquivo do kit a tem e o do projeto não.
+
+    A prova de intocado não olha a permissão, então a troca não desfaz a que o
+    projeto deu. A execução entra onde o projeto já dá leitura.
+    """
+    if kit_mode & EXEC_BITS and not project_mode & EXEC_BITS:
+        return project_mode | ((project_mode & READ_BITS) >> 2)
+    return project_mode
+
+
+def _gains_execution(kit_root: Path, dest_root: Path, rel: str) -> bool:
+    """Diz se a troca vai dar ao arquivo do projeto a permissão de execução do arquivo do kit."""
+    if os.name != "posix":
+        return False
+    try:
+        kit_mode = stat.S_IMODE(os.lstat(kit_root / rel).st_mode)
+        project_mode = stat.S_IMODE(os.lstat(dest_root / rel).st_mode)
+    except OSError:
+        return False
+    return _replaced_mode(project_mode, kit_mode) != project_mode
+
+
 def _replace_kit_file(plan: Plan, entry: Entry) -> None:
     """Troca um arquivo atualizável pelo do kit, depois de conferir de novo os dois lados."""
     parts = entry.path.split("/")
@@ -1692,7 +1720,7 @@ def _replace_kit_file(plan: Plan, entry: Entry) -> None:
         raise _Blocked("o arquivo do kit é um link simbólico")
     try:
         data = src.read_bytes()
-        mode = stat.S_IMODE(os.stat(src).st_mode)
+        kit_mode = stat.S_IMODE(os.stat(src).st_mode)
     except OSError as exc:
         raise _Blocked(f"não foi possível ler o arquivo do kit: {_reason(exc)}") from exc
     if content_hash(data) != entry.kit_hash:
@@ -1704,11 +1732,12 @@ def _replace_kit_file(plan: Plan, entry: Entry) -> None:
     target = plan.dest_root.joinpath(*parts)
     try:
         found = _hash_regular(target)
+        project_mode = stat.S_IMODE(os.lstat(target).st_mode)
     except OSError as exc:
         raise _Blocked(f"não foi possível ler o arquivo do projeto: {_reason(exc)}") from exc
     if found != entry.found_hash:
         raise _Blocked("o projeto mudou o arquivo depois do plano, e ele ficou como está")
-    _replace_atomically(data, target, mode)
+    _replace_atomically(data, target, _replaced_mode(project_mode, kit_mode))
 
 
 def _replace(plan: Plan, entry: Entry) -> None:
