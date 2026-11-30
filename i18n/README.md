@@ -6,7 +6,7 @@ O **Symbiote-AI** segue uma política **Brazil-first**: **`pt-BR`** é o idioma 
 
 - **Fonte única de verdade sem drift:** duplicar dezenas de procedimentos canônicos em múltiplos idiomas criaria divergências de regras e custos altos de manutenção.
 - **Execução multilíngue nativa:** os agentes de IA modernos leem os processos canônicos em `pt-BR` e produzem código, textos de UI, documentação, revisões e mensagens de commit no **idioma configurado para o projeto host** (definido via `simbiose` em `.claude/PROJECT_REFERENCE.md` e `AGENTS.md`).
-- **Isolamento do kit:** `i18n/` fica na raiz do repositório do kit (assim como `adapters/`) e não precisa ser copiado para projetos host durante a instalação do `simbiose`.
+- **Isolamento do kit:** `i18n/` fica na raiz do repositório do kit e não vai para os projetos host: o instalador do kit não o copia. Dos adaptadores, só entram os escolhidos com `--adaptador`.
 
 ## Estrutura e manifesto (`i18n/i18n.json`)
 
