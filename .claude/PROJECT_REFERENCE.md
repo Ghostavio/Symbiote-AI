@@ -39,4 +39,6 @@ An empty row, or a missing section, means the kit's default. If another project 
 
 The main branch separates the commit row from the merge row: bringing commits from another branch into it, by merge, cherry-pick, or any other means, follows the merge row, even when it is the task's branch. A commit made on the main branch itself, as in a project that works without branches or in the first commit of a new repository, follows the commit row.
 
+Publishing is about what reaches the project's users: a release, a package, a site, an environment. The process documentation page that [`docs-target`](../processes/docs-target.md) creates or updates on an external platform takes the place of the file in `docs/` that would go into the commit, so it follows the commit row.
+
 Deleting covers what neither git nor the kit's installer can bring back, such as a branch, a file outside version control, or a record in an external service; removing a tracked file as part of the requested change shows in the diff and follows the commit row. A force push, or any other rewrite of history already on the remote, deletes commits there and follows the delete row. Removing the temporary files the agent itself created in the session, such as screenshots and debug output, which should not be left at the end of the work, does not count as deleting.

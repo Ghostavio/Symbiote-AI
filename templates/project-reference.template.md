@@ -39,6 +39,8 @@ Uma linha vazia, ou a falta desta seção, vale o padrão do kit. Se outra instr
 
 O ramo principal separa a linha de commit da de mesclar: trazer para ele commits de outro ramo, por merge, cherry-pick ou outro meio, segue a linha de mesclar, mesmo quando ele é o ramo da tarefa. Um commit feito no próprio ramo principal, como num projeto que trabalha sem ramos ou no primeiro commit de um repositório novo, segue a linha de commit.
 
+Publicar fala do que chega a quem usa o projeto: uma versão, um pacote, um site, um ambiente. A página de documentação de processo que o [`docs-target`](../processes/docs-target.md) cria ou atualiza numa plataforma externa faz o papel do arquivo em `docs/` que iria para o commit, e por isso segue a linha de commit.
+
 Apagar conta o que não volta pelo git nem pelo instalador do kit, como um ramo, um arquivo fora do controle de versão ou um registro num serviço externo; tirar um arquivo rastreado como parte da mudança pedida aparece no diff e segue a linha de commit. Um push forçado, ou outra reescrita do histórico que já está no remoto, apaga commits de lá e segue a linha de apagar. Não conta como apagar tirar os arquivos temporários que o próprio agente criou na sessão, como capturas de tela e saídas de depuração, que não devem sobrar no fim do trabalho.
 
 No board, esta tabela diz se o agente pode mudar o estado de um item, e o campo **Responsáveis pelas transições**, em **Board e Fluxo de Trabalho**, diz quais transições.
