@@ -238,6 +238,15 @@ class MatchTests(unittest.TestCase):
         self.assertTrue(checker.entry_matches("src/**", "src/x/a.py"))
         self.assertFalse(checker.entry_matches("src/**", "src"))
 
+    def test_brackets_are_plain_text(self):
+        # As rotas dinâmicas de vários frameworks usam colchetes no nome da pasta.
+        self.assertTrue(checker.entry_matches("app/[slug]/page.tsx", "app/[slug]/page.tsx"))
+        self.assertTrue(checker.entry_matches("app/[slug]/*.tsx", "app/[slug]/page.tsx"))
+        self.assertTrue(checker.entry_matches("app/[slug]/", "app/[slug]/page.tsx"))
+        self.assertTrue(checker.entry_matches("app/[[...slug]]/page.tsx", "app/[[...slug]]/page.tsx"))
+        self.assertFalse(checker.entry_matches("src/[ab].py", "src/a.py"))
+        self.assertFalse(checker.has_wildcard("app/[slug]"))
+
     def test_matching_is_case_sensitive(self):
         self.assertFalse(checker.entry_matches("src/A.py", "src/a.py"))
 
@@ -353,6 +362,22 @@ class CheckTests(unittest.TestCase):
             )
             code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root))
             self.assertEqual(code, checker.EXIT_OK, out)
+
+    def test_a_path_with_brackets_matches_itself(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            repo.write("app/[slug]/page.tsx", "export default 1\n")
+            repo.write("app/[id]/page.tsx", "export default 2\n")
+            repo.commit("rotas")
+            story.write_text(
+                STORY_TEMPLATE.replace("`docs/*.md`", "`src/outro.py`\n  - `app/[slug]/page.tsx`\n  - `app/[id]`"),
+                encoding="utf-8",
+            )
+            code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root), "--json")
+            data = json.loads(out)
+            self.assertEqual(data["fora_da_lista"], [])
+            self.assertEqual(data["nao_tocados"], [])
+            self.assertEqual(code, checker.EXIT_OK)
 
     def test_json_output_for_agents(self):
         with tempfile.TemporaryDirectory() as tmp:

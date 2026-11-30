@@ -202,6 +202,7 @@ O script lê o campo **Arquivos a criar/editar:** do [modelo de story](../templa
 
 - Uma pasta termina em `/` e cobre tudo dentro dela. Um item sem curinga que nomeia uma pasta que existe também conta como pasta.
 - `*` vale dentro de um trecho do caminho e não atravessa `/`, `?` vale um caractere e `**` vale qualquer número de pastas.
+- Os colchetes valem como texto: `app/[slug]/page.tsx`, a rota dinâmica de vários frameworks, é o próprio arquivo.
 - Só o primeiro trecho entre crases de cada item é o caminho. Um item sem crases, um marcador do modelo como `<caminho/do/arquivo>` e um caminho absoluto ou com `..` ficam de fora e aparecem nos avisos.
 - Num plano com várias listas, vale a união delas.
 - Maiúsculas e minúsculas contam.

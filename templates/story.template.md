@@ -15,7 +15,7 @@
 - **Contratos/Tipos:** <DTOs, endpoints, assinaturas relevantes>
 - **Tipo da task:** [ ] implementação pura  [ ] integração (depende de outra fase — Princípio 8)
 
-<!-- Lista de arquivos: um item por caminho, entre crases e relativo à raiz do repositório, como `src/pedidos/cancelar.py`. Uma pasta termina em `/` e cobre tudo dentro dela. Valem os curingas `*` (dentro de um trecho do caminho), `?` e `**` (qualquer número de pastas). Num plano com várias tasks, cada uma traz a sua lista. O `phase-code-review` compara a lista com os arquivos mudados pelo `scripts/check-scope.py`. -->
+<!-- Lista de arquivos: um item por caminho, entre crases e relativo à raiz do repositório, como `src/pedidos/cancelar.py`. Uma pasta termina em `/` e cobre tudo dentro dela. Valem os curingas `*` (dentro de um trecho do caminho), `?` e `**` (qualquer número de pastas). Os colchetes valem como texto, como em `app/[slug]/page.tsx`. Num plano com várias tasks, cada uma traz a sua lista. O `phase-code-review` compara a lista com os arquivos mudados pelo `scripts/check-scope.py`. -->
 
 ## Critérios de aceite
 - [ ] <critério 1 — testável>

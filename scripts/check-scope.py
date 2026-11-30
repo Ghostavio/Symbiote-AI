@@ -40,7 +40,8 @@ LABEL_RE = re.compile(r"^(?P<indent>[ \t]*)[-*+][ \t]+\*\*Arquivos a criar/edita
 ITEM_RE = re.compile(r"^(?P<indent>[ \t]*)[-*+][ \t]+(?P<text>.*)$")
 CODE_RE = re.compile(r"`([^`\n]*)`")
 DRIVE_RE = re.compile(r"^[A-Za-z]:")
-WILDCARD_CHARS = frozenset("*?[")
+# Os colchetes valem como texto: muitos frameworks usam rotas como app/[slug]/page.tsx.
+WILDCARD_CHARS = frozenset("*?")
 # Num gancho do git, estas variáveis apontariam o git para outro repositório.
 GIT_REDIRECT_VARS = frozenset(
     {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"}
@@ -63,6 +64,7 @@ Formato da lista:
 
   Uma pasta termina em / e cobre tudo dentro dela. Valem os curingas *
   (dentro de um trecho do caminho), ? e ** (qualquer número de pastas).
+  Os colchetes valem como texto, como em app/[slug]/page.tsx.
   Num plano com várias listas, vale a união delas.
 
 Só informa: não desfaz nem muda nada, nem nos arquivos nem no git.
@@ -196,7 +198,8 @@ def _match_parts(pattern: list[str], parts: list[str]) -> bool:
         return any(_match_parts(rest, parts[start:]) for start in range(len(parts) + 1))
     if not parts:
         return False
-    return fnmatch.fnmatchcase(parts[0], head) and _match_parts(rest, parts[1:])
+    # No fnmatch, '[[]' é um '[' literal; o ']' sozinho já é literal.
+    return fnmatch.fnmatchcase(parts[0], head.replace("[", "[[]")) and _match_parts(rest, parts[1:])
 
 
 def entry_matches(entry: str, path: str, folders: frozenset[str] | set[str] = frozenset()) -> bool:
