@@ -42,8 +42,8 @@ Se o pedido já define o fluxo ou descreve uma mudança clara, fácil de verific
 > **(c)** Follow-up / Polimento — continuar feature existente, iterar sobre follow-ups documentados
 > **(d)** Melhoria / Refatoração — migração incremental, refatoração de módulo, melhoria técnica
 > **(e)** Testes — adicionar/melhorar cobertura de testes unitários e/ou E2E
-> **(g)** **Express** — mudança pequena e direta (tweak, ajuste, micro-feature): fluxo enxuto, sem spec/design formais
 > **(f)** Freestyle — sessão livre com todas as integrações disponíveis
+> **(g)** **Express** — mudança pequena e direta (tweak, ajuste, micro-feature): fluxo enxuto, sem spec/design formais
 
 ### Express vs. Completo — como escolher
 
