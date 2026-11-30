@@ -46,7 +46,8 @@ DEFAULT_ROWS = (
     ("registrar horas", "log time", "o agente depois de confirmação"),
 )
 
-ADJUST_HEADINGS = ("### Como ajustar um valor", "### How to change a value")
+# O modelo traz o nome em pt-BR entre parênteses, como no título da seção, porque o AGENTS.md cita a parte por ele.
+ADJUST_HEADINGS = ("### Como ajustar um valor", "### How to change a value (Como ajustar um valor)")
 
 # As regras, parágrafo a parágrafo e frase a frase, no template (pt-BR) e no modelo (inglês).
 # Cada parágrafo ou item de lista tem de estar inteiro: uma frase trocada, apagada ou
@@ -66,7 +67,7 @@ POLICY_RULES = (
             "the agent does not perform the action, not even when the person asks for the action in the conversation.",
             "It prepares what is needed (the command, the text, the link), shows it, and stops.",
             "It may say, in one line, that the value can be changed and how, without offering the change and without pressing.",
-            "For the agent to do it, the person changes the value, as in [How to change a value](#how-to-change-a-value).",
+            "For the agent to do it, the person changes the value, as in [How to change a value](#how-to-change-a-value-como-ajustar-um-valor).",
         ),
     ),
     (
@@ -267,7 +268,7 @@ CONTRIBUTING_RULES = (
         ),
         (
             "The other rows follow the kit's defaults.",
-            "A change asked of the agent in this repository follows the rules in [How to change a value](.claude/PROJECT_REFERENCE.md#how-to-change-a-value) and is recorded in this section, in both halves of this guide, never in the model or the template.",
+            "A change asked of the agent in this repository follows the rules in [How to change a value](.claude/PROJECT_REFERENCE.md#how-to-change-a-value-como-ajustar-um-valor) and is recorded in this section, in both halves of this guide, never in the model or the template.",
             "The paragraph about a reference that has not been generated does not apply here, because this repository's model is never generated.",
         ),
     ),
@@ -437,6 +438,14 @@ class AdjustingTests(RuleAssertions):
         pt_heading, en_heading = ADJUST_HEADINGS
         self.assertIn(pt_heading, template.splitlines())
         self.assertIn(en_heading, model.splitlines())
+
+    def test_agents_files_name_a_part_the_model_has(self):
+        # O projeto recebe o modelo em inglês, e o AGENTS.md e as instruções do Copilot citam a parte em pt-BR.
+        name = ADJUST_HEADINGS[0][len("### ") :]
+        self.assertIn(f"({name})", ADJUST_HEADINGS[1])
+        for path in (REPO_ROOT / "AGENTS.md", REPO_ROOT / ".github" / "copilot-instructions.md"):
+            with self.subTest(arquivo=path.name):
+                self.assertIn(name, path.read_text(encoding="utf-8"))
 
     def test_rules_are_whole_in_both_languages(self):
         template, model = policy_sections()
