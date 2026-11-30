@@ -309,6 +309,8 @@ Se o projeto tem `.claude/integrations/timetracking/.env` antigo com as chaves `
 2. Validar que funciona (Passo 5)
 3. Tirar do `.env` só as linhas `SEVENPACE_*`. Apague o arquivo só se você não usa o Clockify: o `sync-clockify.sh` lê as chaves `CLOCKIFY_*` desse mesmo arquivo. Sem elas, e sem as mesmas variáveis exportadas no shell, o wrapper `sync.sh` pula o Clockify sem erro.
 
+O `.env` fica fora do controle de versão. Tirar as linhas e apagar o arquivo seguem a linha de apagar da [política de automação](../templates/project-reference.template.md#política-de-automação): no padrão do kit, quem faz é o usuário, e o agente mostra o que tirar.
+
 Não apague a pasta `.claude/integrations/timetracking/`: ela guarda o wrapper e o adaptador do Clockify.
 
 ## Referência rápida — Activity Types

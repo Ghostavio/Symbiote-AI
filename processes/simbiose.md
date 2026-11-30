@@ -36,9 +36,9 @@ Não reinvente: chame o gerador oficial do stack escolhido. Exemplos:
 
 | Stack | Comando de scaffold |
 |---|---|
-| Angular | `npx @angular/cli new <nome>` |
+| Angular | `npx @angular/cli new <nome> --commit=false` |
 | React + Vite | `npm create vite@latest <nome> -- --template react-ts` |
-| Next.js | `npx create-next-app@latest <nome>` |
+| Next.js | `npx create-next-app@latest <nome> --disable-git` |
 | Vue | `npm create vue@latest <nome>` |
 | NestJS | `npx @nestjs/cli new <nome>` |
 | .NET API | `dotnet new webapi -n <nome>` |
@@ -47,6 +47,8 @@ Não reinvente: chame o gerador oficial do stack escolhido. Exemplos:
 | Go | `go mod init <módulo>` |
 
 Confirme o comando com o usuário antes de rodar. Se ele já tem um boilerplate/template próprio, use-o em vez do gerador padrão.
+
+Alguns geradores criam o repositório git e já fazem um commit inicial, antes de a política de automação estar registrada. O Angular CLI faz esse commit por padrão, e o `--commit=false` o desliga. O `create-next-app` também faz, e o `--disable-git` desliga o repositório git dele: nesse caso, crie o repositório com `git init`. Para outro gerador, confira na ajuda dele (`--help`) se ele faz commit e desligue isso. O primeiro commit do projeto é o do Passo 5.
 
 ## Passo 3 — Instalar o kit no projeto novo
 

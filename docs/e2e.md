@@ -257,7 +257,7 @@ Para ajustes de CSS/layout, usar o Playwright MCP para validação visual antes 
 1. `browser_navigate` → navegar para a página
 2. `browser_evaluate` → focar elementos, inspecionar computed styles
 3. `browser_take_screenshot` → capturar o resultado visual
-4. Iterar até correto, só então commitar
+4. Iterar até correto. Só então fazer o commit, conforme a [política de automação](../templates/project-reference.template.md#política-de-automação), e tirar as capturas de tela que não devem ficar no repositório
 
 ---
 
