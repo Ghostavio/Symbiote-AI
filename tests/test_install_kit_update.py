@@ -1871,6 +1871,34 @@ class UpdateDocsTests(unittest.TestCase):
             with self.subTest(path=path, new=new):
                 self.assertIn(new, self.text(path))
 
+    def test_the_texts_explain_that_the_record_alone_replaces_nothing_without_history(self):
+        option = "--confiar-no-registro"
+        text = self.text("scripts/README.md")
+        installer_part = text.split("## Instalador do kit", 1)[1].split("\n## ", 1)[0]
+        update = self.section_in(installer_part, "### O modo de atualizar")
+        for word in (option, "clone do kit com histórico", "sozinho, não troca nenhum arquivo"):
+            self.assertIn(word, update)
+        self.assertNotIn("faz esse arquivo passar por intocado e ser trocado;", update)
+        self.assertIn(option, self.section_in(installer_part, "### Uso"))
+        self.assertIn(option, self.section_in(installer_part, "### Garantias"))
+        output = installer_part.split("### Códigos de saída", 1)[1]
+        self.assertIn("`confiar_no_registro`", output)
+        self.assertIn("`contagem.so_pelo_registro`", output)
+        for path, heading, old in (
+            ("README.md", "### Atualizar um projeto que já tem o kit", "só vale a prova do registro"),
+            ("README.en.md", "### Update a project that already has the kit", "only the record counts as proof"),
+        ):
+            with self.subTest(path=path):
+                section = self.section(path, heading)
+                self.assertIn(option, section)
+                self.assertNotIn(old, section)
+        integrar = self.section("processes/integrar.md", "## Atualizar um projeto que já tem o kit")
+        self.assertIn(option, integrar)
+        self.assertIn("clone do kit com histórico", self.section("processes/simbiose.md", "## Passo 3 — Instalar o kit no projeto novo"))
+        portuguese, english = self.text("SECURITY.md").split("\n# Security policy", 1)
+        for half in (portuguese, english):
+            self.assertIn(option, half)
+
     def test_contributing_reserves_the_record_folder_in_both_halves(self):
         portuguese, english = self.text("CONTRIBUTING.md").split("\n# Contributing", 1)
         self.assertIn("`.symbiote-ai/`", self.section_in(portuguese, "### Lista de instalação"))

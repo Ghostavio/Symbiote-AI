@@ -117,6 +117,9 @@ python3 scripts/install-kit.py /caminho/do/projeto --atualizar
 # Atualização: copia os novos e troca os arquivos que o projeto não mexeu
 python3 scripts/install-kit.py /caminho/do/projeto --atualizar --aplicar
 
+# Num kit sem histórico do git, aceita o registro como única prova
+python3 scripts/install-kit.py /caminho/do/projeto --atualizar --confiar-no-registro
+
 # Saída estruturada, para scripts e agentes
 python3 scripts/install-kit.py /caminho/do/projeto --json
 ```
@@ -133,7 +136,7 @@ Cada arquivo aparece pelo nome, em uma destas situações:
 | atualizável | só com `--atualizar`: existe com conteúdo diferente, o projeto não mexeu nele e o kit mudou o arquivo | é trocado pela versão do kit |
 | igual | existe com o mesmo conteúdo; a diferença só no fim de linha, CRLF ou LF, não conta | nada muda |
 | personalizado | o projeto mexeu, e o kit não mudou o arquivo desde a instalação; só aparece com o registro | fica como está |
-| conflito | existe com conteúdo diferente, e não há prova de que o projeto não mexeu | fica como está |
+| conflito | existe com conteúdo diferente, e não há prova aceita de que o projeto não mexeu | fica como está |
 | fusão pendente | arquivo de instrução ou de configuração que o projeto já tem | fica como está; o `integrar` funde com a sua aprovação |
 | removido pelo projeto | o registro diz que o kit já instalou o arquivo, e o projeto o tirou | não volta |
 | saiu do kit | está no registro, e o kit não o instala mais, ou ele é de um adaptador que saiu da escolha | fica como está; o instalador nunca apaga |
@@ -168,12 +171,12 @@ Com `--atualizar`, o plano separa, entre os arquivos que existem com conteúdo d
 
 O arquivo intocado se prova de duas formas:
 
-1. **Pelo registro:** o hash do arquivo no projeto é o que o registro diz que o kit instalou. Quando o kit é um clone com histórico, o hash do registro também precisa ser de uma versão que o kit já publicou daquele arquivo; se não for, o arquivo fica como conflito.
+1. **Pelo registro:** o hash do arquivo no projeto é o que o registro diz que o kit instalou, e o hash do registro é de uma versão que o kit já publicou daquele arquivo, no histórico do clone do kit. Se não for, o arquivo fica como conflito.
 2. **Pelo histórico do kit,** quando o arquivo não está no registro, como num projeto que instalou o kit antes de o registro existir ou que copiou o kit à mão: o conteúdo é igual a uma versão que o kit já publicou do mesmo caminho, no histórico do `HEAD` do clone do kit, com os ramos que entraram nele.
 
-Num kit sem histórico, baixado em zip ou num clone raso ou parcial, só vale a prova do registro. O plano diz isso, e, sem registro, o que difere do kit fica como conflito. Para atualizar um projeto sem registro, use um clone completo do kit.
+Num kit sem histórico, baixado em zip ou num clone raso ou parcial, o registro não pode ser conferido e, sozinho, não troca nenhum arquivo. O arquivo que só o registro prova fica como conflito, e o motivo dá as duas saídas: usar um clone do kit com histórico ou rodar de novo com `--confiar-no-registro`. Use a opção só depois de conferir o registro pelo histórico do git do projeto: ela aceita o registro como única prova, e o plano diz que a prova é só o registro. Com o histórico, a opção não muda nada: o registro continua conferido com as versões que o kit publicou. Se o git falha ao ler o histórico, a opção também não vale, e o arquivo fica como conflito: rode o plano de novo. Sem registro e sem histórico, o que difere do kit fica como conflito. A opção sem `--atualizar` é erro de uso.
 
-O instalador também compara o kit com o commit do kit que gravou o registro. Com o histórico, se esse commit não está no histórico do kit, o kit é mais antigo ou de outro ramo: o registro não prova nada com ele, o que difere fica como conflito e o plano avisa. Sem o histórico, não há como saber se o kit é mais novo: o plano avisa, e cada atualizável diz que o registro não pôde ser conferido. Confira a versão do kit antes de aplicar, porque um kit mais antigo voltaria os atualizáveis para a versão dele.
+O instalador também compara o kit com o commit do kit que gravou o registro. Com o histórico, se esse commit não está no histórico do kit, o kit é mais antigo ou de outro ramo: o registro não prova nada com ele, o que difere fica como conflito e o plano avisa. Sem o histórico, não há como saber se o kit é mais novo. Com `--confiar-no-registro`, o plano avisa, e cada atualizável diz que o registro não pôde ser conferido. Confira a versão do kit antes de aplicar, porque um kit mais antigo voltaria os atualizáveis para a versão dele.
 
 Sem registro, o instalador também não sabe se o projeto apagou um arquivo de propósito: ele aparece como novo e volta com `--aplicar`. Confira a lista antes. Um arquivo renomeado no kit aparece como um que saiu do kit e um novo. Com o histórico do kit, um caminho do registro que o kit nunca publicou, como num registro mudado à mão, aparece como saiu do kit com esse motivo: o arquivo é do projeto, e o plano não o trata como do kit.
 
@@ -181,7 +184,7 @@ A consulta ao histórico só lê: roda `git log`, `git cat-file` e `git merge-ba
 
 Na hora de trocar, o instalador confere de novo o arquivo do projeto e o do kit. Se um deles mudou depois do plano, o arquivo fica bloqueado e como está. O arquivo trocado vem com o conteúdo e o fim de linha do arquivo do kit e mantém a permissão do arquivo do projeto, porque a prova de intocado não olha a permissão. Quando o arquivo do kit é executável e o do projeto não, ele ganha a permissão de execução onde já tem a de leitura, e o plano avisa no motivo.
 
-O registro é do projeto. Num kit sem histórico, um registro mudado à mão, com o hash de um conteúdo que o projeto mexeu, faz esse arquivo passar por intocado e ser trocado; a troca aparece no diff do git do projeto. Com o histórico do kit, um hash que o kit nunca publicou não prova nada, e o arquivo fica como conflito.
+O registro é do projeto. Com o histórico do kit, um registro mudado à mão, com o hash de um conteúdo que o projeto mexeu, não prova nada, porque o kit nunca publicou esse hash: o arquivo fica como conflito. Sem o histórico, o mesmo registro só faz o arquivo ser trocado com `--confiar-no-registro`; a troca aparece no diff do git do projeto.
 
 ### A lista de instalação
 
@@ -201,7 +204,7 @@ O validador fica no kit porque confere a montagem do próprio kit. Num projeto q
 
 - O destino precisa ser uma pasta existente. O próprio kit, uma pasta dentro dele e uma pasta `.git` são recusados.
 - Nada é gravado fora do destino, e o instalador não segue link simbólico nem, no Windows, junction.
-- Nunca apaga. Não existe opção de forçar. Sem `--atualizar`, nunca troca um arquivo que já existe no projeto; só o registro, que é do instalador, é regravado quando muda. Com `--atualizar`, troca só o arquivo que o projeto não mexeu, provado pelo registro ou pelo histórico do kit; na dúvida, o arquivo fica como conflito. Os arquivos da fusão pendente nunca são trocados.
+- Nunca apaga. Não existe opção de forçar. Sem `--atualizar`, nunca troca um arquivo que já existe no projeto; só o registro, que é do instalador, é regravado quando muda. Com `--atualizar`, troca só o arquivo que o projeto não mexeu, provado pelo registro conferido com o histórico do kit ou pelo próprio histórico; num kit sem histórico, o registro sozinho só vale com `--confiar-no-registro`. Na dúvida, o arquivo fica como conflito. Os arquivos da fusão pendente nunca são trocados.
 - Não toca na pasta `.git` do projeto, não copia arquivo `.env` e não mexe em manifesto de pacote do projeto (`package.json`, `pyproject.toml` e afins). No clone do kit, só lê.
 - Rodar de novo dá o mesmo resultado: o que foi copiado ou trocado aparece como igual, e o registro só é regravado quando muda.
 - Cada arquivo é gravado num temporário da mesma pasta e só então publicado. O novo entra com um hard link ou, num sistema de arquivos sem hard link, com uma troca de nome que falha se o arquivo já existir. O atualizável e o registro entram com uma troca de uma vez. Se o processo for morto no meio, o arquivo fica inteiro, antigo ou novo, ou não fica, e pode sobrar um `.install-kit-*.tmp`, que você apaga à mão. Num sistema de arquivos sem hard link e sem a troca de nome que falha, como o exFAT no macOS, o arquivo novo fica bloqueado: copie à mão ou instale com o projeto num disco que aceite hard link. Com Ctrl-C, o instalador para, mostra o que já copiou ou trocou, grava isso no registro e sai com o código 130; rode de novo para terminar.
@@ -219,7 +222,7 @@ O validador fica no kit porque confere a montagem do próprio kit. Num projeto q
 
 Personalizado, removido pelo projeto e saiu do kit não mudam o código: não pedem nada do instalador. O código não diz quantos arquivos faltam copiar ou trocar. Com `--json`, o `contagem.novo` e o `contagem.atualizavel` do plano dizem quantos o `--aplicar` copiaria e trocaria. O código 3 continua depois da fusão, porque o instalador não sabe se ela foi feita: num projeto com `.gitignore`, ou com um `AGENTS.md` diferente do kit, ele aparece sempre.
 
-Com `--json`, a saída traz também `operacao` (`instalar` ou `atualizar`), `historico_do_kit` (`disponivel`, `sem_git`, `raso`, `parcial`, `sem_commit`, `falhou` ou, sem `--atualizar`, `nao_consultado`), `kit_frente_ao_registro` (`mesmo_commit`, `mais_novo`, `mais_antigo_ou_outro_ramo`, `desconhecido` ou, sem `--atualizar` ou sem registro, `nao_consultado`), `kit_versao`, `kit_mudancas_locais`, `registro`, `adaptadores_origem`, `adaptadores_fora_do_kit` e `adaptadores_no_projeto`, os adaptadores do kit que o projeto já tem. Cada arquivo traz `caminho`, `situacao`, `copiado` (verdadeiro também no atualizável trocado), `kit_traz` e `motivo`, e a `contagem` traz cada situação, `copiado` e `trocado`. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
+Com `--json`, a saída traz também `operacao` (`instalar` ou `atualizar`), `historico_do_kit` (`disponivel`, `sem_git`, `raso`, `parcial`, `sem_commit`, `falhou` ou, sem `--atualizar`, `nao_consultado`), `confiar_no_registro` (verdadeiro quando a opção foi passada), `kit_frente_ao_registro` (`mesmo_commit`, `mais_novo`, `mais_antigo_ou_outro_ramo`, `desconhecido` ou, sem `--atualizar` ou sem registro, `nao_consultado`), `kit_versao`, `kit_mudancas_locais`, `registro`, `adaptadores_origem`, `adaptadores_fora_do_kit` e `adaptadores_no_projeto`, os adaptadores do kit que o projeto já tem. Cada arquivo traz `caminho`, `situacao`, `copiado` (verdadeiro também no atualizável trocado), `kit_traz` e `motivo`, e a `contagem` traz cada situação, `copiado` e `trocado`. O `contagem.so_pelo_registro` diz quantos arquivos só o registro prova num kit sem histórico: com `--confiar-no-registro`, eles são atualizáveis; sem ela, conflitos. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
 
 ## Checagem de escopo (`check-scope.py`)
 
