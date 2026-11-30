@@ -84,7 +84,7 @@ Boas práticas:
 
 Ao auxiliar na criação de uma US (humano ou AI):
 
-- Siga as regras de redação da convenção do time, quando houver (por exemplo, a formatação de listas).
+- Siga as regras de redação registradas nas convenções do time, quando houver.
 - Quando algum serviço, banco de dados, tabela ou algo parecido for citado, **pedir contexto** para saber como isso se encaixa na estória e se deve ou não ser alterado.
 - É possível **sugerir** valores razoáveis (ex: stakeholder), mas sempre confirmar antes se de fato será usado.
 - Se faltar detalhes nas informações fornecidas, **questionar**.
@@ -114,7 +114,7 @@ O título descreve a ação concreta, conforme a convenção do time (ex.: verbo
 
 ### 4.3 Tasks padrão
 
-Use as tarefas padrão definidas na convenção do time, quando houver (por exemplo, uma primeira tarefa de análise em bugs ou uma última tarefa de evidência). Sem convenção, liste as ações concretas da entrega.
+Use as tarefas padrão definidas na convenção do time, quando houver. Sem convenção, liste as ações concretas da entrega.
 
 ---
 
