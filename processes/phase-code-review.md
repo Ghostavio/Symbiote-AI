@@ -106,8 +106,8 @@ Identify actual bugs that will impact functionality:
 
 ### 5. Documentation & Accessibility
 
-- `aria-label` on icon buttons, tables, interactive elements
-- `data-testid` attributes on testable elements
+- `aria-label` on icon buttons, tables, interactive elements (UI changes only)
+- `data-testid` attributes on testable elements (UI changes only)
 - Public APIs (services, facades) have minimal but clear JSDoc when behavior is non-obvious
 - Comments explain *why*, not *what* (the code already shows what)
 - README/diary updates if the implementation introduced a new pattern others should follow
