@@ -2803,6 +2803,38 @@ class UpdateDocsTests(unittest.TestCase):
         self.assertIn("`CON`", self.section_in(portuguese, "### Lista de instalação"))
         self.assertIn("`CON`", self.section_in(english, "### Install list"))
 
+    def test_the_texts_explain_the_rewritten_commit_the_earlier_record_and_the_adapter_chosen_again(self):
+        installer_part = self.text("scripts/README.md").split("## Instalador do kit", 1)[1].split("\n## ", 1)[0]
+        record = self.section_in(installer_part, "### O registro de instalação")
+        for word in (
+            "instalador anterior",
+            "`registro.caminhos_recusados`",
+            "`registro.adaptadores_recusados`",
+            "sem pôr nada de lado",
+            "voltam como novos quando o adaptador é escolhido de novo",
+        ):
+            with self.subTest(secao="registro", palavra=word):
+                self.assertIn(word, record)
+        # O nome que só o Windows não grava não torna mais o registro inválido.
+        self.assertNotIn("com um nome que o Windows não grava como está, com mais de 4 MiB", record)
+        kit = self.section_in(installer_part, "### O kit diante do registro")
+        for word in ("reescrito", "`null`", "clone raso ou parcial", "o git acha o kit no histórico dele"):
+            with self.subTest(secao="kit diante do registro", palavra=word):
+                self.assertIn(word, kit)
+        self.assertIn("`caminhos_recusados`", installer_part.split("### Códigos de saída", 1)[1])
+        for path, heading, word in (
+            ("README.md", "### Atualizar um projeto que já tem o kit", "reescrito"),
+            ("README.en.md", "### Update a project that already has the kit", "rewritten"),
+        ):
+            with self.subTest(path=path):
+                section = self.section(path, heading)
+                self.assertIn(word, section)
+                self.assertIn("scripts/README.md#o-kit-diante-do-registro", section)
+        integrar = self.section("processes/integrar.md", "## Atualizar um projeto que já tem o kit")
+        for word in ("reescrito", "não aceita mais", "inclusive os que o usuário apagou depois de tirá-lo"):
+            with self.subTest(path="processes/integrar.md", palavra=word):
+                self.assertIn(word, integrar)
+
     def test_contributing_reserves_the_record_folder_in_both_halves(self):
         portuguese, english = self.text("CONTRIBUTING.md").split("\n# Contributing", 1)
         self.assertIn("`.symbiote-ai/`", self.section_in(portuguese, "### Lista de instalação"))
