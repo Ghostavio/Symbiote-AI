@@ -350,7 +350,7 @@ git diff --stat origin/<main>...HEAD   # ou compare com a branch base local se n
 
 Confirmar: exit codes 0; `git status` mostra só o esperado (sem órfãos como `.env`, PNGs de debug, `.DS_Store`); `git diff --stat` bate com o escopo do work item.
 
-> **Saída comprimida (opcional).** Se a ferramenta de IA comprime a saída dos comandos (por exemplo, com o hook opcional do RTK descrito no [`full-setup`](full-setup.md)), a compressão pode esconder um aviso. Rode esta suíte uma vez sem compressão antes do PR (no RTK, `rtk proxy <cmd>`). Sem compressão, pule este passo.
+> **Saída comprimida (opcional).** Se a ferramenta de IA comprime a saída dos comandos (por exemplo, com o hook opcional do RTK descrito no [`full-setup`](full-setup.md)), a compressão pode esconder um aviso. Rode esta suíte uma vez sem compressão antes do PR (no RTK, `rtk bypass <cmd>`; em versões antigas, `rtk proxy <cmd>`). Sem compressão, pule este passo.
 
 ---
 

@@ -323,14 +323,14 @@ RTK e SCM Breeze são preferências pessoais. O fluxo do kit funciona sem eles, 
 
 | Ferramenta | O que faz | Efeito fora do projeto |
 | --- | --- | --- |
-| `rtk` | [RTK](https://github.com/rtk-ai/rtk): proxy de CLI que comprime a saída dos comandos antes de ela chegar ao contexto da IA | Com `-g`, instala um hook global que reescreve os comandos de shell do agente em todos os projetos da máquina |
+| `rtk` | [RTK](https://github.com/rtk-ai/rtk): proxy de CLI que comprime a saída dos comandos antes de ela chegar ao contexto da IA | Nos agentes com hook, o `-g` instala um hook global que reescreve os comandos de shell do agente em todos os projetos da máquina. Nos agentes com arquivo de regras, o RTK grava instruções num arquivo do projeto atual, sem hook |
 | `scm_breeze` | [SCM Breeze](https://github.com/scmbreeze/scm_breeze): atalhos de git e de shell | O instalador acrescenta uma linha ao `.bashrc` ou ao `.zshrc` |
 
 #### RTK
 
-Segundo o guia de instalação do RTK, no Claude Code o `rtk init -g` pede confirmação, guarda uma cópia em `~/.claude/settings.json.bak` e registra o hook `PreToolUse` em `~/.claude/settings.json`. Ele também cria `~/.claude/RTK.md` e acrescenta `@RTK.md` ao `~/.claude/CLAUDE.md`. Sem `-g`, o `rtk init` vale só para o projeto atual e não instala hook. Para remover o hook global, use `rtk init -g --uninstall`.
+Segundo o [INSTALL.md do repositório do RTK](https://github.com/rtk-ai/rtk/blob/master/INSTALL.md), no Claude Code o `rtk init -g` pede confirmação, guarda uma cópia em `~/.claude/settings.json.bak` e registra o hook `PreToolUse` em `~/.claude/settings.json`. Ele também cria `~/.claude/RTK.md` e acrescenta `@RTK.md` ao `~/.claude/CLAUDE.md`. Sem `-g`, o `rtk init` vale só para o projeto atual e não instala hook. Para remover o hook global, use `rtk init -g --uninstall`.
 
-Instale com versão fixa. O script oficial lê a variável `RTK_VERSION` e confere o SHA-256 do binário antes de instalar. Escolha a tag na [página de releases](https://github.com/rtk-ai/rtk/releases), baixe o script e revise-o antes de rodar:
+Instale com versão fixa. O script oficial lê a variável `RTK_VERSION` e, antes de instalar, confere o SHA-256 do pacote baixado contra o `checksums.txt` da release. A variável `RTK_SKIP_CHECKSUM=1` desliga essa conferência: não a use. Escolha a tag na [página de releases](https://github.com/rtk-ai/rtk/releases), baixe o script e revise-o antes de rodar:
 
 ```bash
 curl -fsSLo rtk-install.sh https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh
@@ -340,23 +340,27 @@ RTK_VERSION=vX.Y.Z sh rtk-install.sh
 
 O README do RTK também documenta `brew install rtk` (macOS e Linux com Homebrew) e `winget install rtk-ai.rtk` (Windows). Esses dois instalam a versão atual do pacote.
 
-Para ativar o hook, use o comando da ferramenta de IA em uso, conforme o README do RTK:
+Para ativar, use o comando da ferramenta de IA em uso, conforme o README do RTK:
 
 ```bash
+# Agentes com hook (com -g, o hook vale para todos os projetos da máquina)
 rtk init -g                     # Claude Code
 rtk init -g --copilot           # GitHub Copilot (VS Code e CLI)
 rtk init -g --agent cursor      # Cursor
 rtk init -g --gemini            # Gemini CLI
 rtk init -g --codex             # Codex
-rtk init -g --agent windsurf    # Windsurf
+
+# Agentes com arquivo de regras (sem hook; o arquivo fica no projeto atual)
+rtk init -g --agent windsurf    # Windsurf: cria .windsurfrules no projeto atual, mesmo com -g
 rtk init --agent cline          # Cline / Roo Code
 rtk init --agent kilocode       # Kilo Code
-rtk init --agent antigravity    # Google Antigravity
 ```
+
+No Google Antigravity, as fontes do RTK divergem. O README lista `rtk init --agent antigravity` como arquivo de regras, e a página [Supported Agents](https://www.rtk-ai.app/docs/getting-started/supported-agents/) descreve um plugin com hook, no projeto sem `-g` e na máquina inteira com `-g`. Confira essa página antes de instalar.
 
 No Claude Code, `rtk init -g --no-patch` mostra as instruções para configurar o hook à mão, sem alterar o `settings.json`. Depois de ativar, reinicie a ferramenta de IA. Para conferir a economia, use `rtk gain --history`.
 
-Com o hook ativo, rode as verificações críticas sem compressão antes de declarar o resultado ou abrir o PR (ex.: `rtk proxy <cmd>`), como pedem o `phase-code-review` e a validação pré-PR do `start-workflow`.
+Com o RTK ativo, rode as verificações críticas sem compressão antes de declarar o resultado ou abrir o PR (ex.: `rtk bypass <cmd>`; em versões antigas do RTK, `rtk proxy <cmd>`), como pedem o `phase-code-review` e a validação pré-PR do `start-workflow`.
 
 #### SCM Breeze
 
