@@ -810,6 +810,30 @@ class ExitCodeAndOutputTests(unittest.TestCase):
             self.assertEqual(data["codigo_saida"], installer.EXIT_ERROR)
             self.assertIn("não existe", data["erro"])
 
+    def test_usage_error_with_json_still_answers_in_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for args in (["--json", "--forcar", tmp], ["--json"], [tmp, "--js", "--forcar"]):
+                with self.subTest(args=args):
+                    code, out, err = run_cli(*args)
+                    self.assertEqual(code, installer.EXIT_ERROR)
+                    data = json.loads(out)
+                    self.assertEqual(data["codigo_saida"], installer.EXIT_ERROR)
+                    self.assertTrue(data["erro"])
+                    self.assertIn("usage", err)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_conflict_reason_carries_the_guidance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            (dest / "docs").mkdir()
+            (dest / "docs" / "e2e.md").write_bytes(b"do projeto\n")
+            code, out, _ = run_cli(str(dest), "--json")
+            reason = {item["caminho"]: item["motivo"] for item in json.loads(out)["arquivos"]}["docs/e2e.md"]
+            self.assertIn("compare com o arquivo do kit", reason)
+            self.assertIn("integrar", reason)
+            _, text, _ = run_cli(str(dest))
+            self.assertIn("Compare cada um com o arquivo do kit", text)
+
     def test_help_explains_limits(self):
         code, out, _ = run_cli("--help")
         self.assertEqual(code, 0)
@@ -817,6 +841,7 @@ class ExitCodeAndOutputTests(unittest.TestCase):
         self.assertIn("--aplicar", out)
         self.assertNotIn("--forcar", out)
         self.assertNotIn("--ferramenta", out)
+        self.assertIn("pode haver arquivos novos a copiar", out)
 
 
 class DocsTests(unittest.TestCase):

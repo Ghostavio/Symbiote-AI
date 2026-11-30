@@ -121,7 +121,7 @@ Como funciona:
   A lista do que vai para o projeto fica em scripts/install-manifest.json.
 
 Códigos de saída:
-  0  nada pendente
+  0  sem conflito, bloqueio nem fusão pendente; no plano, pode haver arquivos novos a copiar
   1  há conflito ou arquivo bloqueado
   2  erro de uso ou destino recusado; nada foi gravado
   3  sem conflito, mas com fusão pendente
@@ -621,7 +621,11 @@ def _plan_file(kit_root: Path, dest_root: Path, rel: str, manifest: Manifest) ->
         return Entry(rel, STATUS_SAME)
     if is_merge:
         return Entry(rel, STATUS_MERGE, _merge_reason(rel, shipped=True))
-    return Entry(rel, STATUS_CONFLICT, "existe com conteúdo diferente e fica como está")
+    return Entry(
+        rel,
+        STATUS_CONFLICT,
+        "existe com conteúdo diferente e fica como está; compare com o arquivo do kit e decida no plano do integrar",
+    )
 
 
 def _display_pattern(pattern: str) -> str:
@@ -906,8 +910,20 @@ def render_json(plan: Plan) -> dict:
     }
 
 
+class _Parser(argparse.ArgumentParser):
+    """Erro de uso vira UsageError, para o main responder em JSON quando pedido."""
+
+    def error(self, message: str):  # type: ignore[override]
+        raise UsageError(message)
+
+
+def _wants_json(argv: list[str]) -> bool:
+    # O argparse aceita a opção abreviada, como --js.
+    return any(len(arg) >= 3 and "--json".startswith(arg) for arg in argv)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="install-kit.py",
         description=(
             "Instala o Symbiote-AI num projeto. Sem --aplicar, só mostra o plano "
@@ -954,8 +970,14 @@ def _fail(message: str, as_json: bool, code: int = EXIT_ERROR) -> int:
 
 
 def main(argv: list[str] | None = None, *, kit_root: Path | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else list(argv)
     _prepare_output()
+    parser = build_parser()
+    try:
+        args = parser.parse_args(argv)
+    except UsageError as exc:
+        parser.print_usage(sys.stderr)
+        return _fail(f"uso inválido ({exc}); veja --help", _wants_json(argv))
     kit = Path(kit_root) if kit_root is not None else Path(__file__).resolve().parents[1]
     try:
         plan = build_plan(kit, args.destino, args.adaptador)

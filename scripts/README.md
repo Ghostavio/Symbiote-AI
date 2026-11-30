@@ -154,9 +154,11 @@ O validador fica no kit porque confere a montagem do próprio kit. Num projeto q
 
 | Código | Quando |
 | --- | --- |
-| 0 | nada pendente |
+| 0 | sem conflito, bloqueio nem fusão pendente; no plano, pode haver arquivos novos a copiar |
 | 1 | há conflito ou arquivo bloqueado |
 | 2 | erro de uso ou destino recusado; nada foi gravado |
 | 3 | sem conflito, mas com fusão pendente |
 | 130 | interrompido com Ctrl-C; o resumo mostra o que já foi copiado |
+
+O código não diz quantos arquivos faltam copiar. Com `--json`, o `contagem.novo` do plano diz quantos o `--aplicar` copiaria. O código 3 continua depois da fusão, porque o instalador não sabe se ela foi feita: num projeto com `.gitignore`, ou com um `AGENTS.md` diferente do kit, ele aparece sempre. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
 
