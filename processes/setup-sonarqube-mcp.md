@@ -9,7 +9,7 @@ Configura o MCP Server oficial do SonarQube para que a ferramenta de AI em uso p
 
 ## ⚠️ Regra crítica de segurança
 
-**O usuário NUNCA deve colar o token na conversa com o AI.** Você digita ou cola o token só no seu terminal, rumo ao destino final (Keychain, secret manager ou arquivo de configuração do shell). O config do MCP referencia `${SONARQUBE_TOKEN}` por nome, sem o valor.
+**O usuário NUNCA deve colar o token na conversa com o AI.** Você digita ou cola o token só no seu terminal, rumo ao destino final (Keychain, secret manager ou arquivo de configuração do shell). Na config do MCP, você troca o marcador do token por uma referência à variável `SONARQUBE_TOKEN`, sem o valor (Passo 5).
 
 Se em qualquer momento o usuário oferecer colar o token na conversa, **recusar** e redirecioná-lo a fazer no próprio terminal.
 
@@ -18,11 +18,13 @@ Se em qualquer momento o usuário oferecer colar o token na conversa, **recusar*
 Garante:
 
 - O token não passa pela conversa. Você o cola num prompt do terminal (`security ... -w`, com o `-w` por último), no app do gerenciador de senhas ou no seu rc.
-- A config do MCP guarda só o nome `${SONARQUBE_TOKEN}`, não o valor.
+- Se você trocou o marcador do gerador pela referência à variável e passou na conferência do Passo 5, a config do MCP guarda só o nome da variável, não o valor.
 
 Não garante:
 
 - Que a IA não tenha acesso ao token. Por desenho, a ferramenta de IA precisa herdar `SONARQUBE_TOKEN` do shell para repassá-lo ao MCP (Passo 6). Qualquer comando que ela rode pode ler o valor, por exemplo com `printenv`.
+- Que a config fique sem o token se você pular o Passo 5. O gerador oficial não põe a referência à variável: no campo em branco, ele deixa o marcador `<YourSonarQubeUserToken>`, e quem cola o token no lugar dele grava o valor na config.
+- No comando que o gerador dá para o Claude Code, sem o ajuste descrito no Passo 5, o valor vai como argumento do `docker` (`-e SONARQUBE_TOKEN=...`) quando o servidor inicia, e o `ps` mostra os argumentos dos processos enquanto o servidor roda.
 - Na opção 4, o token fica em texto puro no rc, que qualquer processo do seu usuário lê.
 - No Keychain, o item criado pelo `security` deixa o próprio `security` lê-lo sem aviso (ver `man security`), então qualquer processo do seu usuário que rode `security find-generic-password` também lê o token.
 
@@ -181,7 +183,7 @@ Após o usuário recarregar o shell:
 
 ## Passo 5 — Gerar config do MCP via ferramenta oficial
 
-A SonarQube mantém um **gerador oficial de configuração** que cobre todos os clientes (Claude Code, Cursor, VSCode + Copilot, Codex, etc.) e respeita variáveis de ambiente:
+A SonarQube mantém um **gerador oficial de configuração** que cobre vários clientes (Claude Code, Cursor, VSCode + Copilot, Codex, etc.). Ele não escreve a referência à variável de ambiente: você troca o marcador do token por ela, na sintaxe da sua ferramenta.
 
 **🔗 https://mcp.sonarqube.com/config-generator.html**
 
@@ -193,19 +195,31 @@ Apresente ao usuário:
 > 2. **Target AI client:** selecione a ferramenta que você usa (Claude Code, Cursor, VSCode, etc.)
 > 3. **SonarQube platform type:** "Self-Hosted (Server)"
 > 4. **Instance URL:** `https://<SONARQUBE_URL>`
-> 5. **Authentication / User token:** **DEIXE EM BRANCO** — isso preserva o placeholder `${SONARQUBE_TOKEN}` no output, fazendo o MCP ler do env var (sem hardcodar o token na config)
+> 5. **Authentication / User token:** **deixe em branco.** O gerador põe no lugar o marcador `<YourSonarQubeUserToken>`, e não uma referência à variável. Você troca o marcador logo abaixo.
 > 6. **Transport mode:** stdio (default — mais simples)
 > 7. (Opcional) **Default project key:** `<PROJECT_KEY>` — facilita análises sem precisar especificar projeto
 > 8. (Opcional) **Workspace mount path:** caminho absoluto do projeto (ex: `<PROJECT_ROOT>`) se a ferramenta usa Docker
 > 9. Clique em "Generate" e copie o output
 >
-> Cole o output gerado no arquivo de config da sua ferramenta:
-> - **Claude Code:** `~/.claude.json` na seção `mcpServers` do projeto
-> - **Cursor:** `.cursor/mcp.json` ou Settings → Cursor Settings → MCP
-> - **VSCode + Copilot:** `settings.json` na seção `github.copilot.chat.mcp.servers`
-> - **Outras ferramentas:** consulte a documentação da ferramenta para o local exato
+> Troque `<YourSonarQubeUserToken>` pela referência à variável, na sintaxe da sua ferramenta, e grave a config num lugar que não seja versionado. Nunca cole o token no lugar do marcador.
 >
-> ⚠️ A página gerada exibe um aviso: "Do not share this generated text with others if it contains your SonarQube user token." — Como você deixou o token em branco, **a config gerada NÃO contém o token literal** e é segura para colar/compartilhar.
+> - **Claude Code:** o gerador dá um comando `claude mcp add`. Troque o marcador por `${SONARQUBE_TOKEN}` dentro das aspas simples, que impedem o shell de trocar a referência pelo valor, e rode o comando no seu terminal, na pasta do projeto. Sem `--scope`, o servidor fica no escopo local, no `~/.claude.json`, só para você e só neste projeto. Não use `--scope project`, que grava no `.mcp.json` do projeto, versionado. A [documentação de MCP do Claude Code](https://code.claude.com/docs/en/mcp) descreve a expansão de `${VAR}` em `command`, `args`, `env`, `url` e `headers`.
+>
+>   O comando gerado passa o valor como argumento do `docker` (ver "Não garante"). Para tirá-lo dos argumentos, troque `'-e' 'SONARQUBE_TOKEN=<YourSonarQubeUserToken>'` por `'-e' 'SONARQUBE_TOKEN'` e acrescente `--env 'SONARQUBE_TOKEN=${SONARQUBE_TOKEN}'` logo depois de `claude mcp add`. Pela documentação do Docker, o `docker run -e` com só o nome copia o valor do ambiente do próprio `docker`.
+> - **Cursor:** troque o marcador por `${env:SONARQUBE_TOKEN}`, a sintaxe da [documentação de MCP do Cursor](https://cursor.com/docs/context/mcp), e grave no `~/.cursor/mcp.json` (global). Não grave no `.cursor/mcp.json` do projeto, que fica no repositório.
+> - **VSCode + Copilot:** a sintaxe da referência depende do formato do arquivo. Confira na [referência de configuração de MCP do VS Code](https://code.visualstudio.com/docs/copilot/reference/mcp-configuration) e prefira o `mcp.json` do perfil do usuário ao `.vscode/mcp.json` do workspace, que costuma ser versionado.
+> - **Outras ferramentas:** confira na documentação da ferramenta como o arquivo de MCP lê variável de ambiente e qual arquivo é versionado. Se ela não ler variável de ambiente, não grave o token no arquivo.
+>
+> Depois de gravar, confira o arquivo sem mostrar o conteúdo (os comandos só contam linhas). Troque o caminho pelo arquivo da sua ferramenta (`~/.claude.json` no Claude Code, `~/.cursor/mcp.json` no Cursor) e a referência pela que você usou:
+>
+> ```bash
+> grep -cF '${SONARQUBE_TOKEN}' ~/.claude.json   # precisa dar 1 ou mais
+> grep -c 'squ_' ~/.claude.json                  # precisa dar 0
+> ```
+>
+> Se a referência não estiver lá ou se aparecer `squ_`, remova o servidor, grave de novo com a referência e gere um token novo no SonarQube, porque o antigo ficou gravado em arquivo.
+>
+> ⚠️ A página do gerador avisa: "Do not share the generated configuration if it contains your SonarQube user token." Só trate a config como livre do token depois que a conferência acima passar.
 
 ## Passo 6 — Reiniciar a ferramenta de AI e testar
 
@@ -226,7 +240,7 @@ Se ambos os testes passaram:
 >
 > **Onde está o token:** [Keychain / 1Password / Bitwarden / ~/.zshrc]
 > **Env vars:** `SONARQUBE_TOKEN`, `SONARQUBE_URL`
-> **Config MCP:** gerada via ferramenta oficial, referencia `${SONARQUBE_TOKEN}` (sem valor literal)
+> **Config MCP:** gerada via ferramenta oficial, com o marcador trocado pela referência à variável `SONARQUBE_TOKEN` e conferida no Passo 5 (sem valor literal)
 > **O token não passou pela conversa.** Ele fica exportado no ambiente da ferramenta de IA, que o repassa ao MCP e pode lê-lo. Veja "O que este setup garante e o que não garante" para reduzir o risco.
 >
 > O processo `phase-code-review` agora pode analisar arquivos modificados via SonarQube.
@@ -235,7 +249,7 @@ Se ambos os testes passaram:
 
 | Sintoma                                  | Causa provável                                           | Solução                                                                                          |
 | ---------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `401 Unauthorized`                       | Token inválido/expirado ou env var não chegou ao MCP     | `[[ -n "$SONARQUBE_TOKEN" ]]` no terminal; gerar novo token se necessário; reiniciar ferramenta de AI |
+| `401 Unauthorized`                       | Token inválido/expirado, env var não chegou ao MCP ou a config ficou com o marcador `<YourSonarQubeUserToken>` | `[[ -n "$SONARQUBE_TOKEN" ]]` no terminal; conferência do Passo 5; gerar novo token se necessário; reiniciar ferramenta de AI |
 | `403 Forbidden`                          | Permissões insuficientes                                 | Verificar permissões do usuário no SonarQube                                                     |
 | MCP tools `mcp__sonarqube__*` ausentes   | Ferramenta de AI não foi reiniciada / env não passou     | Fechar e reabrir a partir de terminal com env vars; conferir com o teste do Passo 4 (o `printenv` mostraria o token) |
 | `Connection refused`                     | Sem acesso ao on-premise                                 | VPN do time pode ser necessária                                                                  |
