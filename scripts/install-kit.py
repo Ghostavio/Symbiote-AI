@@ -66,6 +66,8 @@ RECORD_DESCRIPTION = (
 HASH_RE = re.compile(r"[0-9a-f]{64}")
 COMMIT_RE = re.compile(r"[0-9a-f]{7,64}")
 CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+# Os substitutos que o Python usa para os bytes de um nome que não é UTF-8.
+LONE_SURROGATE_RE = re.compile(f"[{chr(0xD800)}-{chr(0xDFFF)}]")
 GIT_SHORT_NAME_RE = re.compile(r"git~[1-9][0-9]*")
 MAX_LABEL = 200
 MAX_PROBLEMS_SHOWN = 10
@@ -2442,9 +2444,34 @@ def _prepare_output() -> None:
             reconfigure(errors="replace")
 
 
+def _json_text(data: object, indent: int | None = 2) -> str:
+    """O JSON com os acentos como estão.
+
+    Um nome que não é UTF-8 válido chega do git ou do disco com um substituto
+    solto, que o UTF-8 não grava: ele sai escapado, como num JSON em ASCII.
+    """
+    text = json.dumps(data, indent=indent, ensure_ascii=False)
+    return LONE_SURROGATE_RE.sub(lambda found: f"\\u{ord(found.group()):04x}", text) + "\n"
+
+
+def _print_json(data: object, indent: int | None = 2) -> None:
+    """Escreve o JSON em UTF-8, qualquer que seja a codificação do terminal, como a cp1252 de um console do Windows."""
+    stream = sys.stdout
+    if stream is None:
+        return
+    text = _json_text(data, indent)
+    buffer = getattr(stream, "buffer", None)
+    if buffer is None:
+        stream.write(text)
+        return
+    stream.flush()
+    buffer.write(text.encode("utf-8"))
+    buffer.flush()
+
+
 def _fail(message: str, as_json: bool, code: int = EXIT_ERROR) -> int:
     if as_json:
-        print(json.dumps({"versao": 1, "erro": message, "codigo_saida": code}))
+        _print_json({"versao": 1, "erro": message, "codigo_saida": code}, indent=None)
     print(f"Erro: {message}", file=sys.stderr)
     return code
 
@@ -2489,7 +2516,7 @@ def main(argv: list[str] | None = None, *, kit_root: Path | None = None) -> int:
             plan.applied = True
             plan.interrupted = True
     if args.json:
-        print(json.dumps(render_json(plan), indent=2))
+        _print_json(render_json(plan))
     else:
         sys.stdout.write(render_text(plan))
     return plan.exit_code

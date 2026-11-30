@@ -1349,6 +1349,87 @@ class ExecutionBitOfEqualFilesTests(TempCase):
         self.assertEqual(files[self.TASK]["motivo"], "")
 
 
+# Roda o instalador num processo próprio, com o kit de teste no lugar do kit do repositório.
+RUN_WITH_KIT = (
+    "import importlib.util, sys\n"
+    "spec = importlib.util.spec_from_file_location('instalador', sys.argv[1])\n"
+    "module = importlib.util.module_from_spec(spec)\n"
+    "sys.modules['instalador'] = module\n"
+    "spec.loader.exec_module(module)\n"
+    "raise SystemExit(module.main(sys.argv[3:], kit_root=sys.argv[2]))\n"
+)
+# Um caractere que a cp1252 de um console do Windows não tem.
+OUTSIDE_CP1252 = chr(0x0151)
+
+
+class JsonEncodingTests(TempCase):
+    """O --json sai em UTF-8, com os acentos como estão, qualquer que seja a codificação do terminal."""
+
+    NAME = "docs/coração.md"
+
+    def setUp(self):
+        super().setUp()
+        self.kit.write(self.NAME, b"do kit\n")
+        self.kit.commit("arquivo com acento")
+        self.dest = self.tmp / f"projeto-ação-{OUTSIDE_CP1252}"
+        self.dest.mkdir()
+        write(self.dest, self.NAME, b"do projeto\n")
+
+    def run_redirected(self, *args):
+        """Roda num console em cp1252, com a saída redirecionada para um arquivo."""
+        output = self.tmp / "saida.json"
+        env = git_env({"PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"})
+        with output.open("wb") as handle:
+            result = subprocess.run(
+                [sys.executable, "-B", "-c", RUN_WITH_KIT, str(INSTALLER_PATH), str(self.kit.root), *args],
+                stdout=handle,
+                stderr=subprocess.PIPE,
+                env=env,
+                cwd=self.tmp,
+                timeout=120,
+            )
+        return result.returncode, output.read_bytes(), result.stderr.decode("utf-8", errors="replace")
+
+    def test_the_json_keeps_the_accents_as_they_are(self):
+        code, out, _ = run_cli(str(self.dest), "--json", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_PENDING)
+        for word in (self.NAME, "conteúdo", f"projeto-ação-{OUTSIDE_CP1252}"):
+            self.assertIn(word, out)
+        self.assertNotIn("\\u00", out)
+        files = {item["caminho"]: item for item in json.loads(out)["arquivos"]}
+        self.assertIn("conteúdo", files[self.NAME]["motivo"])
+        code, out, _ = run_cli(str(self.tmp / "não-existe"), "--json", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_ERROR)
+        self.assertIn("não-existe", out)
+        self.assertIn("não-existe", json.loads(out)["erro"])
+
+    def test_the_json_is_utf8_even_in_a_cp1252_console(self):
+        code, raw, err = self.run_redirected(str(self.dest), "--json")
+        self.assertEqual(code, installer.EXIT_PENDING, err)
+        self.assertNotIn("Traceback", err)
+        text = raw.decode("utf-8")
+        for word in (self.NAME, "conteúdo", f"projeto-ação-{OUTSIDE_CP1252}"):
+            self.assertIn(word, text)
+        data = json.loads(text)
+        self.assertEqual(data["destino"], str(self.dest))
+        files = {item["caminho"]: item for item in data["arquivos"]}
+        self.assertEqual(files[self.NAME]["situacao"], installer.STATUS_CONFLICT)
+        self.assertIn("conteúdo", files[self.NAME]["motivo"])
+        # O erro de uso também sai em UTF-8.
+        missing = self.tmp / f"não-existe-{OUTSIDE_CP1252}"
+        code, raw, err = self.run_redirected(str(missing), "--json")
+        self.assertEqual(code, installer.EXIT_ERROR, err)
+        self.assertNotIn("Traceback", err)
+        self.assertIn(str(missing), json.loads(raw.decode("utf-8"))["erro"])
+
+    def test_a_name_that_is_not_utf8_comes_out_escaped(self):
+        # Um nome que não é UTF-8 chega do git ou do disco com um substituto solto, que o UTF-8 não grava.
+        name = "docs/a" + chr(0xDCFF) + ".md"
+        text = installer._json_text({"caminho": name, "motivo": "conteúdo"})
+        self.assertIn("conteúdo", text)
+        self.assertEqual(json.loads(text.encode("utf-8").decode("utf-8"))["caminho"], name)
+
+
 class UpdateWithoutHistoryTests(TempCase):
     """O kit sem histórico do git: baixado em zip ou num clone raso."""
 
