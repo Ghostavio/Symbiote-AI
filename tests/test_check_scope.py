@@ -278,6 +278,107 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(len(parsed.warnings), 2)
 
 
+PLAN = """# Plano de implementação
+
+## Fase 1: pedidos
+
+### Task 1: Cancelar pedido
+- **Arquivos a criar/editar:**
+  - `src/a.py`
+
+### Task 10: Listar pedidos
+- **Arquivos a criar/editar:**
+  - `src/b.py`
+
+```markdown
+## Task 2: exemplo dentro de um bloco de código
+- **Arquivos a criar/editar:**
+  - `src/exemplo.py`
+```
+
+## Fase 2: relatórios
+
+### Task 2: Relatório de pedidos ###
+- **Arquivos a criar/editar:**
+  - `src/c.py`
+"""
+
+
+class SectionTests(unittest.TestCase):
+    def entries(self, *titles):
+        return checker.parse_scope_list(checker.select_sections(PLAN, list(titles), "plano.md")).entries
+
+    def test_a_section_goes_until_the_next_title_of_the_same_level_or_above(self):
+        self.assertEqual(self.entries("Task 1"), ["src/a.py"])
+        self.assertEqual(self.entries("Fase 1"), ["src/a.py", "src/b.py"])
+        self.assertEqual(self.entries("Fase 2"), ["src/c.py"])
+
+    def test_the_title_matches_by_its_beginning_up_to_a_word_boundary(self):
+        # "Task 1" não pega "Task 10"; maiúsculas, espaços e os # do fim não contam.
+        self.assertEqual(self.entries("Task 10"), ["src/b.py"])
+        self.assertEqual(self.entries("task  2: relatório"), ["src/c.py"])
+
+    def test_several_sections_give_the_union_of_their_lists(self):
+        self.assertEqual(self.entries("Task 10", "Task 2"), ["src/b.py", "src/c.py"])
+
+    def test_a_title_inside_a_code_block_is_not_a_section(self):
+        self.assertNotIn("src/exemplo.py", self.entries("Task 2"))
+        self.assertNotIn("src/exemplo.py", self.entries("Fase 1"))
+
+    def test_warnings_cite_the_line_of_the_file(self):
+        text = (
+            "# Plano\n\n## Task 1\n- **Arquivos a criar/editar:**\n  - `src/a.py`\n\n"
+            "## Task 2\n- **Arquivos a criar/editar:**\n  - `src/b.py`\nTexto no meio\n  - `src/c.py`\n"
+        )
+        parsed = checker.parse_scope_list(checker.select_sections(text, ["Task 2"], "plano.md"))
+        self.assertEqual(parsed.entries, ["src/b.py"])
+        self.assertEqual(len(parsed.warnings), 1)
+        self.assertIn("linha 10", parsed.warnings[0])
+
+    def test_a_section_that_does_not_exist_is_a_usage_error(self):
+        with self.assertRaises(checker.UsageError) as caught:
+            checker.select_sections(PLAN, ["Task 3"], "plano.md")
+        self.assertIn("Task 3", str(caught.exception))
+        self.assertIn("plano.md", str(caught.exception))
+        with self.assertRaises(checker.UsageError):
+            checker.select_sections(PLAN, ["  "], "plano.md")
+
+
+    def test_section_option_reads_only_the_chosen_tasks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, _ = repo_with_branch(tmp)
+            plan = Path(tmp) / "plano.md"
+            plan.write_text(
+                PLAN.replace("`src/a.py`", "`src/pedidos/cancelar.py`\n  - `src/pedidos/testes/`").replace(
+                    "`src/b.py`", "`src/outro.py`"
+                ),
+                encoding="utf-8",
+            )
+            code, out, _ = run_cli(str(plan), "--base", "main", "--repo", str(repo.root), "--secao", "Task 1", "--json")
+            data = json.loads(out)
+            self.assertEqual(data["secoes"], ["Task 1"])
+            self.assertEqual(data["lista"], ["src/pedidos/cancelar.py", "src/pedidos/testes/"])
+            self.assertEqual(data["fora_da_lista"], ["src/outro.py"])
+            self.assertEqual(code, checker.EXIT_OUT_OF_SCOPE)
+
+            code, out, _ = run_cli(str(plan), "--base", "main", "--repo", str(repo.root), "--secao", "Task 1")
+            self.assertIn("Seções: 'Task 1'", out)
+
+            code, out, err = run_cli(str(plan), "--base", "main", "--repo", str(repo.root), "--secao", "Task 9")
+            self.assertEqual(code, checker.EXIT_ERROR)
+            self.assertIn("Task 9", err)
+
+    def test_a_section_without_the_list_says_which_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, _ = repo_with_branch(tmp)
+            plan = Path(tmp) / "plano.md"
+            plan.write_text("# Plano\n\n## Task 1: sem lista\nalgo\n\n## Task 2\n" + STORY_TEMPLATE, encoding="utf-8")
+            code, out, _ = run_cli(str(plan), "--base", "main", "--repo", str(repo.root), "--secao", "Task 1", "--json")
+            data = json.loads(out)
+            self.assertEqual(code, checker.EXIT_NO_LIST)
+            self.assertIn("Não achei a lista de arquivos", data["motivo"])
+            self.assertIn("'Task 1'", data["motivo"])
+
 class MatchTests(unittest.TestCase):
     def test_exact_path(self):
         self.assertTrue(checker.entry_matches("src/a.py", "src/a.py"))

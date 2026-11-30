@@ -24,13 +24,15 @@ Antes de iniciar a revisão, reúna:
 2. **Reference documents** — `.claude/PROJECT_REFERENCE.md` (ou `templates/project-reference.template.md`), paths to spec, design, discovery docs, and the checklist file declared in `files.review_checks` of each active adapter's `adapter.json` under `adapters/`
 3. **Scope** — which phase/task was just completed
 4. **Exclusions** — files being modified by another agent concurrently (reviewer must NOT touch these)
-5. **Checagem de escopo:** quando a story ou o plano da fase tem o campo **Arquivos a criar/editar:** do [modelo de story](../templates/story.template.md), rode a checagem e guarde a saída para o relato. A base é o ramo ou o commit de onde a fase saiu. Use `--nao-commitados` quando a entrega ainda não foi commitada:
+5. **Checagem de escopo:** quando a story ou o plano da fase tem o campo **Arquivos a criar/editar:** do [modelo de story](../templates/story.template.md), rode a checagem e guarde a saída para o relato. A base é o ramo ou o commit de onde a fase saiu:
 
    ```bash
-   python3 scripts/check-scope.py <story ou plano> --base <base da fase> --nao-commitados
+   python3 scripts/check-scope.py <story ou plano> --base <base da fase>
    ```
 
-   O código 1 diz que há arquivo mudado fora da lista, e o 3, que a story não tem a lista. Nos dois casos a revisão segue. O código 2 é erro de uso, como uma base que não existe: corrija o comando e rode de novo. A checagem só informa e não muda nada. Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista, e quem decide é a pessoa: leve a saída ao relato, sem mudar a lista nem desfazer a mudança por conta própria. Os detalhes estão em [`scripts/README.md`](../scripts/README.md#checagem-de-escopo-check-scopepy).
+   Acrescente `--nao-commitados` quando a entrega ainda não foi commitada. Quando o arquivo é o plano, com as tasks de todas as fases, acrescente `--secao "<começo do título da task>"`, uma vez por task da fase. Sem essa opção, a checagem junta as listas de todas as tasks: não acusa um arquivo de outra fase e mostra os itens das fases seguintes como não tocados.
+
+   O código 1 diz que há arquivo mudado fora da lista, e o 3, que a story ou a seção não tem a lista. Nos dois casos a revisão segue. O código 2 é erro de uso, como uma base ou uma seção que não existe: corrija o comando e rode de novo. A checagem só informa e não muda nada. Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista, e quem decide é a pessoa: leve a saída ao relato, sem mudar a lista nem desfazer a mudança por conta própria. Os detalhes estão em [`scripts/README.md`](../scripts/README.md#checagem-de-escopo-check-scopepy).
 
 ### Step 2: Executar a revisão
 

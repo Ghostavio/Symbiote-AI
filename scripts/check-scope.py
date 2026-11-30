@@ -41,7 +41,7 @@ LABEL_RE = re.compile(r"^(?P<indent>[ \t]*)[-*+][ \t]+\*\*Arquivos a criar/edita
 ITEM_RE = re.compile(r"^(?P<indent>[ \t]*)[-*+][ \t]+(?P<text>.*)$")
 CODE_RE = re.compile(r"`([^`\n]*)`")
 FENCE_RE = re.compile(r"^[ \t]*(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
-HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}(?:[ \t]|$)")
+HEADING_RE = re.compile(r"^[ \t]{0,3}(?P<level>#{1,6})(?:[ \t]+(?P<title>.*?))?(?:[ \t]+#+)?[ \t]*$")
 DRIVE_RE = re.compile(r"^[A-Za-z]:")
 # Os colchetes valem como texto: muitos frameworks usam rotas como app/[slug]/page.tsx.
 WILDCARD_CHARS = frozenset("*?")
@@ -69,15 +69,16 @@ Formato da lista:
   (dentro de um trecho do caminho), ? e ** (qualquer número de pastas).
   Os colchetes valem como texto, como em app/[slug]/page.tsx.
   Só os itens do primeiro nível contam; subitens e blocos de código não.
-  Num plano com várias listas, vale a união delas.
+  Num plano com várias listas, vale a união delas. Com --secao, só as
+  listas da seção cujo título começa com o texto dado.
 
 Só informa: não desfaz nem muda nada, nem nos arquivos nem no git.
 
 Códigos de saída:
   0  nenhum arquivo mudado fora da lista (pode haver item da lista não tocado)
   1  há arquivo mudado fora da lista
-  2  erro de uso: story, pasta ou base que não existe, ou git indisponível
-  3  a story não tem a lista, ou a lista não tem nenhum caminho
+  2  erro de uso: story, pasta, base ou seção que não existe, ou git indisponível
+  3  a story (ou a seção) não tem a lista, ou a lista não tem nenhum caminho
   130  interrompido com Ctrl-C
 """
 
@@ -102,6 +103,7 @@ class Result:
     uncommitted: bool
     scope: ScopeList
     changed: list[str]
+    sections: list[str] = field(default_factory=list)
     in_list: list[str] = field(default_factory=list)
     outside: list[str] = field(default_factory=list)
     untouched: list[str] = field(default_factory=list)
@@ -114,9 +116,12 @@ class Result:
     def reason(self) -> str:
         if self.list_found:
             return ""
+        where = self.story
+        if self.sections:
+            where = f"{_quoted(self.sections)} de {self.story}"
         if not self.scope.label_found:
-            return f"Não achei a lista de arquivos em {self.story}. {FORMAT_HINT}"
-        return f"O campo {LABEL} de {self.story} não tem nenhum caminho entre crases. {FORMAT_HINT}"
+            return f"Não achei a lista de arquivos em {where}. {FORMAT_HINT}"
+        return f"O campo {LABEL} em {where} não tem nenhum caminho entre crases. {FORMAT_HINT}"
 
     @property
     def exit_code(self) -> int:
@@ -258,6 +263,63 @@ def _warn_if_interrupted(scope: ScopeList, lines: list[str], index: int, depth: 
             f"a lista parou na linha {index + 1} ({lines[index].strip()}); "
             "os itens indentados depois dela não foram lidos"
         )
+
+
+def _quoted(items: list[str]) -> str:
+    return ", ".join(f"'{item}'" for item in items)
+
+
+def _title_key(text: str) -> str:
+    return " ".join(_nfc(text).casefold().split())
+
+
+def _title_matches(title: str, wanted: str) -> bool:
+    """O título começa com o texto pedido, até o fim de uma palavra: 'Task 1' não pega 'Task 10'."""
+    title, wanted = _title_key(title), _title_key(wanted)
+    if not title.startswith(wanted):
+        return False
+    rest = title[len(wanted) :]
+    return not rest or not rest[0].isalnum()
+
+
+def _headings(lines: list[str]) -> list[tuple[int, int, str]]:
+    """Os títulos com # fora dos blocos de código, como (linha, nível, texto)."""
+    found = []
+    fence = None
+    for number, line in enumerate(lines):
+        if fence is not None:
+            if _closes_fence(fence, line):
+                fence = None
+            continue
+        fence = _opens_fence(line)
+        heading = None if fence is not None else HEADING_RE.match(line)
+        if heading is not None:
+            found.append((number, len(heading.group("level")), (heading.group("title") or "").strip()))
+    return found
+
+
+def select_sections(text: str, titles: list[str], story: str) -> str:
+    """Deixa no texto só as seções pedidas.
+
+    Uma seção vai do título até o título seguinte do mesmo nível ou acima. As
+    outras linhas ficam em branco, para que os avisos citem a linha do arquivo.
+    """
+    lines = text.splitlines()
+    headings = _headings(lines)
+    keep = [False] * len(lines)
+    for wanted in titles:
+        if not _title_key(wanted):
+            raise UsageError("--secao vazia; passe o começo do título da task ou da fase")
+        matched = False
+        for position, (start, level, title) in enumerate(headings):
+            if not _title_matches(title, wanted):
+                continue
+            matched = True
+            end = next((line for line, other, _ in headings[position + 1 :] if other <= level), len(lines))
+            keep[start:end] = [True] * (end - start)
+        if not matched:
+            raise UsageError(f"nenhum título de {story} começa com '{wanted}'; o título é a linha que começa com #")
+    return "\n".join(line if kept else "" for line, kept in zip(lines, keep))
 
 
 def _add_item(scope: ScopeList, text: str) -> None:
@@ -415,14 +477,25 @@ def _read_story(story: str) -> str:
         raise UsageError(f"não foi possível ler {story}: {reason}") from None
 
 
-def check(story: str, base: str, repo: str | Path = ".", *, uncommitted: bool = False) -> Result:
+def check(
+    story: str,
+    base: str,
+    repo: str | Path = ".",
+    *,
+    uncommitted: bool = False,
+    sections: list[str] | None = None,
+) -> Result:
     """Compara sem gravar nada. Erro de uso sobe como UsageError."""
-    scope = parse_scope_list(_read_story(story))
+    text = _read_story(story)
+    sections = list(sections or [])
+    if sections:
+        text = select_sections(text, sections, story)
+    scope = parse_scope_list(text)
     git = _git_executable()
     top = _toplevel(git, Path(repo))
     base_commit = _base_commit(git, top, base)
     changed = _changed_files(git, top, base_commit, uncommitted)
-    result = Result(story, top, base, base_commit, uncommitted, scope, changed)
+    result = Result(story, top, base, base_commit, uncommitted, scope, changed, sections)
     if not result.list_found:
         return result
 
@@ -451,6 +524,7 @@ def render_text(result: Result) -> str:
     lines = [
         "Checagem de escopo",
         f"  Story ou plano: {result.story}",
+        *([f"  Seções: {_quoted(result.sections)}"] if result.sections else []),
         f"  Repositório: {result.repo}",
         f"  Base: {result.base} (último commit em comum com o HEAD: {result.base_commit[:12]})",
         f"  Compara: {compared}",
@@ -485,6 +559,7 @@ def render_json(result: Result) -> dict:
     return {
         "versao": 1,
         "story": result.story,
+        "secoes": list(result.sections),
         "repositorio": str(result.repo),
         "base": result.base,
         "base_commit": result.base_commit,
@@ -535,6 +610,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="conta também o que não foi commitado: o índice, a árvore de trabalho e os arquivos novos que o .gitignore não ignora",
     )
+    parser.add_argument(
+        "--secao",
+        action="append",
+        default=[],
+        metavar="TÍTULO",
+        help="lê só as listas da seção cujo título começa com este texto, até o título seguinte do mesmo nível ou acima; repita a opção para mais de uma seção",
+    )
     parser.add_argument("--repo", default=".", metavar="PASTA", help="pasta do repositório; o padrão é a pasta atual")
     parser.add_argument("--json", action="store_true", help="saída estruturada, para scripts e agentes")
     return parser
@@ -566,7 +648,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_usage(sys.stderr)
         return _fail(f"uso inválido ({exc}); veja --help", _wants_json(argv))
     try:
-        result = check(args.story, args.base, args.repo, uncommitted=args.nao_commitados)
+        result = check(args.story, args.base, args.repo, uncommitted=args.nao_commitados, sections=args.secao)
     except UsageError as exc:
         return _fail(str(exc), args.json)
     except KeyboardInterrupt:
