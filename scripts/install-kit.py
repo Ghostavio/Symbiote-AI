@@ -21,6 +21,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -34,6 +35,9 @@ EXIT_OK = 0
 EXIT_PENDING = 1
 EXIT_ERROR = 2
 EXIT_MERGE = 3
+EXIT_INTERRUPTED = 130
+
+TEMP_PREFIX = ".install-kit-"
 
 STATUS_NEW = "novo"
 STATUS_SAME = "igual"
@@ -121,6 +125,7 @@ Códigos de saída:
   1  há conflito ou arquivo bloqueado
   2  erro de uso ou destino recusado; nada foi gravado
   3  sem conflito, mas com fusão pendente
+  130  interrompido com Ctrl-C; o resumo mostra o que já foi copiado
 """
 
 
@@ -167,6 +172,7 @@ class Plan:
     kit_only: list[str] = field(default_factory=list)
     listing: str = LISTING_GIT
     applied: bool = False
+    interrupted: bool = False
 
     def counts(self) -> dict[str, int]:
         result = {status: 0 for status in STATUSES}
@@ -177,6 +183,8 @@ class Plan:
 
     @property
     def exit_code(self) -> int:
+        if self.interrupted:
+            return EXIT_INTERRUPTED
         found = {entry.status for entry in self.entries}
         if STATUS_CONFLICT in found or STATUS_BLOCKED in found:
             return EXIT_PENDING
@@ -696,19 +704,56 @@ def _write_new_file(src: Path, dest_root: Path, rel: str) -> None:
     try:
         data = src.read_bytes()
     except OSError as exc:
-        raise _Blocked(f"não foi possível ler o arquivo do kit: {exc.strerror or exc}") from exc
+        raise _Blocked(f"não foi possível ler o arquivo do kit: {_reason(exc)}") from exc
+    parent = _make_parents(dest_root, parts[:-1])
+    _publish(src, data, parent / parts[-1])
+
+
+def _make_parents(dest_root: Path, parts: list[str]) -> Path:
+    """Cria as pastas do caminho sem seguir links e devolve a última."""
     current = dest_root
-    for index, part in enumerate(parts[:-1]):
+    for index, part in enumerate(parts):
         current = current / part
         shown = "/".join(parts[: index + 1])
-        if _is_link(current):
+        kind = _probe(current)
+        if kind == "absent":
+            try:
+                current.mkdir()
+                continue
+            except FileExistsError:
+                kind = _probe(current)
+        if kind == "link":
             raise _Blocked(f"o caminho passa pelo link simbólico {shown}")
+        if kind != "dir":
+            raise _Blocked(f"{shown} existe e não é uma pasta")
+    return current
+
+
+def _publish(src: Path, data: bytes, target: Path) -> None:
+    """Grava num temporário da mesma pasta e publica com um link, que nunca sobrescreve.
+
+    Assim o arquivo aparece inteiro ou não aparece, mesmo que o processo morra
+    no meio da cópia. Num sistema de arquivos sem esse tipo de link, grava
+    direto no destino, com O_EXCL.
+    """
+    descriptor, name = tempfile.mkstemp(prefix=TEMP_PREFIX, suffix=".tmp", dir=target.parent)
+    temporary = Path(name)
+    try:
+        with open(descriptor, "wb") as handle:
+            handle.write(data)
+        shutil.copymode(src, temporary)
         try:
-            current.mkdir()
+            os.link(temporary, target)
         except FileExistsError:
-            if _is_link(current) or not current.is_dir():
-                raise _Blocked(f"{shown} existe e não é uma pasta") from None
-    target = current / parts[-1]
+            raise
+        except OSError:
+            _write_exclusive(src, data, target)
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(temporary)
+
+
+def _write_exclusive(src: Path, data: bytes, target: Path) -> None:
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     flags |= getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
     descriptor = os.open(target, flags, 0o666)
@@ -737,7 +782,7 @@ def apply_plan(plan: Plan) -> Plan:
             entry.reason = str(exc)
         except OSError as exc:
             entry.status = STATUS_BLOCKED
-            entry.reason = f"falha ao gravar: {exc.strerror or exc}"
+            entry.reason = f"falha ao gravar: {_reason(exc)}"
         else:
             entry.copied = True
     plan.applied = True
@@ -777,6 +822,9 @@ def render_text(plan: Plan) -> str:
     if plan.applied:
         copied = [entry for entry in group(STATUS_NEW) if entry.copied]
         _section(lines, f"Copiados ({len(copied)}):", "+", copied, reasons=False)
+        if plan.interrupted:
+            left = [entry for entry in group(STATUS_NEW) if not entry.copied]
+            _section(lines, f"Não copiados, por causa da interrupção ({len(left)}):", "-", left, reasons=False)
     else:
         new = group(STATUS_NEW)
         _section(lines, f"Novos ({len(new)}), copiados só com --aplicar:", "+", new, reasons=False)
@@ -820,6 +868,11 @@ def render_text(plan: Plan) -> str:
             f"fusões pendentes {counts[STATUS_MERGE]}, bloqueados {counts[STATUS_BLOCKED]}.",
         ]
     )
+    if plan.interrupted:
+        lines.append(
+            "Interrompido com Ctrl-C: a cópia parou no meio, e cada arquivo copiado está inteiro. "
+            "Rode de novo com --aplicar para copiar o resto; o que já foi copiado aparece como igual."
+        )
     if plan.applied:
         lines.append("Nenhum arquivo que já existia foi alterado ou apagado.")
     else:
@@ -848,6 +901,7 @@ def render_json(plan: Plan) -> dict:
         ],
         "contagem": plan.counts(),
         "so_no_kit": list(plan.kit_only),
+        "interrompido": plan.interrupted,
         "codigo_saida": plan.exit_code,
     }
 
@@ -892,11 +946,11 @@ def _prepare_output() -> None:
             reconfigure(errors="replace")
 
 
-def _fail(message: str, as_json: bool) -> int:
+def _fail(message: str, as_json: bool, code: int = EXIT_ERROR) -> int:
     if as_json:
-        print(json.dumps({"versao": 1, "erro": message, "codigo_saida": EXIT_ERROR}))
+        print(json.dumps({"versao": 1, "erro": message, "codigo_saida": code}))
     print(f"Erro: {message}", file=sys.stderr)
-    return EXIT_ERROR
+    return code
 
 
 def main(argv: list[str] | None = None, *, kit_root: Path | None = None) -> int:
@@ -912,8 +966,14 @@ def main(argv: list[str] | None = None, *, kit_root: Path | None = None) -> int:
     except OSError as exc:
         where = f" {exc.filename}" if exc.filename else ""
         return _fail(f"não foi possível ler{where}: {_reason(exc)}", args.json)
+    except KeyboardInterrupt:
+        return _fail("interrompido com Ctrl-C antes de gravar; nada foi gravado", args.json, EXIT_INTERRUPTED)
     if args.aplicar:
-        apply_plan(plan)
+        try:
+            apply_plan(plan)
+        except KeyboardInterrupt:
+            plan.applied = True
+            plan.interrupted = True
     if args.json:
         print(json.dumps(render_json(plan), indent=2))
     else:

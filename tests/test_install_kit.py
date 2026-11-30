@@ -1,4 +1,5 @@
 import contextlib
+import errno
 import importlib.util
 import io
 import json
@@ -260,6 +261,134 @@ class ApplyTests(unittest.TestCase):
             plan_code, _, _ = run_cli(str(dest))
             self.assertEqual(plan_code, first_code)
             self.assertEqual(snapshot(dest), first)
+
+
+# Roda o instalador e mata o processo, sem limpeza, logo depois de criar o
+# n-ésimo arquivo, como um kill ou uma queda de energia no meio da cópia.
+KILL_SCRIPT = """\
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location("instalador", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+sys.modules["instalador"] = module
+spec.loader.exec_module(module)
+real_open = os.open
+created = [0]
+
+def open_then_die(path, flags, *args, **kwargs):
+    descriptor = real_open(path, flags, *args, **kwargs)
+    if flags & os.O_CREAT:
+        created[0] += 1
+        if created[0] == int(sys.argv[3]):
+            os._exit(9)
+    return descriptor
+
+os.open = open_then_die
+module.main([sys.argv[2], "--aplicar"])
+"""
+
+
+class InterruptionTests(unittest.TestCase):
+    def interrupt_after(self, copies):
+        real = installer._write_new_file
+        done = []
+
+        def write(*args, **kwargs):
+            if len(done) == copies:
+                raise KeyboardInterrupt
+            real(*args, **kwargs)
+            done.append(args)
+
+        return mock.patch.object(installer, "_write_new_file", write)
+
+    def test_killed_install_never_leaves_a_partial_kit_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "projeto"
+            dest.mkdir()
+            script = Path(tmp) / "morre.py"
+            script.write_text(KILL_SCRIPT, encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, "-B", str(script), str(INSTALLER_PATH), str(dest), "10"],
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 9, result.stderr)
+            copied = [p for p in dest.rglob("*") if p.is_file() and not p.name.startswith(".install-kit-")]
+            self.assertTrue(copied)
+            for path in copied:
+                rel = path.relative_to(dest).as_posix()
+                self.assertEqual(path.read_bytes(), (REPO_ROOT / rel).read_bytes(), rel)
+            code, out, _ = run_cli(str(dest), "--aplicar")
+            self.assertEqual(code, installer.EXIT_OK, out)
+
+    def test_ctrl_c_during_apply_reports_what_was_copied(self):
+        for as_json in (True, False):
+            with self.subTest(json=as_json), tempfile.TemporaryDirectory() as tmp:
+                dest = Path(tmp)
+                args = [str(dest), "--aplicar"] + (["--json"] if as_json else [])
+                with self.interrupt_after(4):
+                    try:
+                        code, out, _ = run_cli(*args)
+                    except KeyboardInterrupt:
+                        self.fail("o Ctrl-C escapou do instalador, sem resumo")
+                self.assertEqual(code, installer.EXIT_INTERRUPTED)
+                if as_json:
+                    data = json.loads(out)
+                    self.assertTrue(data["interrompido"])
+                    self.assertEqual(data["contagem"]["copiado"], 4)
+                    self.assertEqual(data["codigo_saida"], installer.EXIT_INTERRUPTED)
+                else:
+                    self.assertIn("Interrompido", out)
+                    self.assertIn("Resumo: copiados 4,", out)
+                self.assertEqual(list(dest.rglob(".install-kit-*")), [])
+                code, out, _ = run_cli(str(dest), "--aplicar")
+                self.assertEqual(code, installer.EXIT_OK, out)
+                self.assertIn("iguais 4,", out)
+
+    def test_ctrl_c_during_the_plan_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(installer, "_scan_kit", side_effect=KeyboardInterrupt):
+                try:
+                    code, out, err = run_cli(tmp, "--aplicar", "--json")
+                except KeyboardInterrupt:
+                    self.fail("o Ctrl-C escapou do instalador")
+            self.assertEqual(code, installer.EXIT_INTERRUPTED)
+            self.assertIn("nada foi gravado", json.loads(out)["erro"])
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_filesystem_without_hard_links_still_copies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+
+            def no_hard_links(*args, **kwargs):
+                raise PermissionError(errno.EPERM, "Operation not permitted")
+
+            with mock.patch("os.link", no_hard_links):
+                code, out, _ = run_cli(str(dest), "--aplicar")
+            self.assertEqual(code, installer.EXIT_OK, out)
+            self.assertEqual(
+                (dest / "processes" / "simbiose.md").read_bytes(),
+                (REPO_ROOT / "processes" / "simbiose.md").read_bytes(),
+            )
+            self.assertEqual(list(dest.rglob(".install-kit-*")), [])
+
+    def test_failed_copy_leaves_no_partial_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            real = shutil.copymode
+            failing = REPO_ROOT / "processes" / "simbiose.md"
+
+            def copymode(src, dst, *args, **kwargs):
+                if Path(src) == failing:
+                    raise OSError(errno.EIO, "falha simulada")
+                return real(src, dst, *args, **kwargs)
+
+            with mock.patch("shutil.copymode", copymode):
+                code, out, _ = run_cli(str(dest), "--aplicar")
+            self.assertEqual(code, installer.EXIT_PENDING, out)
+            self.assertIn("falha simulada", out)
+            self.assertFalse(os.path.lexists(dest / "processes" / "simbiose.md"))
+            self.assertTrue((dest / "processes" / "integrar.md").is_file())
+            self.assertEqual(list(dest.rglob(".install-kit-*")), [])
 
 
 class ManifestTests(unittest.TestCase):
