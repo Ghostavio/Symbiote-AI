@@ -416,6 +416,10 @@ class Record:
     kit: KitVersion
     # O kit da última aplicação, quando ele não pôde ser conferido com o commit de kit.
     unchecked: KitVersion | None = None
+    # Os caminhos e adaptadores com um nome que o Windows não grava como está, que um instalador
+    # anterior aceitava: o instalador não os usa, e o registro seguinte sai sem eles.
+    refused_paths: list[str] = field(default_factory=list)
+    refused_adapters: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -1195,13 +1199,10 @@ def _windows_reserved(segment: str) -> bool:
     return segment.split(".", 1)[0].rstrip(" ").lower() in WINDOWS_RESERVED_NAMES
 
 
-def record_path_problem(rel: object) -> str | None:
-    """Devolve o problema de um caminho do registro, ou None se ele for seguro.
+def _path_safety_problem(rel: object) -> str | None:
+    """O problema de um caminho que sai do projeto, toca o .git, o registro, um .env ou um manifesto de pacote.
 
-    A mesma regra vale para os arquivos do kit que o instalador leva ao
-    projeto: um caminho que o registro recusa nunca é copiado nem gravado no
-    registro. Ela recusa também o que o Windows não grava como está, para o
-    registro ser o mesmo em Linux, macOS e Windows.
+    Um registro com um caminho assim é inválido: o instalador sai com o código 2.
     """
     if not isinstance(rel, str) or not rel:
         return "precisa ser um caminho não vazio"
@@ -1221,6 +1222,19 @@ def record_path_problem(rel: object) -> str | None:
         (segments[0].lower().rstrip(". ") == RECORD_DIR, f"fica em {RECORD_DIR}/, a pasta do registro"),
         (is_env_file(segments[-1]), "é um arquivo .env, que o instalador nunca instala"),
         (is_package_manifest(segments[-1]), "é um manifesto de pacote, que o instalador nunca instala"),
+    )
+    return next((message for failed, message in checks if failed), None)
+
+
+def _path_portability_problem(rel: str) -> str | None:
+    """O problema de um nome que o Windows não grava como está, ou None.
+
+    Um instalador anterior aceitava esses nomes no registro. O leitor põe de
+    lado o caminho assim, que o instalador não usa, em vez de recusar o
+    registro inteiro.
+    """
+    segments = rel.split("/")
+    checks = (
         (
             any(char in WINDOWS_FORBIDDEN_CHARS for char in rel),
             'tem um caractere que o Windows não aceita num nome: < > " | ? *',
@@ -1235,14 +1249,29 @@ def record_path_problem(rel: object) -> str | None:
     return next((message for failed, message in checks if failed), None)
 
 
-def _adapter_problem(value: object) -> str | None:
+def record_path_problem(rel: object) -> str | None:
+    """Devolve o problema de um caminho do registro, ou None se ele for seguro.
+
+    A mesma regra vale para os arquivos do kit que o instalador leva ao
+    projeto: um caminho que o registro recusa nunca é copiado nem gravado no
+    registro. Ela recusa também o que o Windows não grava como está, para o
+    registro ser o mesmo em Linux, macOS e Windows.
+    """
+    problem = _path_safety_problem(rel)
+    if problem is None and isinstance(rel, str):
+        problem = _path_portability_problem(rel)
+    return problem
+
+
+def _adapter_problem(value: object, *, portable: bool = True) -> str | None:
+    """O problema do nome de um adaptador. Com portable=False, o nome que só o Windows não grava passa."""
     if not isinstance(value, str):
         return "precisa ser um texto"
     if not _is_utf8(value):
         return "não é um texto UTF-8 válido"
     if len(value.split("/")) != 2 or any(char in WILDCARD_CHARS for char in value):
         return "precisa ser <categoria>/<id>"
-    problem = record_path_problem(value)
+    problem = record_path_problem(value) if portable else _path_safety_problem(value)
     if problem:
         return f"tem um nome que o registro de instalação não aceita: o caminho {problem}"
     return None
@@ -1261,37 +1290,53 @@ def _kit_problems(kit: object, key: str = "kit") -> list[str]:
     return problems
 
 
-def _record_adapter_problems(adapters: object) -> list[str]:
+@dataclass
+class _SetAside:
+    """Os caminhos e adaptadores do registro que o leitor põe de lado: o Windows não grava o nome como está."""
+
+    files: list[str] = field(default_factory=list)
+    adapters: list[str] = field(default_factory=list)
+
+
+def _record_adapter_problems(adapters: object, aside: _SetAside | None) -> list[str]:
     if not isinstance(adapters, list):
         return ["'adaptadores' precisa ser uma lista"]
     problems = []
     seen: set[str] = set()
     for value in adapters:
-        problem = _adapter_problem(value)
+        problem = _adapter_problem(value, portable=aside is None)
         if problem:
             problems.append(f"adaptador {_shown(value)} {problem}")
         elif value in seen:
             problems.append(f"adaptador {_shown(value)} aparece duas vezes")
         else:
             seen.add(value)
+            if aside is not None and _path_portability_problem(value):
+                aside.adapters.append(value)
     return problems
 
 
-def _record_file_problems(files: object) -> list[str]:
+def _record_file_problems(files: object, aside: _SetAside | None) -> list[str]:
     if not isinstance(files, dict):
         return ["'arquivos' precisa ser um objeto de caminho para hash"]
     problems = []
     for rel, digest in files.items():
-        problem = record_path_problem(rel)
+        problem = record_path_problem(rel) if aside is None else _path_safety_problem(rel)
         if problem:
             problems.append(f"caminho {_shown(rel)} {problem}")
+        elif aside is not None and _path_portability_problem(rel):
+            aside.files.append(rel)
         if not isinstance(digest, str) or HASH_RE.fullmatch(digest) is None:
             problems.append(f"o hash de {_shown(rel)} precisa ser um SHA-256 em hexadecimal minúsculo")
     return problems
 
 
-def record_problems(data: object) -> list[str]:
-    """Confere a estrutura do registro e devolve a lista de problemas."""
+def record_problems(data: object, aside: _SetAside | None = None) -> list[str]:
+    """Confere a estrutura do registro e devolve a lista de problemas.
+
+    Sem aside, o nome que o Windows não grava como está também é um problema.
+    Com aside, o caminho ou o adaptador com esse nome vai para ele.
+    """
     if not isinstance(data, dict):
         return ["precisa ser um objeto JSON"]
     problems: list[str] = []
@@ -1311,9 +1356,9 @@ def record_problems(data: object) -> list[str]:
     if RECORD_UNCHECKED_KEY in data:
         problems.extend(_kit_problems(data[RECORD_UNCHECKED_KEY], RECORD_UNCHECKED_KEY))
     if "adaptadores" in data:
-        problems.extend(_record_adapter_problems(data["adaptadores"]))
+        problems.extend(_record_adapter_problems(data["adaptadores"], aside))
     if "arquivos" in data:
-        problems.extend(_record_file_problems(data["arquivos"]))
+        problems.extend(_record_file_problems(data["arquivos"], aside))
     return problems
 
 
@@ -1330,8 +1375,14 @@ def _no_constant(name: str) -> object:
     raise ValueError(f"o valor {name} não é JSON")
 
 
-def parse_record(raw: bytes) -> Record:
-    """Lê o registro do projeto. Qualquer problema vira RecordError."""
+def parse_record(raw: bytes, *, strict: bool = False) -> Record:
+    """Lê o registro do projeto. Qualquer problema vira RecordError.
+
+    Um caminho ou adaptador com um nome que o Windows não grava como está,
+    que um instalador anterior aceitava, fica de lado: ele sai de files e de
+    adapters, e o instalador não o usa. Com strict, ele é um problema, como
+    na conferência do registro novo antes de gravá-lo.
+    """
     if len(raw) > RECORD_MAX_BYTES:
         raise RecordError(f"é grande demais (mais de {RECORD_MAX_BYTES // (1024 * 1024)} MiB)")
     try:
@@ -1346,8 +1397,9 @@ def parse_record(raw: bytes) -> Record:
             f"é de um formato mais novo ({_shown(formato)}) do que este instalador lê ({RECORD_FORMAT}); "
             "use um kit mais novo"
         )
+    aside = None if strict else _SetAside()
     try:
-        problems = record_problems(data)
+        problems = record_problems(data, aside)
     except RecursionError:
         raise RecordError("é inválido (aninhado demais)") from None
     if problems:
@@ -1355,13 +1407,17 @@ def parse_record(raw: bytes) -> Record:
         if len(problems) > len(shown):
             shown.append(f"e mais {len(problems) - len(shown)}")
         raise RecordError(f"é inválido: {'; '.join(shown)}")
+    aside = aside or _SetAside()
+    aside_files, aside_adapters = set(aside.files), set(aside.adapters)
     kit = data["kit"]
     unchecked = data.get(RECORD_UNCHECKED_KEY)
     return Record(
-        dict(data["arquivos"]),
-        list(data["adaptadores"]),
+        {rel: digest for rel, digest in data["arquivos"].items() if rel not in aside_files},
+        [adapter for adapter in data["adaptadores"] if adapter not in aside_adapters],
         KitVersion(kit["versao"], kit["commit"]),
         KitVersion(unchecked["versao"], unchecked["commit"]) if unchecked is not None else None,
+        sorted(aside.files),
+        sorted(aside.adapters),
     )
 
 
@@ -1997,9 +2053,9 @@ def _save_record(plan: Plan) -> None:
     if plan.record is None and not files:
         return
     payload = _record_payload(plan, files)
-    # O registro novo passa pelo mesmo leitor que o confere na próxima execução.
+    # O registro novo passa pelo mesmo leitor que o confere na próxima execução, sem pôr nada de lado.
     try:
-        parse_record(payload)
+        parse_record(payload, strict=True)
     except RecordError as exc:
         plan.record_error = f"o próprio instalador recusaria o registro novo, e o anterior ficou como estava ({exc})"
         return
@@ -2180,6 +2236,28 @@ def _unchecked_lines(plan: Plan) -> list[str]:
     ]
 
 
+def _name_list(names: list[str]) -> str:
+    shown = [name[:MAX_LABEL] for name in names[:MAX_PROBLEMS_SHOWN]]
+    more = f" e mais {len(names) - len(shown)}" if len(names) > len(shown) else ""
+    return ", ".join(shown) + more
+
+
+def _refused_lines(plan: Plan) -> list[str]:
+    """Os caminhos e adaptadores do registro que um instalador anterior aceitava e que este põe de lado."""
+    record = plan.record
+    if record is None:
+        return []
+    lines = [
+        f"    O registro cita {kind} que este instalador não aceita mais: {_name_list(names)}."
+        for kind, names in (("caminhos", record.refused_paths), ("adaptadores", record.refused_adapters))
+        if names
+    ]
+    if lines:
+        lines.append("    O Windows não grava esses nomes como estão, e um instalador anterior os aceitava. Este")
+        lines.append("    não os usa, e o registro seguinte sai sem eles. Os arquivos ficam no projeto como estão.")
+    return lines
+
+
 def _adapter_lines(plan: Plan) -> list[str]:
     chosen = ", ".join(plan.adapters) or "nenhum"
     if plan.adapter_source == ADAPTERS_FROM_RECORD:
@@ -2312,11 +2390,9 @@ def _local_change_lines(plan: Plan) -> list[str]:
     changed = plan.kit_local_changes
     if not changed:
         return []
-    shown = changed[:MAX_PROBLEMS_SHOWN]
-    names = ", ".join(shown) + (f" e mais {len(changed) - len(shown)}" if len(changed) > len(shown) else "")
     return [
         "",
-        f"Aviso: o kit tem mudança local que não foi para commit em {len(changed)} arquivo(s): {names}.",
+        f"Aviso: o kit tem mudança local que não foi para commit em {len(changed)} arquivo(s): {_name_list(changed)}.",
         "  O --aplicar grava no projeto a versão da pasta do kit, que o kit nunca publicou, e o registro",
         "  marca a versão do kit como modificada. Para levar só o que o kit publicou, faça o commit no",
         "  kit ou desfaça a mudança antes de aplicar.",
@@ -2331,6 +2407,7 @@ def _header(plan: Plan) -> list[str]:
     lines = [title, f"  Kit: {plan.kit_root}", _version_line(plan), f"  Destino: {plan.dest_root}"]
     lines.append(_record_line(plan))
     lines.extend(_unchecked_lines(plan))
+    lines.extend(_refused_lines(plan))
     lines.extend(_adapter_lines(plan))
     lines.extend(_history_lines(plan))
     lines.extend(_relation_lines(plan))
@@ -2566,6 +2643,8 @@ def _record_json(plan: Plan) -> dict:
         "kit": record.kit.as_json() if record is not None else None,
         RECORD_UNCHECKED_KEY: record.unchecked.as_json() if record is not None and record.unchecked else None,
         "adaptadores": list(record.adapters) if record is not None else None,
+        "caminhos_recusados": list(record.refused_paths) if record is not None else [],
+        "adaptadores_recusados": list(record.refused_adapters) if record is not None else [],
         "gravado": plan.record_written,
         "erro": plan.record_error,
     }

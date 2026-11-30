@@ -782,14 +782,9 @@ class UntrustedRecordTests(TempCase):
             ".env",
             "app/.env.local",
             "package.json",
-            # Nomes que o Windows não grava como estão.
+            # Os dois pontos marcam a letra de unidade. Os outros nomes que o Windows não grava como
+            # estão têm teste próprio: um instalador anterior os aceitava no registro.
             "docs/visao:geral.md",
-            "docs/CON",
-            "docs/nul.md",
-            "docs/guia.md.",
-            "docs/pasta /guia.md",
-            "docs/a|b.md",
-            "docs/a?b.md",
         )
         for path in bad:
             with self.subTest(caminho=path):
@@ -970,15 +965,94 @@ class PathsTheRecordRefusesTests(TempCase):
     def test_the_installer_never_writes_a_record_it_would_refuse(self):
         self.install()
         before = (self.dest / RECORD).read_bytes()
-        with mock.patch.dict(os.environ, ISOLATED_GIT):
-            plan = installer.build_plan(self.kit.root, self.dest, [])
-            # Um caminho recusado que escapasse da seleção não chega ao registro.
-            plan.entries.append(installer.Entry("docs/visao:geral.md", installer.STATUS_SAME, kit_hash="0" * 64))
-            installer.apply_plan(plan)
-        self.assertFalse(plan.record_written)
-        self.assertIn("recusaria", plan.record_error)
-        self.assertEqual(plan.exit_code, installer.EXIT_PENDING)
-        self.assertEqual((self.dest / RECORD).read_bytes(), before)
+        # O nome que o leitor só põe de lado, num registro de um instalador anterior, também não é gravado.
+        for rel in ("docs/visao:geral.md", "docs/aux.md", "docs/fim."):
+            with self.subTest(caminho=rel):
+                with mock.patch.dict(os.environ, ISOLATED_GIT):
+                    plan = installer.build_plan(self.kit.root, self.dest, [])
+                    # Um caminho recusado que escapasse da seleção não chega ao registro.
+                    plan.entries.append(installer.Entry(rel, installer.STATUS_SAME, kit_hash="0" * 64))
+                    installer.apply_plan(plan)
+                self.assertFalse(plan.record_written)
+                self.assertIn("recusaria", plan.record_error)
+                self.assertEqual(plan.exit_code, installer.EXIT_PENDING)
+                self.assertEqual((self.dest / RECORD).read_bytes(), before)
+
+    # Nomes que o instalador aceitava no registro antes de recusar o que o Windows não grava como está.
+    EARLIER = (
+        "docs/con.md",
+        "docs/aux.md",
+        "docs/CON",
+        "docs/nul.md",
+        "docs/com1.txt",
+        "docs/a?b.md",
+        "docs/a|b.md",
+        'docs/a"b.md',
+        "docs/a<b.md",
+        "docs/a*b.md",
+        "docs/fim.",
+        "docs/pasta /guia.md",
+    )
+
+    def test_a_record_of_an_earlier_installer_with_names_windows_cannot_write_is_still_read(self):
+        # O registro gravado por um instalador anterior continua sendo lido: esses caminhos ficam de lado,
+        # o instalador não os usa, e o registro seguinte sai sem eles. Os arquivos ficam no projeto.
+        self.install("--adaptador", "stacks/demo")
+        record = read_record(self.dest)
+        record["arquivos"].update({rel: "0" * 64 for rel in self.EARLIER})
+        record["adaptadores"].append("stacks/aux")
+        write(self.dest, RECORD, json.dumps(record).encode("utf-8"))
+        kept = []
+        for rel in self.EARLIER:
+            try:
+                write(self.dest, rel, b"do projeto\n")
+            except (OSError, ValueError):
+                continue  # o disco não aceita o nome
+            kept.append(rel)
+        before = snapshot(self.dest)
+        for extra in ((), ("--atualizar",)):
+            with self.subTest(modo=extra):
+                with opened_paths() as seen:
+                    code, data, files = run_json(str(self.dest), *extra, kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_OK)
+                self.assertEqual(data["registro"]["caminhos_recusados"], sorted(self.EARLIER))
+                self.assertEqual(data["registro"]["adaptadores_recusados"], ["stacks/aux"])
+                self.assertEqual(data["adaptadores"], ["stacks/demo"])
+                for rel in self.EARLIER:
+                    self.assertNotIn(rel, files)
+                    self.assertFalse([p for p in seen if p.endswith(os.path.join(*rel.split("/")))], rel)
+                _, out, _ = run_cli(str(self.dest), *extra, kit_root=self.kit.root)
+                self.assertIn("que este instalador não aceita mais", out)
+                self.assertIn("docs/aux.md", out)
+                self.assertIn("stacks/aux", out)
+        self.assertEqual(snapshot(self.dest), before)
+        code, out, _ = run_cli(str(self.dest), "--aplicar", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_OK, out)
+        record = read_record(self.dest)
+        for rel in self.EARLIER:
+            self.assertNotIn(rel, record["arquivos"])
+        self.assertEqual(record["adaptadores"], ["stacks/demo"])
+        for rel in kept:
+            self.assertEqual((self.dest / rel).read_bytes(), b"do projeto\n")
+        code, data, _ = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(data["registro"]["caminhos_recusados"], [])
+        self.assertEqual(data["registro"]["adaptadores_recusados"], [])
+
+    def test_the_kit_file_of_such_a_name_stays_blocked_with_an_earlier_record(self):
+        # O kit ainda traz o arquivo: ele continua bloqueado no plano, e o registro sai sem ele.
+        kit, created = self.kit_with(("extras/aux.md",), history=True)
+        if created != ["extras/aux.md"]:
+            self.skipTest("o disco não grava um arquivo chamado aux.md, como no Windows")
+        write(self.dest, "extras/aux.md", b"conteudo\n")
+        write(self.dest, RECORD, valid_record(arquivos={"extras/aux.md": lf_hash(b"conteudo\n")}))
+        for extra in (("--aplicar",), ("--atualizar", "--aplicar")):
+            with self.subTest(modo=extra):
+                code, data, files = run_json(str(self.dest), *extra, kit_root=kit.root)
+                self.assertEqual(code, installer.EXIT_PENDING)
+                self.assertEqual(files["extras/aux.md"]["situacao"], installer.STATUS_BLOCKED)
+                self.assertNotIn("extras/aux.md", read_record(self.dest)["arquivos"])
+                self.assertEqual((self.dest / "extras" / "aux.md").read_bytes(), b"conteudo\n")
 
     def test_an_adapter_whose_name_the_record_refuses_cannot_be_chosen(self):
         kit, created = self.kit_with(("adapters/stacks/nul/adapter.json", "adapters/stacks/nul/regras.md"), history=False)
