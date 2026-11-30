@@ -27,7 +27,7 @@ When switching AI tools or trackers, update the wrappers and project configurati
 
 ### Contribute a small change
 
-Open a checkout of Symbiote-AI and ask your AI tool: `"Use start-workflow in the Express Flow to fix [issue]"`. Then review the diff and run [local validation](#local-validation). The local workflow uses Git, Python 3, and Bash and can be completed without configuring project credentials, MCP integrations, or `.env` files.
+Open a checkout of Symbiote-AI and ask your AI tool: `"Use start-workflow in the Express Flow to fix [issue]"`. Then review the diff and run [local validation](#local-validation). The local workflow uses Git, Python 3, and Bash and can be completed without configuring project credentials, MCP integrations, or `.env` files. Before you open a pull request, read [`CONTRIBUTING.md`](CONTRIBUTING.md#contributing).
 
 ### Apply the kit to a project
 
@@ -64,6 +64,7 @@ Symbiote-AI/
 ├── README.en.md                  ← this file (English README)
 ├── CHANGELOG.md                  ← release history
 ├── SECURITY.md                   ← supported versions and how to report a security flaw privately
+├── CONTRIBUTING.md               ← how to contribute to the kit: discussion, layout, checks, and review
 ├── LICENSE                       ← Apache License 2.0 text
 ├── NOTICE                        ← copyright and license notice
 ├── .gitignore                    ← keeps .env out of Git (preserves .env.example)

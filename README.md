@@ -27,7 +27,7 @@ Ao trocar de ferramenta de IA ou de tracker, atualize os wrappers e a configura�
 
 ### Contribuir com uma mudança pequena
 
-Abra um checkout do Symbiote-AI e peça à sua ferramenta de IA: "Use `start-workflow` no Fluxo Express para corrigir [problema]". Em seguida, revise o diff e rode a [validação local](#validação-local). O fluxo local usa Git, Python 3 e Bash e pode ser concluído sem configurar credenciais de projeto, integrações MCP ou arquivos `.env`.
+Abra um checkout do Symbiote-AI e peça à sua ferramenta de IA: "Use `start-workflow` no Fluxo Express para corrigir [problema]". Em seguida, revise o diff e rode a [validação local](#validação-local). O fluxo local usa Git, Python 3 e Bash e pode ser concluído sem configurar credenciais de projeto, integrações MCP ou arquivos `.env`. Antes de abrir um PR, leia o [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### Aplicar o kit a um projeto
 
@@ -64,6 +64,7 @@ Symbiote-AI/
 ├── README.en.md                  ← versão em inglês do README
 ├── CHANGELOG.md                  ← histórico de versões e releases
 ├── SECURITY.md                   ← versões com correção e como relatar falha de segurança em privado
+├── CONTRIBUTING.md               ← como contribuir com o kit: conversa, organização, verificação e revisão
 ├── LICENSE                       ← texto da Apache License 2.0
 ├── NOTICE                        ← aviso de copyright e licença
 ├── .gitignore                    ← deixa os .env fora do git (mantém os .env.example)

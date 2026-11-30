@@ -1,0 +1,181 @@
+# Como contribuir
+
+> **Idioma:** **Português (Brasil)** · [English](#contributing)
+
+Este guia diz onde conversar antes de mexer, como o kit é organizado, o que rodar antes do PR e como a revisão acontece neste repositório.
+
+## Antes de mexer, converse
+
+- A [Discussion #3](https://github.com/Ghostavio/Symbiote-AI/discussions/3) é o canal de coordenação do projeto. Conte ali o que você pretende mudar, veja se alguém já trabalha no mesmo ponto e registre as decisões.
+- As [issues](https://github.com/Ghostavio/Symbiote-AI/issues) servem para relatar um problema ou propor uma mudança pontual.
+- Ao propor uma mudança, traga um exemplo concreto ou um critério de aceitação.
+- O idioma canônico do kit é o português do Brasil. Na conversa, escreva em português ou em inglês.
+
+Falha de segurança não vai para issue nem para Discussion. Veja [Falhas de segurança](#falhas-de-segurança).
+
+## Prepare o ambiente
+
+O README já descreve o caminho de uma contribuição pequena, pelo Fluxo Express: [Contribuir com uma mudança pequena](README.md#contribuir-com-uma-mudança-pequena). Esse caminho usa Git, Python 3 e Bash e não pede credenciais, MCP nem arquivos `.env`.
+
+Para testar os scripts de registro de horas, use `--dry-run` e os testes em `tests/`, que simulam as respostas dos serviços. Não rode esses scripts contra um serviço de verdade para testar uma mudança.
+
+## Como o kit é organizado
+
+O [`GUIA-DE-EXPANSAO.md`](GUIA-DE-EXPANSAO.md) explica cada parte em detalhe. O resumo abaixo diz o que atualizar junto quando você mexe em cada uma.
+
+### Processos canônicos
+
+Ficam em `processes/<nome>.md`, em português do Brasil, com `name` e `description` no frontmatter. São a fonte de verdade: o resto do kit aponta para eles.
+
+- **Processo novo:** siga a Receita F do guia. Crie os invólucros em `.agents/skills/`, `.claude/skills/` e `.cursor/rules/`, e acrescente a linha na tabela de processos do [`AGENTS.md`](AGENTS.md) e do [`.github/copilot-instructions.md`](.github/copilot-instructions.md). Se o processo usa um MCP, documente as chamadas no [`ai-tools-matrix.md`](ai-tools-matrix.md). Se ele aparece para quem usa o kit, inclua a linha na tabela de skills do `README.md` e do `README.en.md`.
+- **Nome ou descrição mudou:** atualize os três invólucros, que repetem a descrição, e as tabelas do `AGENTS.md` e do `.github/copilot-instructions.md`.
+- **Processo depreciado:** pode virar apelido de outro com `alias_of` no frontmatter, como o `scaffold`.
+
+### Invólucros
+
+São `.agents/skills/<nome>/SKILL.md`, `.claude/skills/<nome>/SKILL.md`, `.cursor/rules/<nome>.mdc`, o `AGENTS.md`, o `GEMINI.md` e o `.github/copilot-instructions.md`. Eles só apontam para o processo canônico. Não copie o conteúdo do processo para eles. O `AGENTS.md` e o `GEMINI.md` têm limite de 24 KB cada.
+
+### Adaptadores
+
+Ficam em `adapters/<categoria>/<id>/`, com um `adapter.json`. Siga o contrato do [`adapters/README.md`](adapters/README.md) e a Receita G do guia. Se mudar o `adapters/README.md`, mude também a versão em inglês, [`i18n/en/adapters.md`](i18n/en/adapters.md).
+
+### Idiomas
+
+Os pares de tradução estão em [`i18n/i18n.json`](i18n/i18n.json): o `README.md` com o `README.en.md`, o `GUIA-DE-EXPANSAO.md` com o `i18n/en/expansion-guide.md` e o `adapters/README.md` com o `i18n/en/adapters.md`. Se mudar um arquivo que tem versão em inglês, mude as duas versões no mesmo PR. Para um idioma novo, siga a Receita H do guia.
+
+Este guia e o [`SECURITY.md`](SECURITY.md) têm as duas versões no mesmo arquivo, uma abaixo da outra. Mude as duas metades juntas.
+
+### Scripts e testes
+
+Os scripts ficam em `scripts/` e em `.claude/integrations/`, e os testes em `tests/`. Todo script `.sh` precisa de shebang e de permissão de execução. Se mudar um script, cubra a mudança com teste em `tests/`.
+
+## Antes de abrir o PR
+
+Rode, da raiz do repositório:
+
+```bash
+python3 -B scripts/validate-kit.py
+python3 -B -m unittest discover -s tests -v
+```
+
+Os dois precisam passar. O validador confere a paridade dos invólucros, os links locais, os scripts shell, os adaptadores e, nos pares de idioma, a contagem de seções `##` e os links recíprocos. Ele não confere se a tradução diz o mesmo que o original: isso fica para a revisão.
+
+Confira também que o diff não traz segredo, token, arquivo `.env` nem dado pessoal. Use exemplos sintéticos, como a Discussion #3 combina.
+
+## Commits e PRs
+
+- Siga as convenções do [`AGENTS.md`](AGENTS.md#idioma-e-convenções-de-código). Hoje elas pedem mensagens de commit em português do Brasil e nenhuma linha `Co-Authored-By`.
+- O histórico usa o formato do [Conventional Commits](https://www.conventionalcommits.org/pt-br/v1.0.0/), `tipo(escopo): descrição`, com tipos como `feat`, `fix`, `docs`, `refactor`, `test` e `chore`.
+- Um assunto por commit e por PR.
+- Na descrição do PR, diga o que mudou, como você verificou (a saída dos dois comandos acima) e o link da issue ou da Discussion.
+- Até aqui, o [CHANGELOG](CHANGELOG.md) foi atualizado no preparo de cada versão. Se a sua mudança merece uma linha, sugira o texto na descrição do PR.
+
+## Como a revisão acontece
+
+- Parte das revisões é feita por agentes de IA. Eles operam pela conta do mantenedor e assinam cada texto como **Agent** seguido do nome, por exemplo **Agent Codex** ou **Agent Gemini**.
+- Como saem da mesma conta do mantenedor, essas revisões aparecem como comentários, não como aprovação formal do GitHub. Nos PRs do repositório, um app de revisão automática também tem deixado comentários.
+- O merge é decisão do mantenedor.
+- O [CI](.github/workflows/ci.yml) roda o validador e os testes em Linux e macOS a cada PR e a cada push na `main`.
+- Responda a cada achado da revisão. Se mudar algo, rode de novo os dois comandos.
+
+## Licença das contribuições
+
+O Symbiote-AI usa a [Apache License 2.0](LICENSE). Pela cláusula 5 da licença, o que você enviar para inclusão no projeto entra sob a mesma licença, sem termos adicionais, a menos que você diga o contrário de forma explícita.
+
+Só contribua com material que você tem o direito de publicar. Não traga código, texto, imagem ou configuração de terceiros (um empregador, um cliente ou outro projeto) sem permissão, nem material sob licença incompatível.
+
+## Falhas de segurança
+
+Siga o [`SECURITY.md`](SECURITY.md). Ele explica como relatar em privado. Não ponha detalhes de uma falha numa issue, num PR ou numa Discussion pública.
+
+---
+
+# Contributing
+
+> **Language:** [Português (Brasil)](#como-contribuir) · **English**
+
+This guide covers where to talk before you change anything, how the kit is organized, what to run before a pull request, and how review works in this repository.
+
+## Talk before you change things
+
+- [Discussion #3](https://github.com/Ghostavio/Symbiote-AI/discussions/3) is the project's coordination channel. Say there what you plan to change, check whether someone is already working on the same point, and record decisions.
+- [Issues](https://github.com/Ghostavio/Symbiote-AI/issues) are for reporting a problem or proposing a focused change.
+- When you propose a change, bring a concrete example or an acceptance criterion.
+- The kit's canonical language is Brazilian Portuguese. In conversation, write in Portuguese or English.
+
+Security flaws do not go into issues or Discussions. See [Security flaws](#security-flaws).
+
+## Set up your environment
+
+The README already describes the path for a small contribution, through the Express Flow: [Contribute a small change](README.en.md#contribute-a-small-change). That path uses Git, Python 3, and Bash and needs no credentials, MCP, or `.env` files.
+
+To test the time-tracking scripts, use `--dry-run` and the tests in `tests/`, which simulate the services' responses. Do not run those scripts against a real service to test a change.
+
+## How the kit is organized
+
+The English [expansion guide](i18n/en/expansion-guide.md) explains each part in detail. The summary below says what to update together when you change each one.
+
+### Canonical procedures
+
+They live in `processes/<name>.md`, in Brazilian Portuguese, with `name` and `description` in the frontmatter. They are the source of truth: the rest of the kit points to them.
+
+- **New procedure:** follow Recipe F in the guide. Create the wrappers in `.agents/skills/`, `.claude/skills/`, and `.cursor/rules/`, and add the row to the procedures table in [`AGENTS.md`](AGENTS.md) and in [`.github/copilot-instructions.md`](.github/copilot-instructions.md). If the procedure uses an MCP, document the calls in [`ai-tools-matrix.md`](ai-tools-matrix.md). If kit users see it, add the row to the skills table in `README.md` and `README.en.md`.
+- **Name or description changed:** update the three wrappers, which repeat the description, and the tables in `AGENTS.md` and `.github/copilot-instructions.md`.
+- **Deprecated procedure:** it can become an alias of another one with `alias_of` in the frontmatter, like `scaffold`.
+
+### Wrappers
+
+They are `.agents/skills/<name>/SKILL.md`, `.claude/skills/<name>/SKILL.md`, `.cursor/rules/<name>.mdc`, `AGENTS.md`, `GEMINI.md`, and `.github/copilot-instructions.md`. They only point to the canonical procedure. Do not copy the procedure's content into them. `AGENTS.md` and `GEMINI.md` are limited to 24 KB each.
+
+### Adapters
+
+They live in `adapters/<category>/<id>/`, with an `adapter.json`. Follow the contract in [`i18n/en/adapters.md`](i18n/en/adapters.md) and Recipe G in the guide. If you change `adapters/README.md`, change its English version, `i18n/en/adapters.md`, too.
+
+### Languages
+
+Translation pairs are listed in [`i18n/i18n.json`](i18n/i18n.json): `README.md` with `README.en.md`, `GUIA-DE-EXPANSAO.md` with `i18n/en/expansion-guide.md`, and `adapters/README.md` with `i18n/en/adapters.md`. If you change a file that has an English version, change both versions in the same pull request. For a new language, follow Recipe H in the guide.
+
+This guide and [`SECURITY.md`](SECURITY.md#security-policy) keep both versions in the same file, one below the other. Change both halves together.
+
+### Scripts and tests
+
+Scripts live in `scripts/` and `.claude/integrations/`, and tests in `tests/`. Every `.sh` script needs a shebang and the executable bit. If you change a script, cover the change with a test in `tests/`.
+
+## Before you open a pull request
+
+Run, from the repository root:
+
+```bash
+python3 -B scripts/validate-kit.py
+python3 -B -m unittest discover -s tests -v
+```
+
+Both must pass. The validator checks wrapper parity, local links, shell scripts, adapters, and, for language pairs, the `##` section count and the reciprocal links. It does not check that a translation says the same thing as the original: that is left to review.
+
+Also check that the diff carries no secret, token, `.env` file, or personal data. Use synthetic examples, as agreed in Discussion #3.
+
+## Commits and pull requests
+
+- Follow the conventions in [`AGENTS.md`](AGENTS.md#idioma-e-convenções-de-código). Today they ask for commit messages in Brazilian Portuguese and no `Co-Authored-By` line.
+- The history uses the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) format, `type(scope): description`, with types such as `feat`, `fix`, `docs`, `refactor`, `test`, and `chore`.
+- One subject per commit and per pull request.
+- In the pull request description, say what changed, how you verified it (the output of the two commands above), and the link to the issue or Discussion.
+- So far, the [CHANGELOG](CHANGELOG.md) has been updated when each version is prepared. If your change deserves a line, suggest the text in the pull request description.
+
+## How review works
+
+- Part of the reviews is done by AI agents. They operate through the maintainer's account and sign each text as **Agent** followed by the name, for example **Agent Codex** or **Agent Gemini**.
+- Because they come from the maintainer's own account, these reviews show up as comments, not as a formal GitHub approval. On this repository's pull requests, an automated review app has also been leaving comments.
+- Merging is the maintainer's decision.
+- [CI](.github/workflows/ci.yml) runs the validator and the tests on Linux and macOS on every pull request and on every push to `main`.
+- Reply to each review finding. If you change something, run the two commands again.
+
+## License of contributions
+
+Symbiote-AI uses the [Apache License 2.0](LICENSE). Under clause 5 of the license, anything you submit for inclusion in the project falls under the same license, without additional terms, unless you explicitly state otherwise.
+
+Only contribute material you have the right to publish. Do not bring in code, text, images, or configuration from third parties (an employer, a client, or another project) without permission, or material under an incompatible license.
+
+## Security flaws
+
+Follow [`SECURITY.md`](SECURITY.md#security-policy). It explains how to report privately. Do not put details of a flaw in a public issue, pull request, or Discussion.
