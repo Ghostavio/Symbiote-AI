@@ -1,4 +1,4 @@
-# Scripts — Timetracking (7pace)
+# Scripts: registro de horas no 7pace e instalador do kit
 
 ## sync-7pace.sh
 
