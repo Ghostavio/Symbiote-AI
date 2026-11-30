@@ -93,7 +93,7 @@ To specialize the kit for a technology (e.g. React, Cloudflare, AWS, OpenTelemet
 1. Create `adapters/<category_dir>/<id>/`, where `<category_dir>` is `stacks`, `cloud`, or `observability`.
 2. Create `adapter.json` with `id`, `name`, `category`, `description`, `detect` signals (`files`, `packages`, or `directories`), optional `commands` (only when guaranteed on the host), and `files` (`conventions`, `review_checks`, and optional `editor_settings`/`skills`).
 3. Write the files declared in `files.conventions` (for `.claude/PROJECT_REFERENCE.md`) and `files.review_checks` (for `phase-code-review`) — filenames may be customized as long as they are declared in `adapter.json` and stay inside the adapter directory.
-4. Validate manifests and links with `python3 -B scripts/validate-kit.py` and `python3 -B -m unittest discover -s tests -v`.
+4. In the kit repository, validate manifests and links with `python3 -B scripts/validate-kit.py` and `python3 -B -m unittest discover -s tests -v`.
 
 ---
 
@@ -105,7 +105,7 @@ Symbiote-AI is **Brazil-first** (`pt-BR` remains the single canonical language i
 2. Add the link to `README.<locale>.md` in the language switcher at the top of `README.md`.
 3. Create `i18n/<locale>/` with translated companion guides matching the `## ` section structure of their canonical `pt-BR` sources.
 4. Register the new locale and its `source` → `target` mappings in `i18n/i18n.json`.
-5. Run `python3 -B scripts/validate-kit.py` and `python3 -B -m unittest discover -s tests -v` to check H2 (`## `) section counts, reciprocal README links, and internal links (semantic correspondence of sections and top-of-file switcher placement remain part of content review).
+5. In the kit repository, run `python3 -B scripts/validate-kit.py` and `python3 -B -m unittest discover -s tests -v` to check H2 (`## `) section counts, reciprocal README links, and internal links (semantic correspondence of sections and top-of-file switcher placement remain part of content review).
 
 ---
 

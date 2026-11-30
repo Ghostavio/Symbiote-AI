@@ -987,6 +987,21 @@ class DocsTests(unittest.TestCase):
         self.assertIn("install-kit.py", integrar)
         self.assertIn(".claude/PROJECT_REFERENCE.md", self.section("processes/integrar.md", "### 2.6 Ferramentas de IA em uso"))
 
+    def test_guide_runs_the_kit_checks_in_the_kit_repository(self):
+        # O guia vai para o projeto, mas o validador e os testes ficam só no kit.
+        for path, where in (
+            ("GUIA-DE-EXPANSAO.md", "No repositório do kit"),
+            ("i18n/en/expansion-guide.md", "In the kit repository"),
+        ):
+            lines = [
+                line
+                for line in (REPO_ROOT / path).read_text(encoding="utf-8").splitlines()
+                if "scripts/validate-kit.py" in line or "unittest discover" in line
+            ]
+            self.assertTrue(lines, path)
+            for line in lines:
+                self.assertIn(where, line, f"{path}: {line}")
+
     def test_integrar_has_a_step_that_resolves_the_installer_plan(self):
         plan = self.section("processes/integrar.md", "## Passo 3 — Apresentar o PLANO de adaptação")
         item9 = next(line for line in plan.splitlines() if line.startswith("9. "))
