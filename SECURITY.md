@@ -1,0 +1,137 @@
+# Política de segurança
+
+> **Idioma:** **Português (Brasil)** · [English](#security-policy)
+
+O Symbiote-AI é feito de instruções que agentes de IA seguem e de scripts que rodam na máquina de quem adota o kit. Uma falha aqui pode chegar a todos os projetos que copiaram o kit. Por isso, relate falhas de segurança em privado.
+
+## Versões que recebem correção
+
+O projeto ainda está antes da versão 1.0. A correção entra na `main` e sai na versão seguinte. Versões anteriores não recebem correção separada.
+
+| Versão | Recebe correção |
+| --- | --- |
+| `main` e a versão mais recente do [CHANGELOG](CHANGELOG.md) | Sim |
+| Versões anteriores | Não. Atualize para a mais recente. |
+
+Antes da 1.0, a versão que traz a correção pode trazer também outras mudanças. Leia o [CHANGELOG](CHANGELOG.md) antes de atualizar.
+
+O kit é copiado para dentro de outros projetos, e a correção não chega sozinha a essas cópias. Quem adotou o kit precisa levar a mudança para o próprio repositório.
+
+## O que conta como falha de segurança
+
+Num kit de instruções para agentes, o texto também é código: o agente faz o que está escrito. Contam como falha, por exemplo:
+
+- **Instrução que leva a expor segredo.** Um processo que manda gravar token num arquivo versionado, colar o valor na conversa ou deixar uma credencial ao alcance do agente.
+- **Script que vaza token.** Token impresso em log ou em mensagem de erro, gravado no histórico do shell ou visível na linha de comando de um processo.
+- **Comando destrutivo sem confirmação.** Apagar arquivos, reescrever o histórico do Git, forçar um push ou apagar registros num serviço externo sem perguntar antes a quem usa o kit.
+- **Dependência de terceiro sem versão fixa.** Clonar ou instalar a partir de um ramo, rodar um script baixado da internet direto no shell ou instalar um pacote sem versão, de modo que o código executado mude sem aviso.
+- **Texto que possa sequestrar um agente.** Instrução escondida ou ambígua num processo, modelo, adaptador ou invólucro que leve o agente a agir contra quem o usa: ler segredos, mandar dados para fora ou ignorar as regras do projeto.
+- **Validador ou script que lê ou grava fora do repositório.** Um caminho com link simbólico ou com `..` que escape das proteções de `scripts/validate-kit.py`.
+
+Não é falha de segurança um erro de texto ou um bug que não afeta segredo, dado nem a máquina de quem usa o kit. Para esses casos, abra uma issue comum.
+
+Uma falha numa ferramenta de terceiros, como uma ferramenta de IA, um servidor MCP ou um dos componentes opcionais citados no [README](README.md), deve ser relatada a quem mantém essa ferramenta.
+
+## Como relatar em privado
+
+Use o relato privado de vulnerabilidade do GitHub. É preciso entrar com uma conta do GitHub.
+
+1. Abra a página do repositório no GitHub.
+2. Clique na aba **Security and quality**, com o ícone de escudo. Se a aba não aparecer, abra o menu ao lado das outras abas e escolha **Security and quality**.
+3. Clique em **Report a vulnerability**.
+4. Preencha o formulário e clique em **Submit report**.
+
+O formulário também abre direto por este endereço: <https://github.com/Ghostavio/Symbiote-AI/security/advisories/new>.
+
+O relato vai direto e em privado para quem mantém o repositório.
+
+**Nunca** ponha detalhes de uma falha numa issue, num PR, num comentário ou numa Discussion pública.
+
+**Se o botão Report a vulnerability não aparecer**, o relato privado está desligado no repositório. Nesse caso, abra uma issue curta pedindo um canal privado para relatar uma falha de segurança. Não ponha na issue nada sobre a falha: nem arquivo, nem comando, nem impacto.
+
+## O que pôr no relato
+
+- O arquivo e a linha, ou o nome do processo, do script ou do adaptador afetado.
+- A versão ou o commit em que você viu a falha.
+- Os passos para reproduzir. Diga a ferramenta de IA e o sistema operacional, quando fizerem diferença.
+- O impacto: o que alguém consegue ler, executar ou apagar.
+- Uma sugestão de correção, se você tiver.
+
+Use valores falsos no lugar de qualquer segredo, como `FAKE-TOKEN-123`. **Nunca** mande token, senha ou chave de verdade, nem numa captura de tela. Se um segredo de verdade vazou, revogue-o no serviço que o emitiu antes de relatar.
+
+## O que esperar
+
+- O GitHub avisa quem mantém o repositório e põe você como colaborador do aviso proposto. A conversa sobre a falha continua ali, em privado.
+- Não há prazo fixo de resposta nem de correção.
+- A correção, quando houver, entra pela `main` e sai numa versão nova, registrada no [CHANGELOG](CHANGELOG.md).
+- Publicar o aviso e dar crédito a quem relatou é decisão de quem mantém o repositório.
+
+---
+
+# Security policy
+
+> **Language:** [Português (Brasil)](#política-de-segurança) · **English**
+
+Symbiote-AI is made of instructions that AI agents follow and of scripts that run on the machine of whoever adopts the kit. A flaw here can reach every project that copied the kit. That is why security flaws should be reported privately.
+
+## Supported versions
+
+The project is still before version 1.0. A fix lands on `main` and ships in the next version. Older versions do not get a separate fix.
+
+| Version | Gets fixes |
+| --- | --- |
+| `main` and the latest version in the [CHANGELOG](CHANGELOG.md) | Yes |
+| Older versions | No. Update to the latest one. |
+
+Before 1.0, the version that carries a fix may also carry other changes. Read the [CHANGELOG](CHANGELOG.md) before you update.
+
+The kit is copied into other projects, and a fix does not reach those copies on its own. Whoever adopted the kit needs to bring the change into their own repository.
+
+## What counts as a security flaw
+
+In a kit of instructions for agents, the text is code too: the agent does what is written. These count as flaws, for example:
+
+- **An instruction that leads to exposing a secret.** A procedure that says to write a token into a versioned file, paste the value into the conversation, or leave a credential within the agent's reach.
+- **A script that leaks a token.** A token printed in a log or an error message, saved in the shell history, or visible on a process command line.
+- **A destructive command without confirmation.** Deleting files, rewriting Git history, force-pushing, or deleting records in an external service without asking the kit's user first.
+- **A third-party dependency without a pinned version.** Cloning or installing from a branch, piping a downloaded script straight into the shell, or installing a package without a version, so that the code being run can change without notice.
+- **Text that could hijack an agent.** A hidden or ambiguous instruction in a procedure, template, adapter, or wrapper that leads the agent to act against its user: reading secrets, sending data out, or ignoring the project's rules.
+- **A validator or script that reads or writes outside the repository.** A path with a symbolic link or with `..` that escapes the protections in `scripts/validate-kit.py`.
+
+A typo, or a bug that does not affect secrets, data, or the kit user's machine, is not a security flaw. For those, open a regular issue.
+
+A flaw in a third-party tool, such as an AI tool, an MCP server, or one of the optional components listed in the [README](README.en.md), should be reported to whoever maintains that tool.
+
+## How to report privately
+
+Use GitHub's private vulnerability reporting. You need to be signed in to a GitHub account.
+
+1. Open the repository page on GitHub.
+2. Click the **Security and quality** tab, with the shield icon. If you cannot see the tab, open the menu next to the other tabs and choose **Security and quality**.
+3. Click **Report a vulnerability**.
+4. Fill in the form and click **Submit report**.
+
+The form also opens directly at this address: <https://github.com/Ghostavio/Symbiote-AI/security/advisories/new>.
+
+The report goes directly and privately to the repository maintainers.
+
+**Never** put details of a flaw in a public issue, pull request, comment, or Discussion.
+
+**If the Report a vulnerability button does not appear**, private reporting is turned off for the repository. In that case, open a short issue asking for a private channel to report a security flaw. Do not put anything about the flaw in the issue: no file, no command, no impact.
+
+## What to include in the report
+
+- The file and line, or the name of the affected procedure, script, or adapter.
+- The version or commit where you saw the flaw.
+- The steps to reproduce. Name the AI tool and the operating system when they matter.
+- The impact: what someone can read, run, or delete.
+- A suggested fix, if you have one.
+
+Use fake values in place of any secret, such as `FAKE-TOKEN-123`. **Never** send a real token, password, or key, not even in a screenshot. If a real secret leaked, revoke it with the service that issued it before you report.
+
+## What to expect
+
+- GitHub notifies the repository maintainers and adds you as a collaborator on the proposed advisory. The conversation about the flaw continues there, in private.
+- There is no fixed deadline for a reply or a fix.
+- A fix, when there is one, lands on `main` and ships in a new version, recorded in the [CHANGELOG](CHANGELOG.md).
+- Publishing the advisory and crediting the reporter are up to the repository maintainers.

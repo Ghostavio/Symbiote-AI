@@ -63,6 +63,7 @@ Symbiote-AI/
 ├── README.md                     ← canonical README (pt-BR)
 ├── README.en.md                  ← this file (English README)
 ├── CHANGELOG.md                  ← release history
+├── SECURITY.md                   ← supported versions and how to report a security flaw privately
 ├── LICENSE                       ← Apache License 2.0 text
 ├── NOTICE                        ← copyright and license notice
 ├── .gitignore                    ← keeps .env out of Git (preserves .env.example)
@@ -115,6 +116,8 @@ python3 -B -m unittest discover -s tests -v
 ```
 
 ## Security
+
+To report a security flaw privately, follow [`SECURITY.md`](SECURITY.md#security-policy). Do not put details of the flaw in a public issue.
 
 - **No secrets** ship in the kit. Tokens come from environment variables / secret managers; `.env` files stay out of Git — use `.env.example`.
 - The kit does not bundle a secrets hook. To block reading files with detected secrets, install the SonarSource CLI hook in your project (see *Optional third-party components*).
