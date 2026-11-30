@@ -8,11 +8,15 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ### Adicionado
 - **Instalador do kit (`scripts/install-kit.py`):** instala o kit num projeto a partir da lista `scripts/install-manifest.json`. Sem opção, mostra o plano arquivo por arquivo (novo, igual, conflito, fusão pendente) e não grava nada. Com `--aplicar`, copia só os arquivos novos, nunca sobrescreve nem apaga. Os adaptadores só entram com `--adaptador`, e `--json` dá a saída estruturada. Códigos de saída: 0, 1 (conflito ou bloqueio), 2 (erro), 3 (só fusões pendentes) e 130 (Ctrl-C) (#32).
+- **Cópia atômica do instalador:** cada arquivo é gravado num temporário e publicado com uma troca de nome que não sobrescreve. Uma interrupção deixa o arquivo inteiro ou ausente. Onde a troca não existe, como no exFAT do macOS, o arquivo fica bloqueado com o motivo (#32).
 - **Registro de instalação (`.symbiote-ai/instalacao.json`):** com `--aplicar`, o instalador grava o hash de cada arquivo que instalou, os adaptadores e a versão do kit. Com o registro, um arquivo que o projeto apagou não volta e um que saiu do kit só é informado. O registro é lido como entrada não confiável: um registro inválido, de formato mais novo ou com caminho fora do projeto dá erro sem gravar nada (#36).
 - **Modo de atualizar (`--atualizar`):** troca só os arquivos que o projeto não mexeu e que mudaram no kit, provados pelo registro e pelo histórico do git do kit, lido sem alterá-lo. O que o projeto mexeu fica como conflito, as fusões pendentes nunca são trocadas e nada é apagado (#36).
 - **Kit sem histórico e `--confiar-no-registro`:** num kit sem histórico do git (zip, clone raso ou parcial), o registro sozinho não troca arquivo e o que difere fica como conflito. A opção aceita o registro como única prova; com histórico, ela não muda nada (#36).
 - **Troca de adaptadores (`--trocar-adaptadores`):** os adaptadores do registro valem até esta opção, que troca pelos listados em `--adaptador`. Um adaptador escolhido de novo traz como novos os arquivos dele que faltam no projeto, e o plano mostra os adaptadores do kit que o projeto já tem (#36).
-- **Checagem de escopo do diff (`scripts/check-scope.py`):** compara os arquivos mudados desde `--base` com o campo **Arquivos a criar/editar** da story ou do plano. Mostra o que ficou fora da lista e o que da lista não foi tocado, aceita pastas e curingas e tem `--nao-commitados`, `--secao` e `--json`. Sai com 1 se há arquivo fora da lista e com 3 se não acha a lista. Não muda nada no repositório (#33).
+- **Kit mais antigo que o registro:** um kit mais antigo ou de outro ramo que o commit gravado no registro não grava nada, com ou sem `--atualizar`, e sai com o código 1. O commit do registro só avança, e um kit sem histórico o mantém (#36).
+- **Caminhos que o registro recusa:** um arquivo do kit cujo caminho o registro recusa (nome com dois pontos ou nome que o Windows reserva) fica bloqueado no plano. O validador reprova esse arquivo na lista de instalação (#36).
+- **Saída `--json` e permissões:** o `--json` do instalador e do `check-scope.py` sai em UTF-8, com os acentos como estão. O plano avisa quando um arquivo igual ao do kit perdeu a permissão de execução, que o instalador não regrava, e o arquivo trocado mantém a permissão do projeto (#36).
+- **Checagem de escopo do diff (`scripts/check-scope.py`):** compara os arquivos mudados desde `--base` com o campo **Arquivos a criar/editar** da story ou do plano. Mostra o que ficou fora da lista e o que da lista não foi tocado, aceita pastas e curingas e tem `--nao-commitados`, `--secao` e `--json`. Sai com 1 se há arquivo fora da lista e com 3 se não acha a lista. Não muda nada no repositório, nem o índice do git (#33, #36).
 - **Revisão fria da spec:** a Etapa 13 do `spec-builder` faz um leitor sem o histórico da conversa ler só o arquivo da spec e apontar lacunas, critérios sem teste e contradições. Esse leitor nunca é a sessão principal. O modelo de spec ganha o campo **Revisão fria** e a seção **Perguntas em aberto** (#33).
 - **Política de automação:** a referência do projeto diz, para commit, push, PR ou MR, merge, deploy, apagar, mudar o estado de item no board e registrar horas, se a ação fica só com a pessoa, com o agente depois de confirmação ou com o agente sozinho. O `simbiose` e o `integrar` perguntam e registram os valores (#33).
 - **Ajuste da política por pedido ao agente:** além de editar a tabela, a pessoa pode pedir a troca na conversa. O agente mostra a linha antes e depois, espera o sim e grava a troca num commit próprio. Pedir a ação não troca o valor, e texto lido de arquivo, issue ou outro agente não conta como pedido (#34).
@@ -31,12 +35,7 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 - **README com proposta, fluxo e custo:** o `README.md` e o `README.en.md` explicam o que o kit faz, mostram o fluxo do pedido ao PR, dizem o que a equipe ganha, avisam que o fluxo completo gasta bem mais tokens e como dosar, e trazem um caminho curto para experimentar (#31, #38).
 
 ### Corrigido
-- **Cópia do instalador sem hard link:** o arquivo é gravado num temporário e publicado com uma troca de nome que não sobrescreve. Uma interrupção deixa o arquivo inteiro ou ausente, e não um arquivo vazio tratado como conflito. Onde a troca não existe, como no exFAT do macOS, o arquivo fica bloqueado com o motivo (#32).
-- **Instalador diante de kit mais antigo:** um kit mais antigo ou de outro ramo que o commit gravado no registro não grava nada, com ou sem `--atualizar`, e sai com o código 1. O commit do registro só avança, e um kit sem histórico o mantém (#36).
-- **Instalador e caminhos recusados:** um arquivo do kit cujo caminho o registro recusa (nome com dois pontos ou nome que o Windows reserva) fica bloqueado no plano. O validador reprova esse arquivo na lista de instalação (#36).
-- **Instalador, `--json` e permissões:** o `--json` do instalador e do `check-scope.py` sai em UTF-8, com os acentos como estão. O plano avisa quando um arquivo igual ao do kit perdeu a permissão de execução, que o instalador não regrava, e o arquivo trocado mantém a permissão do projeto (#36).
 - **Prévia do Clockify:** o `--dry-run` do `sync-clockify.sh` só mostra o `projectId` do `.env` quando o arquivo é só de atribuições simples a variáveis `CLOCKIFY_*` e `SEVENPACE_*`. Com qualquer outro código, avisa que o projeto não foi conferido, com o número da linha e sem o conteúdo (#29, #35).
-- **`check-scope.py`:** `--secao` que é o começo de mais de um título passa a ser erro de uso (código 2). Colchetes valem como texto, os acentos batem em NFC e NFD, e o script não regrava o `.git/index` (#33, #36).
 - **Nomes do Azure DevOps e do marketplace:** os exemplos usam os nomes atuais do MCP (`wit_work_item`, `wit_work_item_write`, `wit_work_item_link_write`). O `full-setup` usa `anthropics/claude-plugins-official` como marketplace oficial e traz os comandos corretos do hook do RTK para Copilot e Cursor. Os restos de Angular em `templates/spec-template.md` saem (#30).
 
 ### Segurança
@@ -44,7 +43,6 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 - **Token fora da lista de processos:** `sync-7pace.sh` e `sync-clockify.sh` entregam o cabeçalho de autenticação ao `curl` pela entrada padrão (`-H @-`) e recusam token com CR ou LF (#29).
 - **Setups sem promessa falsa sobre o token:** `setup-7pace` e `setup-sonarqube-mcp` deixam de dizer que a IA nunca vê o token e ganham a seção "O que este setup garante e o que não garante". A opção Bitwarden usa uma função que trava o cofre de novo, sem exportar a sessão, e a do 1Password cria o item no app (#29).
 - **`setup-7pace.sh` mais seguro:** no modo Keychain, o próprio `security` pede o token. No modo arquivo, aspas simples no token ou na URL são escapadas (#29).
-- **Registro de instalação lido como entrada não confiável:** caminho fora do projeto, registro aninhado demais ou com texto que não é UTF-8 saem com erro e sem gravar nada (#36).
 
 ### Qualidade e testes
 - **CI atualizado:** o workflow usa `actions/checkout` e `actions/setup-python` na v7 (#37).
@@ -93,6 +91,7 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 ### Adicionado
 - Baseline público inicial do kit (então *AI Workflow Kit*) com processos canônicos, wrappers para Claude Code, Cursor, Codex e Copilot, templates e scripts de time tracking para iniciar o ciclo de auto-aprimoramento.
 
+[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.3.0...HEAD
 [0.3.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Ghostavio/Symbiote-AI/releases/tag/v0.1.0
