@@ -123,11 +123,11 @@ Apresentar ao usuário:
 >
 > ```bash
 > bw login
+> bw lock
 > ```
 >
 > 3. Edite seu `~/.zshrc` adicionando a função abaixo. Ela não lê nada ao abrir o shell: você a chama quando precisar do token.
 >
-> bw lock
 > ```bash
 > # 7pace Timetracker: token via Bitwarden, carregado sob demanda
 > carregar_7pace() {

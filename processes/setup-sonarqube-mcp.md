@@ -120,11 +120,11 @@ Aguardar resposta e prosseguir apenas com a opção escolhida.
 >
 > ```bash
 > bw login
+> bw lock
 > ```
 >
 > 3. Adicione ao `~/.zshrc` a função abaixo. Ela não lê nada ao abrir o shell: você a chama quando precisar do token.
 >
-> bw lock
 > ```bash
 > # SonarQube MCP: token via Bitwarden, carregado sob demanda
 > carregar_sonarqube() {
