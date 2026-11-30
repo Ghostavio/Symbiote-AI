@@ -35,7 +35,7 @@ With the kit available in your AI tool, invoke the **`simbiose`** skill (e.g. **
 
 To expose the skills directly inside an existing repository, copy the kit contents into that repository's root while preserving existing configuration files.
 
-Configure integrations as you need them. For integrations that use `.env` files, start from the `.env.example` files and keep secrets out of Git. Use the corresponding setup skill, such as `setup-azure-mcp`, `setup-jira`, `setup-7pace`, or `setup-sonarqube-mcp`. To install system tools and plugins, run `full-setup` when needed.
+Configure integrations as you need them. For integrations that use `.env` files, start from the `.env.example` files and keep secrets out of Git. Use the corresponding setup skill, such as `setup-azure-mcp`, `setup-jira`, `setup-7pace`, or `setup-sonarqube-mcp`. On a new machine, `full-setup` installs tools and plugins and configures only the integrations declared in the project reference. When nothing is declared, it asks.
 
 Start working with `start-workflow` and use the Express Flow for small changes.
 

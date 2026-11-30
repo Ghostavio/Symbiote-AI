@@ -24,7 +24,7 @@ Estes princípios moldam todos os fluxos abaixo. Detalhe e contexto em [`docs/ap
 7. **Cole o texto da task no prompt do subagente** em vez de mandá-lo ler um plano gigante — ele lê o arquivo inteiro e gasta contexto à toa.
 8. **Planeje um passo de integração explícito** entre fases paralelas com dependências cruzadas (worktrees são cópias isoladas; TODOs de uma fase não se resolvem na outra).
 9. **Dados mock devem passar nas regras de negócio do projeto** (validadores de CPF/CNPJ/email…). Cruze mock × validators no review.
-10. **Lint + typecheck ANTES da suíte de testes** — feedback de 3-12s contra 55-75s.
+10. **Lint + typecheck ANTES da suíte de testes**: costumam apontar erros antes de uma suíte longa terminar. Meça os tempos no seu projeto.
 11. **Dimensione modelo e esforço conforme a tarefa.** Respeite as preferências do usuário e use os critérios do Passo 1.5 para sugerir ajustes quando houver ganho claro.
 12. **Diário de implementação incremental, não retroativo** — atualize a cada entrega, não no fim.
 13. **Sincronize o tracker proativamente, não retroativamente** — crie/atualize work items durante a implementação.
@@ -42,8 +42,8 @@ Se o pedido já define o fluxo ou descreve uma mudança clara, fácil de verific
 > **(c)** Follow-up / Polimento — continuar feature existente, iterar sobre follow-ups documentados
 > **(d)** Melhoria / Refatoração — migração incremental, refatoração de módulo, melhoria técnica
 > **(e)** Testes — adicionar/melhorar cobertura de testes unitários e/ou E2E
-> **(g)** **Express** — mudança pequena e direta (tweak, ajuste, micro-feature): fluxo enxuto, sem spec/design formais
 > **(f)** Freestyle — sessão livre com todas as integrações disponíveis
+> **(g)** **Express** — mudança pequena e direta (tweak, ajuste, micro-feature): fluxo enxuto, sem spec/design formais
 
 ### Express vs. Completo — como escolher
 
@@ -89,7 +89,7 @@ Quando o fluxo usar o tracker do projeto, invocar a skill **`create-work-item`**
 
 ## Passo 3 — Registrar start time da sessão
 
-Registrar a data e hora atual como start time da sessão no diário de implementação. O timetracking detalhado (7pace/tracker) é feito **incrementalmente** durante as entregas — não acumule para o fim (Princípio 12 e 13). A cada entrega: registrar start/end no diário, criar/atualizar a task no tracker via MCP e sincronizar com 7pace via `scripts/sync-7pace.sh`.
+Registrar a data e hora atual como start time da sessão no diário de implementação. O registro de horas e o board são atualizados **incrementalmente** durante as entregas, sem acumular para o fim (Princípios 12 e 13). A cada entrega: registrar start/end no diário, atualizar o item no board pelo conector configurado e, quando o projeto registrar horas, lançá-las nos provedores declarados na referência do projeto pelo [`timesync`](timesync.md). Lançar horas é uma escrita num serviço externo: mostre o resultado do `--dry-run` e confirme com o usuário antes do envio real. Sem provedor de horas, o diário basta.
 
 ## Passo 4 — Executar fluxo selecionado
 
@@ -105,7 +105,7 @@ Segue o workflow completo documentado em [`docs/workflow.md`](../docs/workflow.m
 > - **(a)** Usar módulo existente — qual?
 > - **(b)** Criar novo módulo — qual nome? (criado na estrutura de módulos do projeto)
 
-Se novo, criar a estrutura de pastas conforme a convenção do projeto (`docs/`, `domain/`, `data/`, `presentation/`).
+Se novo, criar a estrutura conforme a convenção de módulos registrada em `.claude/PROJECT_REFERENCE.md` (ex.: pastas por camada ou por domínio, mais `docs/`).
 
 ### A.2 — Spec
 
@@ -120,7 +120,7 @@ Seguir as etapas do `docs/workflow.md`:
 4. **Plano de implementação** via subagente → `docs/plano-implementacao.md` — **marque explicitamente quais tasks são "integração" e quais são "implementação pura"** (Princípio 8). Para cada task, use [`templates/story.template.md`](../templates/story.template.md) (contexto embutido — Princípio 7)
 5. **Implementação** em fases com subagentes — agrupe tasks relacionadas num subagente grande e **cole o texto da task no prompt** (Princípios 6 e 7)
 6. **Code review** ao concluir cada fase (skill `phase-code-review`), com profundidade e correções conforme risco e escopo (Princípio 4)
-7. **Timetracking** incremental no diário + 7pace; **tracker** sincronizado via MCP a cada fase (Princípios 12 e 13)
+7. **Horas** incrementais no diário e, quando houver provedor configurado, pelo `timesync`; **board** sincronizado pelo conector configurado a cada fase (Princípios 12 e 13)
 
 ### A.4 — Conclusão
 
@@ -187,18 +187,15 @@ Criar/atualizar `docs/post-mortem/[work-item-id]-[nome-curto].md`:
 
 Antes, rode a [validação pré-PR](#validação-pré-pr). Abra o PR ou MR pelo serviço Git configurado. Após confirmar a abertura, vincule o item e siga o mapeamento de revisão definido na referência do projeto, respeitando automações e transições manuais. Veja as [convenções do board](../docs/processo-work-items.md#35-ciclo-de-vida-e-transições-de-estadocoluna).
 
-Exemplo de criação no GitHub com `gh`:
+Use o template de PR/MR do projeto, quando houver (ex.: `.github/PULL_REQUEST_TEMPLATE/`), e o formato de referência ao item registrado na referência do projeto (campo **Link do item em PR/MR**). Exemplo de criação no GitHub com `gh`, para um projeto sem template próprio:
 
 ```bash
-gh pr create --title "[Work Item ID] - [título curto]" --body "$(cat <<'EOF'
-### Contain
-- [x] Bugfix
-- [x] Tests
-### Details
-* Fix [descrição da correção]
-* Add [testes adicionados]
-### Task
-Task [título](https://<AZURE_ORG>.visualstudio.com/<AZURE_PROJECT>/_workitems/edit/[ID])
+gh pr create --title "[ID do item] - [título curto]" --body "$(cat <<'EOF'
+## Resumo
+- Corrige [descrição da correção]
+- Adiciona [testes adicionados]
+## Item
+[link ou referência do item no board configurado]
 ## Post-Mortem
 [resumo da causa raiz e correção]
 EOF
@@ -309,7 +306,7 @@ Identifique os comandos disponíveis na documentação, configuração ou CI do 
 
 ### G.5 — Concluir
 
-Resuma a mudança, as verificações executadas e eventuais limitações. Atualize o tracker ou registre horas quando a integração estiver configurada e a entrega pedir isso. Se a entrega incluir um PR, rode a [validação pré-PR](#validação-pré-pr).
+Resuma a mudança, as verificações executadas e eventuais limitações. Atualize o tracker ou registre horas quando a integração estiver configurada e a entrega pedir isso. Para horas, confirme o `--dry-run` com o usuário antes do envio real, como no Passo 3. Se a entrega incluir um PR, rode a [validação pré-PR](#validação-pré-pr).
 
 ---
 
@@ -319,9 +316,9 @@ Resuma a mudança, as verificações executadas e eventuais limitações. Atuali
 
 > **Sessão Freestyle iniciada.** Integrações disponíveis:
 >
-> **Skills:** `/spec-builder`, `/phase-code-review`, `/figma-requirements`, `/create-work-item`, `/integrar`
-> **MCP Servers:** Azure DevOps (`mcp__azure-devops__*`) ou Jira, SonarQube quando configurado (`mcp__sonarqube__*`), Playwright (`mcp__plugin_playwright_playwright__*`)
-> **Scripts:** `scripts/sync-7pace.sh`
+> **Skills:** `/spec-builder`, `/phase-code-review`, `/figma-requirements`, `/create-work-item`, `/simbiose`
+> **Integrações:** as declaradas na referência do projeto (board, análise estática, horas e documentação), além do Playwright (`mcp__plugin_playwright_playwright__*`) para validação visual
+> **Horas:** `/timesync`, com os provedores configurados no projeto
 > **Referências:** [`templates/project-reference.template.md`](../templates/project-reference.template.md), [`docs/workflow.md`](../docs/workflow.md), [`docs/aprendizados.md`](../docs/aprendizados.md)
 >
 > O que você gostaria de fazer?
@@ -340,7 +337,7 @@ Se (a), rode a [validação pré-PR](#validação-pré-pr), abra o PR ou MR e vi
 
 ## Validação pré-PR
 
-**Aplicável a todos os fluxos** (B.6, C.4, D.5, E.5, F.3, G.5). Antes de criar o PR, rode as verificações relevantes da stack do projeto (documentadas na configuração/CI ou preenchidas via `/integrar`) e confira o estado do repositório:
+**Aplicável a todos os fluxos** (B.6, C.4, D.5, E.5, F.3, G.5). Antes de criar o PR, rode as verificações relevantes da stack do projeto (documentadas na configuração/CI ou preenchidas via `/simbiose`) e confira o estado do repositório:
 
 ```bash
 <LINT_CMD>                        # lint / análise estática local
@@ -353,7 +350,7 @@ git diff --stat origin/<main>...HEAD   # ou compare com a branch base local se n
 
 Confirmar: exit codes 0; `git status` mostra só o esperado (sem órfãos como `.env`, PNGs de debug, `.DS_Store`); `git diff --stat` bate com o escopo do work item.
 
-> **Compressão de saída (ex. RTK).** Se você usa um proxy que comprime saídas de Bash (ex. RTK — Rust Token Killer), há risco residual da heurística esconder algo. Rode esta suíte em modo passthrough cru (ex.: `rtk proxy <cmd>`) antes do PR. Sem esse proxy, este passo é redundante (a saída já é crua) — pular.
+> **Saída comprimida (opcional).** Se a ferramenta de IA comprime a saída dos comandos (por exemplo, com o hook opcional do RTK descrito no [`full-setup`](full-setup.md)), a compressão pode esconder um aviso. Rode esta suíte uma vez sem compressão antes do PR (no RTK, `rtk bypass <cmd>`; em versões antigas, `rtk proxy <cmd>`). Sem compressão, pule este passo.
 
 ---
 
@@ -362,5 +359,5 @@ Confirmar: exit codes 0; `git status` mostra só o esperado (sem órfãos como `
 Para encerrar o Express, siga o passo G.5. Nos demais fluxos, use os passos abaixo conforme as integrações da sessão.
 
 1. **Registrar end time da sessão** — `git log -1 --format=%aI` para obter ISO 8601 com offset e marcar o final no diário
-2. **Verificar entregas pendentes** — se alguma entrega não foi sincronizada com 7pace/tracker durante a sessão, sincronizar agora
+2. **Verificar entregas pendentes**: se alguma entrega não foi sincronizada com o board ou com os provedores de horas configurados, sincronizar agora. Para horas, mostre o `--dry-run` e confirme com o usuário antes do envio real
 3. **Atualizar diário** com resumo (total de entregas, duração, observações)

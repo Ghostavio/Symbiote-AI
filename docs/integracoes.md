@@ -1,6 +1,6 @@
 # Integrações por capacidade
 
-Escolha os serviços que o projeto já usa para cada capacidade. O host Git, o board e o destino da documentação podem ser independentes. O [procedimento de integração](../processes/integrar.md) usa este contrato para propor a configuração e registrá-la na [referência do projeto](../templates/project-reference.template.md).
+Escolha os serviços que o projeto já usa para cada capacidade. O host Git, o board e o destino da documentação podem ser independentes. O [procedimento de integração](../processes/integrar.md) usa este contrato para propor a configuração e registrá-la na [referência do projeto](../templates/project-reference.template.md). O [`full-setup`](../processes/full-setup.md) e o [`timesync`](../processes/timesync.md) leem esse registro para configurar e usar só o que o projeto declarou.
 
 ## Contrato de integração
 
@@ -34,6 +34,7 @@ Na descoberta, confirme o destino e as operações disponíveis com consultas de
 | CI | GitHub Actions | Consultar checks e logs; o kit inclui uma pipeline de validação. | Acesso aos checks e logs do repositório; CLI, API ou interface manual. | Pipeline documentada no kit; consulta de checks via `gh pr view` exercitada no repositório do kit. |
 | Documentação | Git, Confluence, Outline e Notion | Docs no repositório via Git; publicação externa via MCP no Confluence, API REST no Outline ou MCP/API no Notion. | Permissão no repositório, espaço, coleção ou página de destino; arquivo local e link manual quando necessário. [Escolher destino](../processes/docs-target.md) | Documentado no kit. |
 | Registro de horas | 7pace e Clockify | Simular e registrar por provedor; o wrapper também permite selecionar um provedor para retomar um envio parcial. | Credenciais do provedor apenas para envio real; diário local como alternativa. [Timesync](../processes/timesync.md) | Scripts no kit; dry run e falhas HTTP exercitados com respostas simuladas. |
+| Registro de horas | Toggl Track e Harvest | Criar lançamentos por um adaptador no contrato comum dos scripts. | Molde na Receita B do [guia de expansão](../GUIA-DE-EXPANSAO.md); diário local como alternativa. | Documentado no kit só como molde (Receita B), sem adaptador nem teste. |
 | Comunicação | Slack, Teams ou outro canal do time | Avaliar leitura de contexto e publicação de atualizações como operações separadas. | Confirmar workspace, canal e permissão de publicação; resumo local para envio manual. | Candidatos. |
 | Qualidade e observabilidade | Análise estática local, SonarQube e OpenTelemetry | Rodar verificações locais, consultar análise centralizada quando configurada e seguir as convenções de instrumentação do projeto. | Linter local como primeira opção; acesso de leitura para serviços externos. [Revisão](../processes/phase-code-review.md) | Documentado no kit. |
 

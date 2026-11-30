@@ -51,7 +51,7 @@ Confirme o tracker e o board quando ainda estiverem indefinidos. Exemplos de esc
 
 ### 2.3 Qualidade de código
 **SonarQube** (via MCP) · nenhum · outro.
-→ Mantém/remove o passo 8 do `phase-code-review` e a skill `setup-sonarqube-mcp`. Ajuste `projectKey` (`<PROJECT_KEY>`).
+→ Mantém ou remove, no passo 8 do `phase-code-review`, só o bloco do SonarQube MCP (a análise estática local continua), e a skill `setup-sonarqube-mcp`. Ajuste `projectKey` (`<PROJECT_KEY>`) e registre a escolha em Integrações por Capacidade, que o `full-setup` lê.
 
 ### 2.4 Destino da documentação
 **Repositório** (in-repo, default) · **Confluence** · **Outline** · **Notion** · outro.

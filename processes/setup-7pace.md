@@ -5,13 +5,38 @@ description: "Use quando a integração com 7pace Timetracker não estiver confi
 
 # Setup 7pace Timetracker
 
-Configura o token do 7pace como variável de ambiente, mantendo o token **fora do contexto do AI**. O script `scripts/sync-7pace.sh` lê o token diretamente do env var, sem nunca passar pelo agente.
+Configura o token do 7pace como variável de ambiente, sem que ele passe pela conversa com a IA. O script `scripts/sync-7pace.sh` lê o token dessa variável. A seção abaixo diz o que isso garante e o que não garante.
 
 ## ⚠️ Regra crítica de segurança
 
-**O usuário NUNCA deve colar o token na conversa com o AI.** Toda manipulação do token acontece no terminal do usuário. A AI orienta os passos, mas o valor do token só transita entre o usuário, o terminal e o destino final (Keychain, secret manager ou shell config).
+**O usuário NUNCA deve colar o token na conversa com o AI.** Toda manipulação do token acontece no terminal do usuário. A IA orienta os passos, e o valor do token você digita ou cola só no seu terminal, rumo ao destino final (Keychain, secret manager ou arquivo de configuração).
 
 Se em qualquer momento o usuário oferecer colar o token na conversa, **recusar** e redirecioná-lo a fazer no próprio terminal seguindo os passos abaixo.
+
+## O que este setup garante e o que não garante
+
+Garante:
+
+- O token não passa pela conversa. Você o cola num prompt do terminal ou no app do gerenciador de senhas. O `setup-7pace.sh` e o `setup-7pace.ps1` escondem o que você digita, e o `security ... -w`, com o `-w` por último, pergunta o valor. Nesses caminhos o token não fica no histórico do shell.
+- Os comandos que a IA roda citam a variável pelo nome (`$SEVENPACE_API_TOKEN`). O valor não aparece no texto do comando nem na saída dos scripts do kit.
+- O `sync-7pace.sh` entrega o cabeçalho com o token ao `curl` pela entrada padrão, então o token não aparece nos argumentos do `curl`, que são o que o `ps` lista. Ele continua no ambiente do processo (ver abaixo).
+- No modo arquivo, o `~/.7pace` é criado com permissão 600, e só o seu usuário o lê.
+
+Não garante:
+
+- Que a IA não tenha acesso ao token. Ele fica exportado no ambiente do shell, e a ferramenta de IA aberta a partir desse shell herda a variável. Qualquer comando que ela rode pode ler o valor, por exemplo com `printenv`.
+- No modo arquivo, o `~/.7pace` guarda o token em texto puro. A permissão 600 barra os outros usuários comuns da máquina, não os processos do seu usuário, e a ferramenta de IA roda como você.
+- No Keychain, o `~/.7pace` guarda só o comando que lê o item, mas o valor lido vai para o ambiente do mesmo jeito. O item criado pelo `security` deixa o próprio `security` lê-lo sem aviso (ver `man security`), então qualquer processo do seu usuário que rode `security find-generic-password` também lê o token.
+- Depuração com `bash -x` ou `set -x` imprime os comandos já expandidos, com o token.
+- No 1Password (opção 2), no macOS e no Linux, a autorização da CLI dada num terminal vale também para os processos abertos nele, segundo a [documentação do 1Password](https://www.1password.dev/cli/app-integration-security/). A ferramenta de IA aberta desse terminal pode rodar `op` e ler outros itens da conta sem novo pedido, até a autorização expirar (10 minutos sem uso, 12 horas no máximo) ou até você travar o app do 1Password.
+
+Para reduzir o risco:
+
+- Gere o token com o menor privilégio e a validade mais curta que o 7pace permitir. Revogue o token quando parar de usar e troque-o se ele aparecer numa conversa, num log ou num arquivo versionado.
+- Prefira o Keychain ou um gerenciador de senhas ao texto puro, e mantenha o `~/.7pace` com permissão 600.
+- No 1Password, trave o app depois que o shell carregar o token e antes de abrir a ferramenta de IA (opção 2, item 5).
+- Não rode `env`, `printenv`, `set -x` nem `bash -x` com o token carregado, e não peça à IA que abra o `~/.7pace`, o rc ou um `.env`.
+- Depois de colar o token, copie outra coisa: a área de transferência pode ser lida por qualquer processo do seu usuário.
 
 ## Passo 1 — Gerar token
 
@@ -32,7 +57,7 @@ Perguntar ao usuário:
 > 1. **macOS Keychain** — encrypted at rest, integrado ao OS (recomendado para macOS)
 > 2. **1Password CLI (`op`)** — se você já tem conta 1Password
 > 3. **Bitwarden CLI (`bw`)** — alternativa gratuita open-source
-> 4. **Script de configuração** — armazena o token em `~/.7pace` e dá `source` dele no `~/.zshrc`/`~/.bashrc`. Mais robusto que colocar o token direto no rc: se você abrir o rc em uma IDE com AI, a chave não é exposta porque vive num arquivo separado que você nunca abre.
+> 4. **Script de configuração**: grava o token em `~/.7pace` (ou, no macOS, no Keychain) e dá `source` desse arquivo no `~/.zshrc`/`~/.bashrc`. O rc não guarda o token, então abrir o rc num editor com IA não mostra o valor.
 > 5. **Outro secret manager** — me diga qual e eu te oriento
 
 Aguardar a resposta antes de prosseguir. Para o passo 3, seguir apenas a opção escolhida.
@@ -68,57 +93,67 @@ Apresentar ao usuário (para o usuário rodar no terminal dele):
 
 Apresentar ao usuário:
 
-> Cole no seu terminal:
+> 1. No app do 1Password, crie um item do tipo **API Credential** com o título `7pace Timetracker` e cole o token no campo da credencial.
+>
+>    Não crie o item com `op item create` e o token na linha de comando: a documentação do 1Password avisa que argumentos de comando ficam no histórico do shell e podem ser vistos por outros processos da máquina. Se precisar criar pelo terminal, use um template JSON (`op item create --template <arquivo>`) e apague o arquivo depois.
+>
+> 2. Com a integração do app com a CLI ligada, abra o item e use **Copy Secret Reference** no campo da credencial. A referência tem o formato `op://<cofre>/<item>/<campo>`.
+>
+> 3. Confira que a CLI está autenticada:
 >
 > ```bash
-> # Verificar que op está autenticado
 > op whoami || op signin
->
-> # Criar item (vai pedir o valor interativamente — escolha "API Credential" e cole o token)
-> op item create --category='API Credential' --title='7pace Timetracker' \
->   --vault='Personal' \
->   credential='[type-token-here]'
 > ```
 >
-> Substitua `[type-token-here]` pelo token (cole no comando antes de executar). Se preferir não colar no comando, use `op item edit` depois.
->
-> Edite seu `~/.zshrc` adicionando:
+> 4. Edite seu `~/.zshrc` adicionando (troque `<REFERENCIA_COPIADA>` pela referência do passo 2):
 >
 > ```bash
 > # 7pace Timetracker — token via 1Password
-> export SEVENPACE_API_TOKEN=$(op read 'op://Personal/7pace Timetracker/credential' 2>/dev/null)
+> export SEVENPACE_API_TOKEN=$(op read '<REFERENCIA_COPIADA>' 2>/dev/null)
 > export SEVENPACE_BASE_URL='https://<SEVENPACE_ORG>.timehub.7pace.com'
 > ```
 >
 > Recarregue: `source ~/.zshrc`
+>
+> 5. Depois que o shell carregar o token e antes de abrir a ferramenta de IA, trave o app do 1Password. Pela [documentação do 1Password](https://www.1password.dev/cli/app-integration-security/), travar o app revoga as autorizações da CLI, e cada `op` novo pede autorização de novo. O token já exportado continua no ambiente. Se, com a ferramenta de IA aberta, o 1Password pedir uma autorização que você não pediu, negue.
 
 ### Opção 3: Bitwarden CLI (`bw`)
 
 Apresentar ao usuário:
 
-> Cole no seu terminal:
+> 1. No app ou no cofre web do Bitwarden, crie um item do tipo **Login** com o nome `7pace Timetracker` e cole o token no campo de senha. Use um nome que nenhum outro item tenha: o `bw get` dá erro quando mais de um item bate com a busca.
+>
+> 2. No seu terminal, e não no terminal da ferramenta de IA, entre na conta (só na primeira vez) e trave o cofre em seguida. O `bw login` mostra uma chave de sessão, que vale até um `bw lock` ou `bw logout`:
 >
 > ```bash
-> # Login + unlock se necessário
 > bw login
-> export BW_SESSION=$(bw unlock --raw)
->
-> # Criar item de Secure Note (cole o token quando perguntado)
-> bw send create --hidden --no-clipboard --text-from-input --name '7pace Timetracker'
+> bw lock
 > ```
 >
-> (alternativa mais simples: criar manualmente via UI do Bitwarden e usar o nome `7pace Timetracker`)
->
-> Edite seu `~/.zshrc`:
+> 3. Edite seu `~/.zshrc` adicionando a função abaixo. Ela não lê nada ao abrir o shell: você a chama quando precisar do token.
 >
 > ```bash
-> # 7pace Timetracker — token via Bitwarden
-> export BW_SESSION=$(bw unlock --raw 2>/dev/null)  # ou armazenar em outra var
-> export SEVENPACE_API_TOKEN=$(bw get notes '7pace Timetracker' 2>/dev/null)
-> export SEVENPACE_BASE_URL='https://<SEVENPACE_ORG>.timehub.7pace.com'
+> # 7pace Timetracker: token via Bitwarden, carregado sob demanda
+> carregar_7pace() {
+>   local sessao token
+>   sessao="$(bw unlock --raw)" || return 1
+>   BW_SESSION="$sessao" bw sync >/dev/null
+>   if ! token="$(BW_SESSION="$sessao" bw get password '7pace Timetracker')" || [ -z "$token" ]; then
+>     echo "carregar_7pace: não consegui ler o item '7pace Timetracker'" >&2
+>     bw lock >/dev/null
+>     return 1
+>   fi
+>   export SEVENPACE_API_TOKEN="$token"
+>   export SEVENPACE_BASE_URL='https://<SEVENPACE_ORG>.timehub.7pace.com'
+>   bw lock >/dev/null
+> }
 > ```
 >
-> Recarregue: `source ~/.zshrc`
+> 4. Recarregue (`source ~/.zshrc`) e, antes de abrir a ferramenta de IA, rode `carregar_7pace` no mesmo terminal. Ela pede a senha mestra, traz o cofre (`bw sync`), lê o item e trava o cofre de novo (`bw lock`). Se o item não existir, se mais de um item bater com o nome ou se a senha vier vazia, ela avisa, trava o cofre, não exporta nada e termina com erro. A chave de sessão do cofre fica só numa variável local da função e não é exportada. Assim, a ferramenta de IA herda o token do 7pace, mas não uma sessão que abre o cofre inteiro.
+>
+> Não ponha `export BW_SESSION=...` no rc: todo processo aberto daquele shell, inclusive a ferramenta de IA, herdaria uma sessão que lê qualquer item do cofre.
+>
+> Os comandos seguem a [documentação do Bitwarden CLI](https://bitwarden.com/help/cli/) (`login`, `unlock --raw`, `BW_SESSION`, `sync`, `get password`, `lock`). O kit não os executou contra um cofre real.
 
 ### Opção 4: Script de configuração
 
@@ -136,8 +171,10 @@ Apresentar ao usuário:
 >    encrypted at rest — `~/.7pace` contém apenas `security find-generic-password`,
 >    não o token) ou **(b) arquivo plain-text em `~/.7pace`** (chmod 600).
 >    **Em Linux/WSL**: usa direto o arquivo plain-text.
-> 3. Pedir o token interativamente (input oculto, não fica no histórico)
-> 4. Gravar conforme a escolha (Keychain ou `~/.7pace`)
+> 3. Pedir a base URL e o token. No Keychain, quem pede o token é o próprio
+>    `security` (o `-w` vai por último, sem valor); no arquivo, o script pede com
+>    input oculto. Nos dois casos o token não fica no histórico do shell.
+> 4. Gravar conforme a escolha (Keychain ou `~/.7pace`), com aspas escapadas
 > 5. Adicionar a linha `source ~/.7pace` no seu `~/.zshrc` ou `~/.bashrc`
 >
 > Depois do script, recarregue: `source ~/.zshrc` (ou abra novo terminal).
@@ -156,10 +193,12 @@ Apresentar ao usuário:
 >
 > Se você usa WSL ao invés do PowerShell nativo, rode o `.sh` dentro do WSL.
 
-**Vantagem (em qualquer OS):** se você um dia abrir o `~/.zshrc`/`$PROFILE` em uma
-IDE com AI, a chave não é exposta — vive num arquivo separado (`~/.7pace` ou
-`$HOME\.7pace.ps1`) que você nunca abre. A IDE/AI lê apenas o rc/profile, não
-navega recursivamente para arquivos `source`-ed.
+**O que o arquivo separado muda (em qualquer OS):** o `~/.zshrc` e o `$PROFILE` não
+guardam o token, então abrir esses arquivos num editor com IA não mostra o valor.
+O arquivo separado (`~/.7pace` ou `$HOME\.7pace.ps1`) continua legível por qualquer
+processo do seu usuário, inclusive a ferramenta de IA, e o token fica exportado no
+ambiente do shell. Não peça à IA que abra esse arquivo. Ver "O que este setup
+garante e o que não garante", no início desta página.
 
 ### Opção 5: Outro secret manager
 
@@ -184,7 +223,7 @@ Após o usuário confirmar que recarregou o shell, validar via Bash tool:
 > **Importante:** este comando só revela "set"/"not set", nunca o valor do token.
 
 Se algum sair como "NÃO está visível":
-- Para Keychain/1Password/Bitwarden: o comando de leitura pode estar falhando (verificar autenticação no secret manager)
+- Para Keychain/1Password/Bitwarden: o comando de leitura pode estar falhando (verificar autenticação no secret manager). No Bitwarden, confirme que você rodou `carregar_7pace` no mesmo terminal de onde abriu a ferramenta de IA
 - Para `~/.zshrc` direto: confirmar que o usuário recarregou o shell (`source ~/.zshrc`) ou abriu novo terminal
 - Reiniciar a aplicação de AI também pode ser necessário (ela herda env vars do shell que a iniciou — se foi iniciada antes do export, não tem)
 
@@ -193,14 +232,14 @@ Se algum sair como "NÃO está visível":
 Validar que o token funciona contra a API do 7pace:
 
 ```bash
-curl -s -o /dev/null -w "HTTP %{http_code}\n" \
-  -H "Authorization: Bearer $SEVENPACE_API_TOKEN" \
+printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | \
+  curl -s -o /dev/null -w "HTTP %{http_code}\n" -H @- \
   "$SEVENPACE_BASE_URL/api/odata/v3.2/workLogsOnly?\$top=1"
 ```
 
 Esperado: `HTTP 200`. Se 401: token inválido (regenerar). Se 403: permissões. Se outro: VPN ou conectividade.
 
-> **Nota:** a variável `$SEVENPACE_API_TOKEN` aqui é expandida pelo shell antes do AI ver, então o AI ainda não vê o valor.
+> **Nota:** o comando cita `$SEVENPACE_API_TOKEN` pelo nome, e o cabeçalho chega ao `curl` pela entrada padrão (`-H @-`). O valor não aparece no texto do comando, na saída nem nos argumentos do `curl`, que são o que o `ps` lista. Ele continua no ambiente da sessão (ver "O que este setup garante e o que não garante").
 
 ## Passo 6 — Teste end-to-end (criar + deletar worklog)
 
@@ -218,8 +257,9 @@ Antes de rodar, identificar um **work item de teste** (`<TEST_WI>`):
 TEST_WI=<TEST_WI>
 
 # Criar (timestamp ISO 8601 com fuso explícito, length em segundos)
-RESPONSE=$(curl -s -X POST \
-  -H "Authorization: Bearer $SEVENPACE_API_TOKEN" \
+# O cabeçalho com o token vai pela entrada padrão (-H @-), fora do ps
+RESPONSE=$(printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | curl -s -X POST \
+  -H @- \
   -H "Content-Type: application/json" \
   "$SEVENPACE_BASE_URL/api/rest/workLogs?api-version=3.2" \
   -d "{
@@ -233,8 +273,8 @@ ID=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin).
 echo "Worklog criado: $ID"
 
 # Deletar
-curl -s -o /dev/null -w "Delete HTTP %{http_code}\n" -X DELETE \
-  -H "Authorization: Bearer $SEVENPACE_API_TOKEN" \
+printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | \
+  curl -s -o /dev/null -w "Delete HTTP %{http_code}\n" -X DELETE -H @- \
   "$SEVENPACE_BASE_URL/api/rest/workLogs/$ID?api-version=3.2"
 ```
 
@@ -246,9 +286,9 @@ Se tudo passou:
 
 > Setup do 7pace concluído.
 >
-> **Onde está o token:** [escolha do usuário — Keychain / 1Password / Bitwarden / ~/.zshrc]
+> **Onde está o token:** [escolha do usuário: Keychain / 1Password / Bitwarden / ~/.7pace / ~/.zshrc]
 > **Env vars exportadas:** `SEVENPACE_API_TOKEN`, `SEVENPACE_BASE_URL`
-> **AI nunca viu o valor do token.**
+> **O token não passou pela conversa.** Ele fica exportado no ambiente do shell e da ferramenta de IA aberta a partir dele, que pode lê-lo. Veja "O que este setup garante e o que não garante" para reduzir o risco.
 >
 > Como usar:
 > ```bash
@@ -261,12 +301,13 @@ Se tudo passou:
 
 ## Migração de `.env` legado
 
-Se o projeto tem `.claude/integrations/timetracking/.env` antigo, o script `sync-7pace.sh` ainda funciona via fallback. Para migrar:
+Se o projeto tem `.claude/integrations/timetracking/.env` antigo com as chaves `SEVENPACE_*`, o script `sync-7pace.sh` ainda funciona via fallback. Para migrar:
 
 1. Configurar env vars seguindo este setup
 2. Validar que funciona (Passo 5)
-3. Apagar o `.env` antigo: `rm .claude/integrations/timetracking/.env`
-4. (Opcional) Apagar o diretório se vazio
+3. Tirar do `.env` só as linhas `SEVENPACE_*`. Apague o arquivo só se você não usa o Clockify: o `sync-clockify.sh` lê as chaves `CLOCKIFY_*` desse mesmo arquivo. Sem elas, e sem as mesmas variáveis exportadas no shell, o wrapper `sync.sh` pula o Clockify sem erro.
+
+Não apague a pasta `.claude/integrations/timetracking/`: ela guarda o wrapper e o adaptador do Clockify.
 
 ## Referência rápida — Activity Types
 
