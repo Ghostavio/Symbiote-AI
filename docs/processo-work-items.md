@@ -33,7 +33,7 @@ Uma User Story descreve uma entrega que gera valor ao negócio. Vincule-a ao ite
 
 ### 3.1 Título
 
-Siga a convenção de títulos registrada no campo **Convenções de itens** da referência do projeto. Sem convenção, use um título curto que descreva o resultado entregue, e não a tela nem a implementação (ex.: `Cancelamento de Pedido`). O [exemplo de convenções](../templates/convencoes-work-items.exemplo.md) mostra uma convenção completa, com título na forma nominal e limite de tamanho.
+Siga a convenção de títulos registrada no campo **Convenções de itens** da referência do projeto. Sem convenção, use um título curto que descreva o resultado entregue, e não a tela nem a implementação (ex.: `Cancelamento de Pedido`). O [exemplo de convenções](../templates/convencoes-work-items.exemplo.md) mostra um padrão de título por tipo de item.
 
 ### 3.2 Formato da descrição
 
@@ -114,13 +114,13 @@ O título descreve a ação concreta, conforme a convenção do time (ex.: verbo
 
 ### 4.3 Tasks padrão
 
-Use as tarefas padrão definidas na convenção do time, quando houver (por exemplo, uma primeira tarefa de análise em bugs ou uma última tarefa de evidência). O [exemplo de convenções](../templates/convencoes-work-items.exemplo.md) traz um conjunto completo.
+Use as tarefas padrão definidas na convenção do time, quando houver (por exemplo, uma primeira tarefa de análise em bugs ou uma última tarefa de evidência). Sem convenção, liste as ações concretas da entrega.
 
 ---
 
 ## 5. Protótipo e entrega de produção
 
-Se o time separa o esforço de protótipo da entrega de produção em itens diferentes, registre a regra na referência do projeto e siga-a. Isso evita misturar exploração e entrega de produção num único item. O exemplo de convenções mostra uma forma de fazer.
+Se o time separa o esforço de protótipo da entrega de produção em itens diferentes, registre a regra na referência do projeto e siga-a. Isso evita misturar exploração e entrega de produção num único item.
 
 ---
 
@@ -149,5 +149,5 @@ Para bugs, use o tipo nativo de defeito do board quando disponível. Caso contr�
 ## 9. Referências
 
 - [Create Work Item](../processes/create-work-item.md): procedimento para criar ou vincular itens
-- [Exemplo de convenções](../templates/convencoes-work-items.exemplo.md): um conjunto de convenções que o time pode adotar
+- [Exemplo de convenções](../templates/convencoes-work-items.exemplo.md): convenções curtas que o time pode registrar na referência do projeto
 - [Workflow](workflow.md): fluxo de implementação com agentes, incluindo sincronização com o board
