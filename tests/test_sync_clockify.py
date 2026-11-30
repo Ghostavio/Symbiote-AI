@@ -148,6 +148,42 @@ class ClockifySyncTests(unittest.TestCase):
         self.assertIn('"projectId": "projeto-do-shell"', result.curl_args)
         self.assertNotIn("dotenv", result.curl_args + result.curl_stdin)
 
+    def test_dry_run_does_not_run_dotenv(self):
+        result = self.run_sync(
+            500, '{"message":"synthetic failure"}', "--dry-run",
+            dotenv="echo DOTENV-EXECUTADO >&2\nexit 98\n",
+            env_overrides={"CLOCKIFY_PROJECT_ID": None},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("DOTENV-EXECUTADO", result.stderr)
+        self.assertIn("DRY RUN", result.stdout)
+        self.assertNotIn("projectId", result.stdout)
+        self.assertIsNone(result.curl_args)
+
+    def test_dry_run_shows_exported_project_id(self):
+        result = self.run_sync(
+            500, '{"message":"synthetic failure"}', "--dry-run",
+            dotenv="CLOCKIFY_PROJECT_ID=projeto-do-dotenv\n",
+            env_overrides={"CLOCKIFY_PROJECT_ID": "projeto-do-shell"},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('"projectId": "projeto-do-shell"', result.stdout)
+        self.assertNotIn("projeto-do-dotenv", result.stdout)
+
+    def test_dotenv_is_not_run_when_all_values_are_exported(self):
+        result = self.run_sync(
+            201, '{"id":"synthetic-entry"}',
+            dotenv="echo DOTENV-EXECUTADO >&2\nexit 98\n",
+            env_overrides={
+                "CLOCKIFY_API_TOKEN": "token-do-shell",
+                "CLOCKIFY_WORKSPACE_ID": "workspace-do-shell",
+                "CLOCKIFY_PROJECT_ID": "projeto-do-shell",
+            },
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("DOTENV-EXECUTADO", result.stderr)
+        self.assertEqual(result.curl_stdin, "X-Api-Key: token-do-shell\n")
+
     def test_dotenv_fills_values_missing_from_the_shell(self):
         result = self.run_sync(
             201, '{"id":"synthetic-entry"}',

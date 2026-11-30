@@ -6,26 +6,13 @@
 # usado diretamente.
 #
 # Lê CLOCKIFY_API_TOKEN, CLOCKIFY_WORKSPACE_ID e CLOCKIFY_PROJECT_ID
-# do ambiente. O .env do mesmo diretório, se existir, completa o que
-# não estiver exportado no shell. O que está exportado vale mais.
+# do ambiente. Fora do --dry-run, e só se faltar alguma das três, o
+# .env do mesmo diretório completa o que não estiver exportado no
+# shell. O que está exportado vale mais. O --dry-run não lê o .env.
 # ============================================================
 
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-
-# Carregar o .env sem passar por cima do que já está exportado no shell
-if [[ -f "$SCRIPT_DIR/.env" ]]; then
-  SHELL_CLOCKIFY_API_TOKEN="${CLOCKIFY_API_TOKEN:-}"
-  SHELL_CLOCKIFY_WORKSPACE_ID="${CLOCKIFY_WORKSPACE_ID:-}"
-  SHELL_CLOCKIFY_PROJECT_ID="${CLOCKIFY_PROJECT_ID:-}"
-  set -a
-  source "$SCRIPT_DIR/.env"
-  set +a
-  CLOCKIFY_API_TOKEN="${SHELL_CLOCKIFY_API_TOKEN:-${CLOCKIFY_API_TOKEN:-}}"
-  CLOCKIFY_WORKSPACE_ID="${SHELL_CLOCKIFY_WORKSPACE_ID:-${CLOCKIFY_WORKSPACE_ID:-}}"
-  CLOCKIFY_PROJECT_ID="${SHELL_CLOCKIFY_PROJECT_ID:-${CLOCKIFY_PROJECT_ID:-}}"
-  unset SHELL_CLOCKIFY_API_TOKEN SHELL_CLOCKIFY_WORKSPACE_ID SHELL_CLOCKIFY_PROJECT_ID
-fi
 
 # --- Parse argumentos ---
 DESCRIPTION=""
@@ -55,6 +42,22 @@ if ! INTERVAL=$(python3 "$PROJECT_ROOT/scripts/time-entry-interval.py" "$START_T
 fi
 START_UTC=$(INTERVAL_JSON="$INTERVAL" python3 -c 'import json, os; print(json.loads(os.environ["INTERVAL_JSON"])["start_utc"])')
 END_UTC=$(INTERVAL_JSON="$INTERVAL" python3 -c 'import json, os; print(json.loads(os.environ["INTERVAL_JSON"])["end_utc"])')
+
+# Carregar o .env só fora do dry-run e só se faltar alguma variável,
+# sem passar por cima do que já está exportado no shell (como o 7pace)
+if ! $DRY_RUN && [[ -f "$SCRIPT_DIR/.env" ]] && \
+   [[ -z "${CLOCKIFY_API_TOKEN:-}" || -z "${CLOCKIFY_WORKSPACE_ID:-}" || -z "${CLOCKIFY_PROJECT_ID:-}" ]]; then
+  SHELL_CLOCKIFY_API_TOKEN="${CLOCKIFY_API_TOKEN:-}"
+  SHELL_CLOCKIFY_WORKSPACE_ID="${CLOCKIFY_WORKSPACE_ID:-}"
+  SHELL_CLOCKIFY_PROJECT_ID="${CLOCKIFY_PROJECT_ID:-}"
+  set -a
+  source "$SCRIPT_DIR/.env"
+  set +a
+  CLOCKIFY_API_TOKEN="${SHELL_CLOCKIFY_API_TOKEN:-${CLOCKIFY_API_TOKEN:-}}"
+  CLOCKIFY_WORKSPACE_ID="${SHELL_CLOCKIFY_WORKSPACE_ID:-${CLOCKIFY_WORKSPACE_ID:-}}"
+  CLOCKIFY_PROJECT_ID="${SHELL_CLOCKIFY_PROJECT_ID:-${CLOCKIFY_PROJECT_ID:-}}"
+  unset SHELL_CLOCKIFY_API_TOKEN SHELL_CLOCKIFY_WORKSPACE_ID SHELL_CLOCKIFY_PROJECT_ID
+fi
 
 if ! $DRY_RUN; then
   MISSING_CONFIG=""

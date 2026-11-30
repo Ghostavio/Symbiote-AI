@@ -54,7 +54,7 @@ O servidor dá à ferramenta de IA o que a sua chave permite no Clockify, inclus
 
 O `sync-clockify.sh` lê `CLOCKIFY_API_TOKEN`, `CLOCKIFY_WORKSPACE_ID` e `CLOCKIFY_PROJECT_ID` do ambiente. O recomendado é exportar o token no shell, lido do Keychain ou de um secret manager, do mesmo jeito que o `SEVENPACE_API_TOKEN` no [`setup-7pace`](../../../processes/setup-7pace.md) (troque o nome do item e da variável). Os ids não são segredo.
 
-O `.env` desta pasta é opcional e completa o que não estiver exportado. O que está exportado no shell vale mais que o `.env`. Para usá-lo, copie o `.env.example` para `.env` e preencha só o que faltar (troque cada valor de exemplo pelo valor real):
+O `.env` desta pasta é opcional. Fora do `--dry-run`, e só quando falta alguma das três variáveis, ele completa o que não estiver exportado. O que está exportado no shell vale mais que o `.env`. Para usá-lo, copie o `.env.example` para `.env` e preencha só o que faltar (troque cada valor de exemplo pelo valor real):
 
 ```bash
 # Clockify: https://app.clockify.me/user/preferences, aba API, Generate
@@ -67,7 +67,7 @@ CLOCKIFY_USER_ID=seu_user_id_aqui
 
 Se puser o token no `.env`, ele fica em texto puro dentro da pasta do projeto, onde a ferramenta de IA trabalha. Restrinja a permissão (`chmod 600 .claude/integrations/timetracking/.env`) e não peça à IA que abra o arquivo. Para o 7pace, use a skill [`setup-7pace`](../../../processes/setup-7pace.md): o `scripts/sync-7pace.sh` só lê este `.env` como fallback legado.
 
-No `--dry-run`, o `sync-clockify.sh` carrega o `.env` para mostrar o `projectId` que iria no envio, e não chama a API.
+No `--dry-run`, o `sync-clockify.sh` não lê o `.env` nem chama a API. O `projectId` só aparece no payload simulado se `CLOCKIFY_PROJECT_ID` estiver exportado no shell.
 
 **Como obter os IDs do Clockify** (com `CLOCKIFY_API_TOKEN` já exportado, para o token não ficar no histórico do shell):
 ```bash
