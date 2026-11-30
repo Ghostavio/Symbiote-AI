@@ -4,8 +4,14 @@
 A lista do que vai para o projeto fica em scripts/install-manifest.json.
 Sem --aplicar, o script só mostra o plano: o que é novo, o que já existe
 igual, o que está em conflito e o que fica para a fusão do processo
-integrar. Com --aplicar, copia só os arquivos novos. Nunca sobrescreve,
-nunca apaga e não atualiza um kit já instalado.
+integrar. Com --aplicar, copia só os arquivos novos e grava no projeto o
+registro de instalação (.symbiote-ai/instalacao.json), com o hash de cada
+arquivo que o kit instalou. Nunca sobrescreve, nunca apaga e não atualiza
+um kit já instalado.
+
+O registro vem do projeto e é lido como entrada não confiável: um registro
+ilegível, de formato mais novo ou com caminho que sai do projeto é um erro,
+e nada é gravado.
 
 Usa só a biblioteca padrão e roda em Linux, macOS e Windows.
 """
@@ -15,8 +21,10 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fnmatch
+import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -31,6 +39,30 @@ MANIFEST_KEYS = ("install", "kit_only", "adapters", "merge")
 CLASS_KEYS = ("install", "kit_only", "adapters")
 ADAPTERS_DIR = "adapters"
 
+# O registro do que o instalador gravou no projeto. Fica numa pasta com o nome
+# do kit, fora das pastas das ferramentas de IA e de qualquer lista do kit.
+RECORD_DIR = ".symbiote-ai"
+RECORD_NAME = "instalacao.json"
+RECORD_REL = f"{RECORD_DIR}/{RECORD_NAME}"
+RECORD_FORMAT = 1
+RECORD_MAX_BYTES = 4 * 1024 * 1024
+RECORD_KEYS = ("formato", "descricao", "kit", "adaptadores", "arquivos")
+RECORD_REQUIRED = ("formato", "kit", "adaptadores", "arquivos")
+RECORD_KIT_KEYS = ("versao", "commit")
+RECORD_DESCRIPTION = (
+    "Registro do que o instalador do Symbiote-AI (scripts/install-kit.py do kit) gravou neste projeto: "
+    "o hash SHA-256 de cada arquivo como o kit o instalou (num arquivo de texto, com o fim de linha CRLF "
+    "lido como LF), os adaptadores escolhidos e a versão do kit. Versione este arquivo com o projeto e não "
+    "o edite à mão: o instalador o usa para saber o que já instalou e o que o projeto mexeu."
+)
+HASH_RE = re.compile(r"[0-9a-f]{64}")
+COMMIT_RE = re.compile(r"[0-9a-f]{7,64}")
+CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+GIT_SHORT_NAME_RE = re.compile(r"git~[1-9][0-9]*")
+MAX_LABEL = 200
+MAX_PROBLEMS_SHOWN = 10
+READ_CHUNK = 1024 * 1024
+
 EXIT_OK = 0
 EXIT_PENDING = 1
 EXIT_ERROR = 2
@@ -41,10 +73,32 @@ TEMP_PREFIX = ".install-kit-"
 
 STATUS_NEW = "novo"
 STATUS_SAME = "igual"
+STATUS_CUSTOMIZED = "personalizado"
 STATUS_CONFLICT = "conflito"
 STATUS_MERGE = "fusao_pendente"
+STATUS_REMOVED = "removido_pelo_projeto"
+STATUS_LEFT = "saiu_do_kit"
 STATUS_BLOCKED = "bloqueado"
-STATUSES = (STATUS_NEW, STATUS_SAME, STATUS_CONFLICT, STATUS_MERGE, STATUS_BLOCKED)
+STATUSES = (
+    STATUS_NEW,
+    STATUS_SAME,
+    STATUS_CUSTOMIZED,
+    STATUS_CONFLICT,
+    STATUS_MERGE,
+    STATUS_REMOVED,
+    STATUS_LEFT,
+    STATUS_BLOCKED,
+)
+
+ADAPTERS_FROM_RECORD = "registro"
+ADAPTERS_FROM_OPTION = "opcao"
+ADAPTERS_DEFAULT = "padrao"
+
+REMOVED_REASON = "o registro diz que o kit já instalou este arquivo, e o projeto o tirou; o instalador não o traz de volta"
+CUSTOMIZED_REASON = "o projeto mexeu, e o kit não mudou este arquivo desde a instalação; fica como está"
+CONFLICT_REASON = (
+    "existe com conteúdo diferente e fica como está; compare com o arquivo do kit e decida no plano do integrar"
+)
 
 SKIPPED_DIR_NAMES = frozenset({".git", "__pycache__"})
 SKIPPED_FILE_NAMES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})
@@ -57,6 +111,20 @@ WALK_SECRET_PATTERNS = ("*.pem", "credentials*.json")
 GIT_REDIRECT_VARS = frozenset(
     {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"}
 )
+# O git roda no clone do kit só para ler. Estas configurações valem só para a
+# chamada e deixam a saída no formato que o script lê, qualquer que seja a
+# configuração da máquina.
+GIT_READ_CONFIG = (
+    "-c",
+    "color.ui=never",
+    "-c",
+    "log.showSignature=false",
+    "-c",
+    "log.diffMerges=separate",
+    "-c",
+    "diff.relative=false",
+)
+GIT_TIMEOUT = 60
 LISTING_GIT = "git"
 LISTING_FOLDERS = "pastas"
 WILDCARD_CHARS = frozenset("*?[")
@@ -106,24 +174,30 @@ PACKAGE_MANIFEST_SUFFIXES = (".csproj", ".fsproj", ".vbproj", ".sln")
 # tem este bit: eles apontam para outro caminho.
 REPARSE_TAG_NAME_SURROGATE = 0x20000000
 
-EPILOG = """\
+EPILOG = f"""\
 Como funciona:
   Sem --aplicar, mostra o plano e não grava nada.
-  Com --aplicar, copia só os arquivos novos. Nunca sobrescreve e nunca apaga.
-  Não existe opção de forçar.
+  Com --aplicar, copia só os arquivos novos e grava o registro de instalação,
+  {RECORD_REL}, com o hash de cada arquivo que o kit instalou.
+  Nunca sobrescreve e nunca apaga. Não existe opção de forçar.
 
   O instalador não atualiza um kit já instalado: um arquivo que já existe
   nunca é trocado. Conflitos e fusões pendentes ficam para o processo
   integrar, com a sua aprovação. AGENTS.md, CLAUDE.md, GEMINI.md, as
   instruções do Copilot, as configurações das ferramentas e o .gitignore
-  do projeto nunca são sobrescritos.
+  do projeto nunca são sobrescritos. Um arquivo que o registro diz que o
+  kit instalou e que o projeto tirou não volta.
+
+  Com registro, os adaptadores são os dele. Para mudar, liste com
+  --adaptador todos os que o projeto deve ter e acrescente
+  --trocar-adaptadores.
 
   A lista do que vai para o projeto fica em scripts/install-manifest.json.
 
 Códigos de saída:
   0  sem conflito, bloqueio nem fusão pendente; no plano, pode haver arquivos novos a copiar
-  1  há conflito ou arquivo bloqueado
-  2  erro de uso ou destino recusado; nada foi gravado
+  1  há conflito ou arquivo bloqueado, ou o registro não pôde ser gravado
+  2  erro de uso, destino recusado ou registro de instalação ilegível; nada foi gravado
   3  sem conflito, mas com fusão pendente
   130  interrompido com Ctrl-C; o resumo mostra o que já foi copiado
 """
@@ -131,6 +205,13 @@ Códigos de saída:
 
 class UsageError(Exception):
     """Erro de uso ou destino recusado. Nada é gravado."""
+
+
+class RecordError(Exception):
+    """O registro de instalação do projeto não pode ser usado. Nada é gravado."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(f"o registro de instalação {RECORD_REL} {detail}")
 
 
 class ManifestError(Exception):
@@ -160,6 +241,32 @@ class Entry:
     reason: str = ""
     shipped: bool = True
     copied: bool = False
+    kit_hash: str = ""
+    found_hash: str = ""
+
+
+@dataclass(frozen=True)
+class KitVersion:
+    versao: str | None = None
+    commit: str | None = None
+
+    def as_json(self) -> dict[str, str | None]:
+        return {"versao": self.versao, "commit": self.commit}
+
+    def label(self) -> str:
+        if self.commit is None:
+            return "versão desconhecida"
+        short = self.commit[:12]
+        if self.versao and self.versao != short:
+            return f"{self.versao} ({short})"
+        return short
+
+
+@dataclass
+class Record:
+    files: dict[str, str]
+    adapters: list[str]
+    kit: KitVersion
 
 
 @dataclass
@@ -173,12 +280,19 @@ class Plan:
     listing: str = LISTING_GIT
     applied: bool = False
     interrupted: bool = False
+    kit_version: KitVersion = field(default_factory=KitVersion)
+    record: Record | None = None
+    record_adapters: list[str] = field(default_factory=list)
+    adapter_source: str = ADAPTERS_DEFAULT
+    missing_adapters: list[str] = field(default_factory=list)
+    record_written: bool = False
+    record_error: str = ""
 
     def counts(self) -> dict[str, int]:
         result = {status: 0 for status in STATUSES}
         for entry in self.entries:
             result[entry.status] += 1
-        result["copiado"] = sum(1 for entry in self.entries if entry.copied)
+        result["copiado"] = sum(1 for entry in self.entries if entry.copied and entry.status == STATUS_NEW)
         return result
 
     @property
@@ -186,7 +300,7 @@ class Plan:
         if self.interrupted:
             return EXIT_INTERRUPTED
         found = {entry.status for entry in self.entries}
-        if STATUS_CONFLICT in found or STATUS_BLOCKED in found:
+        if STATUS_CONFLICT in found or STATUS_BLOCKED in found or self.record_error:
             return EXIT_PENDING
         if STATUS_MERGE in found:
             return EXIT_MERGE
@@ -210,6 +324,58 @@ def is_package_manifest(name: str) -> bool:
     return name in PACKAGE_MANIFEST_NAMES or name.endswith(PACKAGE_MANIFEST_SUFFIXES)
 
 
+def is_git_name(part: str) -> bool:
+    """Diz se o trecho do caminho aponta para uma pasta .git.
+
+    Vale também em maiúsculas, com ponto ou espaço no fim e no nome curto do
+    Windows (GIT~1), que levam à mesma pasta em alguns sistemas de arquivos.
+    """
+    name = part.lower().rstrip(". ")
+    return name == ".git" or GIT_SHORT_NAME_RE.fullmatch(name) is not None
+
+
+class ContentHasher:
+    """SHA-256 do conteúdo de um arquivo, lido aos pedaços.
+
+    Num arquivo de texto, o fim de linha CRLF vale como LF, porque o git do
+    projeto pode converter um no outro. Um arquivo com byte nulo é binário e
+    vale byte a byte.
+    """
+
+    def __init__(self) -> None:
+        self._raw = hashlib.sha256()
+        self._text = hashlib.sha256()
+        self._held = b""
+        self._binary = False
+
+    def update(self, chunk: bytes) -> None:
+        self._raw.update(chunk)
+        if self._binary:
+            return
+        if b"\0" in chunk:
+            self._binary = True
+            return
+        data = self._held + chunk
+        # Um \r no fim do pedaço espera o pedaço seguinte, que pode começar com \n.
+        self._held = b"\r" if data.endswith(b"\r") else b""
+        if self._held:
+            data = data[:-1]
+        self._text.update(data.replace(b"\r\n", b"\n"))
+
+    def hexdigest(self) -> str:
+        if self._binary:
+            return self._raw.hexdigest()
+        final = self._text.copy()
+        final.update(self._held)
+        return final.hexdigest()
+
+
+def content_hash(data: bytes) -> str:
+    hasher = ContentHasher()
+    hasher.update(data)
+    return hasher.hexdigest()
+
+
 def pattern_problem(pattern: object, *, wildcards: bool = True) -> str | None:
     """Devolve o problema de uma entrada do manifesto, ou None se ela for válida."""
     if not isinstance(pattern, str) or not pattern.strip():
@@ -220,7 +386,7 @@ def pattern_problem(pattern: object, *, wildcards: bool = True) -> str | None:
         ("\\" in pattern or ":" in pattern, "precisa usar barra normal (/) e não pode ter letra de unidade"),
         (pattern.startswith("/"), "precisa ser relativo à raiz do kit"),
         (any(s in ("", ".", "..") for s in segments), "tem trecho vazio, '.' ou '..'"),
-        (".git" in segments, "não pode apontar para a pasta .git"),
+        (any(is_git_name(s) for s in segments), "não pode apontar para a pasta .git"),
         (segments == ["**"], "'**' sozinho cobriria o kit inteiro"),
         (
             "**" in segments[:-1] or any("**" in s and s != "**" for s in segments),
@@ -247,6 +413,8 @@ def _entry_problems(key: str, entry: str) -> list[str]:
             problems.append(f"install: '{entry}' fica em adapters/; adaptadores vão na lista adapters")
     if key == "adapters" and (first != ADAPTERS_DIR or len(entry.split("/")) < 4):
         problems.append(f"adapters: '{entry}' precisa ficar dentro de adapters/<categoria>/<id>/")
+    if key in ("install", "merge") and (first == RECORD_DIR or match(entry, RECORD_REL)):
+        problems.append(f"{key}: '{entry}' cobre o registro de instalação {RECORD_REL}, que é do projeto")
     return problems
 
 
@@ -388,26 +556,64 @@ def _reason(exc: OSError) -> str:
     return exc.strerror or str(exc)
 
 
-def _git_files(root: Path) -> list[str] | None:
-    """Os arquivos rastreados pelo git, ou None quando a pasta não é um checkout git."""
+def _git_env() -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items() if key not in GIT_REDIRECT_VARS}
+    # Sem as travas opcionais, o git não regrava o índice do clone do kit.
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    # Num clone parcial, o git não busca na rede o objeto que falta.
+    env["GIT_NO_LAZY_FETCH"] = "1"
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def _git(root: Path, *args: str, data: bytes | None = None) -> bytes | None:
+    """Roda um comando de leitura do git no kit e devolve a saída, ou None se ele falhou."""
     git = shutil.which("git")
     if git is None or not os.path.lexists(root / ".git"):
         return None
-    env = {key: value for key, value in os.environ.items() if key not in GIT_REDIRECT_VARS}
     try:
         result = subprocess.run(
-            [git, "-C", str(root), "ls-files", "-z"],
+            [git, "-C", str(root), *GIT_READ_CONFIG, *args],
+            input=data,
             capture_output=True,
             check=False,
-            timeout=60,
-            env=env,
+            timeout=GIT_TIMEOUT,
+            env=_git_env(),
         )
     except (OSError, subprocess.SubprocessError):
         return None
     if result.returncode != 0:
         return None
-    names = result.stdout.decode("utf-8", errors="surrogateescape").split("\0")
+    return result.stdout
+
+
+def _git_text(root: Path, *args: str) -> str | None:
+    out = _git(root, *args)
+    if out is None:
+        return None
+    return out.decode("utf-8", errors="replace").strip()
+
+
+def _git_files(root: Path) -> list[str] | None:
+    """Os arquivos rastreados pelo git, ou None quando a pasta não é um checkout git."""
+    out = _git(root, "ls-files", "-z")
+    if out is None:
+        return None
+    names = out.decode("utf-8", errors="surrogateescape").split("\0")
     return sorted(name for name in names if name)
+
+
+def kit_version(kit_root: Path, listing: str) -> KitVersion:
+    """O commit do kit e o nome que o git describe dá a ele, ou nada fora do git."""
+    if listing != LISTING_GIT:
+        return KitVersion()
+    commit = _git_text(kit_root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    if commit is None or not COMMIT_RE.fullmatch(commit):
+        return KitVersion()
+    described = _git_text(kit_root, "describe", "--tags", "--always", "HEAD")
+    if described is not None and _label_problem(described):
+        described = None
+    return KitVersion(described or None, commit)
 
 
 def _walk_files(root: Path) -> list[str]:
@@ -555,7 +761,7 @@ def check_destination(raw: str | Path, kit_root: Path) -> Path:
 def _inspect(dest_root: Path, rel: str, kit_root: Path) -> tuple[str, str]:
     """Olha o caminho no destino sem seguir links: absent, file, link ou blocked."""
     parts = rel.split("/")
-    if ".git" in parts:
+    if any(is_git_name(part) for part in parts):
         return "blocked", "fica dentro de uma pasta .git"
     if _same_or_inside(dest_root.joinpath(*parts), kit_root):
         return "blocked", "fica dentro da pasta do kit"
@@ -583,25 +789,242 @@ def _inspect(dest_root: Path, rel: str, kit_root: Path) -> tuple[str, str]:
     return "absent", ""
 
 
-def _merge_reason(rel: str, *, shipped: bool) -> str:
+def _open_flags() -> int:
+    # Sem seguir link no último trecho e sem esperar por um pipe trocado no lugar do arquivo.
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+    return flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+
+
+def _read_regular(path: Path, limit: int) -> bytes | None:
+    """Lê um arquivo comum até passar do limite; devolve None se ali não houver um arquivo comum."""
+    descriptor = os.open(path, _open_flags())
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            return None
+        chunks: list[bytes] = []
+        total = 0
+        while total <= limit:
+            chunk = os.read(descriptor, READ_CHUNK)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(descriptor)
+
+
+def _hash_regular(path: Path) -> str | None:
+    """O hash do conteúdo de um arquivo comum, lido aos pedaços, ou None se ali não houver um."""
+    descriptor = os.open(path, _open_flags())
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            return None
+        hasher = ContentHasher()
+        while True:
+            chunk = os.read(descriptor, READ_CHUNK)
+            if not chunk:
+                return hasher.hexdigest()
+            hasher.update(chunk)
+    finally:
+        os.close(descriptor)
+
+
+def _shown(value: object) -> str:
+    """Um valor do registro pronto para a mensagem, sem caractere de controle."""
+    return json.dumps(value, ensure_ascii=False)[:MAX_LABEL]
+
+
+def _label_problem(value: object, pattern: re.Pattern[str] | None = None) -> bool:
+    if value is None:
+        return False
+    if not isinstance(value, str) or not value or len(value) > MAX_LABEL or CONTROL_RE.search(value):
+        return True
+    return pattern is not None and pattern.fullmatch(value) is None
+
+
+def record_path_problem(rel: object) -> str | None:
+    """Devolve o problema de um caminho do registro, ou None se ele for seguro."""
+    if not isinstance(rel, str) or not rel:
+        return "precisa ser um caminho não vazio"
+    if CONTROL_RE.search(rel):
+        return "tem caractere de controle"
+    segments = rel.split("/")
+    checks = (
+        (rel != rel.strip(), "tem espaço no começo ou no fim"),
+        ("\\" in rel or ":" in rel, "precisa usar barra normal (/) e não pode ter letra de unidade"),
+        (rel.startswith("/"), "precisa ser relativo à pasta do projeto"),
+        (any(s in ("", ".", "..") for s in segments), "tem trecho vazio, '.' ou '..'"),
+        (any(is_git_name(s) for s in segments), "aponta para uma pasta .git"),
+        (segments[0] == RECORD_DIR, f"fica em {RECORD_DIR}/, a pasta do registro"),
+        (is_env_file(segments[-1]), "é um arquivo .env, que o instalador nunca instala"),
+        (is_package_manifest(segments[-1]), "é um manifesto de pacote, que o instalador nunca instala"),
+    )
+    return next((message for failed, message in checks if failed), None)
+
+
+def _adapter_problem(value: object) -> str | None:
+    if not isinstance(value, str):
+        return "precisa ser um texto"
+    if len(value.split("/")) != 2 or any(char in WILDCARD_CHARS for char in value) or record_path_problem(value):
+        return "precisa ser <categoria>/<id>"
+    return None
+
+
+def _kit_problems(kit: object) -> list[str]:
+    if not isinstance(kit, dict):
+        return ["'kit' precisa ser um objeto com versao e commit"]
+    if sorted(kit) != sorted(RECORD_KIT_KEYS):
+        return ["'kit' precisa ter só as chaves versao e commit"]
+    problems = []
+    if _label_problem(kit["versao"]):
+        problems.append("'kit.versao' precisa ser um texto curto, sem caractere de controle, ou null")
+    if _label_problem(kit["commit"], COMMIT_RE):
+        problems.append("'kit.commit' precisa ser um commit em hexadecimal, ou null")
+    return problems
+
+
+def _record_adapter_problems(adapters: object) -> list[str]:
+    if not isinstance(adapters, list):
+        return ["'adaptadores' precisa ser uma lista"]
+    problems = []
+    seen: set[str] = set()
+    for value in adapters:
+        problem = _adapter_problem(value)
+        if problem:
+            problems.append(f"adaptador {_shown(value)} {problem}")
+        elif value in seen:
+            problems.append(f"adaptador {_shown(value)} aparece duas vezes")
+        else:
+            seen.add(value)
+    return problems
+
+
+def _record_file_problems(files: object) -> list[str]:
+    if not isinstance(files, dict):
+        return ["'arquivos' precisa ser um objeto de caminho para hash"]
+    problems = []
+    for rel, digest in files.items():
+        problem = record_path_problem(rel)
+        if problem:
+            problems.append(f"caminho {_shown(rel)} {problem}")
+        if not isinstance(digest, str) or HASH_RE.fullmatch(digest) is None:
+            problems.append(f"o hash de {_shown(rel)} precisa ser um SHA-256 em hexadecimal minúsculo")
+    return problems
+
+
+def record_problems(data: object) -> list[str]:
+    """Confere a estrutura do registro e devolve a lista de problemas."""
+    if not isinstance(data, dict):
+        return ["precisa ser um objeto JSON"]
+    problems: list[str] = []
+    unknown = sorted(set(data) - set(RECORD_KEYS))
+    if unknown:
+        problems.append(f"chave desconhecida: {', '.join(_shown(key) for key in unknown)}")
+    missing = [key for key in RECORD_REQUIRED if key not in data]
+    if missing:
+        problems.append(f"falta a chave: {', '.join(missing)}")
+    formato = data.get("formato")
+    if "formato" in data and (type(formato) is not int or formato < 1):
+        problems.append("'formato' precisa ser um número inteiro")
+    if "descricao" in data and not isinstance(data["descricao"], str):
+        problems.append("'descricao' precisa ser um texto")
+    if "kit" in data:
+        problems.extend(_kit_problems(data["kit"]))
+    if "adaptadores" in data:
+        problems.extend(_record_adapter_problems(data["adaptadores"]))
+    if "arquivos" in data:
+        problems.extend(_record_file_problems(data["arquivos"]))
+    return problems
+
+
+def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"a chave {_shown(key)} aparece duas vezes")
+        result[key] = value
+    return result
+
+
+def _no_constant(name: str) -> object:
+    raise ValueError(f"o valor {name} não é JSON")
+
+
+def parse_record(raw: bytes) -> Record:
+    """Lê o registro do projeto. Qualquer problema vira RecordError."""
+    if len(raw) > RECORD_MAX_BYTES:
+        raise RecordError(f"é grande demais (mais de {RECORD_MAX_BYTES // (1024 * 1024)} MiB)")
+    try:
+        data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique_keys, parse_constant=_no_constant)
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise RecordError(f"não é um JSON válido ({exc})") from None
+    formato = data.get("formato") if isinstance(data, dict) else None
+    if type(formato) is int and formato > RECORD_FORMAT:
+        raise RecordError(
+            f"é de um formato mais novo ({formato}) do que este instalador lê ({RECORD_FORMAT}); use um kit mais novo"
+        )
+    problems = record_problems(data)
+    if problems:
+        shown = problems[:MAX_PROBLEMS_SHOWN]
+        if len(problems) > len(shown):
+            shown.append(f"e mais {len(problems) - len(shown)}")
+        raise RecordError(f"é inválido: {'; '.join(shown)}")
+    kit = data["kit"]
+    return Record(dict(data["arquivos"]), list(data["adaptadores"]), KitVersion(kit["versao"], kit["commit"]))
+
+
+def read_record(dest_root: Path, kit_root: Path) -> Record | None:
+    """O registro de instalação do projeto, ou None quando ele não existe."""
+    kind, reason = _inspect(dest_root, RECORD_REL, kit_root)
+    if kind == "absent":
+        return None
+    if kind == "link":
+        raise RecordError("é um link simbólico, e o instalador não segue links")
+    if kind == "blocked":
+        raise RecordError(f"não pode ser usado: {reason}")
+    try:
+        raw = _read_regular(dest_root / RECORD_DIR / RECORD_NAME, RECORD_MAX_BYTES)
+    except OSError as exc:
+        raise RecordError(f"não pode ser usado: não foi possível ler: {_reason(exc)}") from None
+    if raw is None:
+        raise RecordError("não pode ser usado: não é um arquivo comum")
+    return parse_record(raw)
+
+
+def _merge_reason(rel: str, *, shipped: bool, kit_changed: bool = False, untouched: bool = False) -> str:
     if rel == ".gitignore":
         return "o .gitignore é do projeto; confira se ele ignora .env e .env.*, mantendo !.env.example"
-    if shipped:
-        return "o projeto já tem este arquivo; o integrar funde com a versão do kit, com a sua aprovação"
-    return "o kit não traz este arquivo; o integrar decide com você como ligá-lo aos processos do kit"
+    if not shipped:
+        return "o kit não traz este arquivo; o integrar decide com você como ligá-lo aos processos do kit"
+    if kit_changed and untouched:
+        return (
+            "o kit mudou este arquivo desde a instalação, e o projeto não mexeu nele; mesmo assim ele "
+            "nunca é trocado: o integrar funde a versão nova, com a sua aprovação"
+        )
+    if kit_changed:
+        return (
+            "o kit mudou este arquivo desde a instalação, e o projeto também; o integrar funde a versão "
+            "nova do kit, com a sua aprovação"
+        )
+    return "o projeto já tem este arquivo; o integrar funde com a versão do kit, com a sua aprovação"
 
 
-def _plan_file(kit_root: Path, dest_root: Path, rel: str, manifest: Manifest) -> Entry:
+def _plan_file(kit_root: Path, dest_root: Path, rel: str, manifest: Manifest, record: Record | None = None) -> Entry:
     if is_package_manifest(rel.rsplit("/", 1)[-1]):
         return Entry(rel, STATUS_BLOCKED, "manifesto de pacote: o instalador não mexe nesses arquivos")
     try:
         source = (kit_root / rel).read_bytes()
     except OSError as exc:
         return Entry(rel, STATUS_BLOCKED, f"não foi possível ler o arquivo do kit: {_reason(exc)}")
+    kit_hash = content_hash(source)
+    recorded = record.files.get(rel) if record is not None else None
     kind, reason = _inspect(dest_root, rel, kit_root)
     is_merge = rel in manifest.merge
     if kind == "absent":
-        return Entry(rel, STATUS_NEW)
+        if recorded is not None:
+            return Entry(rel, STATUS_REMOVED, REMOVED_REASON, kit_hash=kit_hash)
+        return Entry(rel, STATUS_NEW, kit_hash=kit_hash)
     if kind == "blocked":
         return Entry(rel, STATUS_BLOCKED, reason)
     if kind == "link":
@@ -613,19 +1036,23 @@ def _plan_file(kit_root: Path, dest_root: Path, rel: str, manifest: Manifest) ->
             )
         return Entry(rel, STATUS_BLOCKED, "o projeto tem um link simbólico aqui; o instalador não segue links")
     try:
-        target = dest_root / rel
-        same = target.stat().st_size == len(source) and target.read_bytes() == source
+        found = _hash_regular(dest_root / rel)
     except OSError as exc:
         return Entry(rel, STATUS_BLOCKED, f"não foi possível ler o arquivo do projeto: {_reason(exc)}")
-    if same:
-        return Entry(rel, STATUS_SAME)
+    if found is None:
+        return Entry(rel, STATUS_BLOCKED, "já existe com esse nome algo que não é um arquivo")
+    entry = Entry(rel, STATUS_SAME, kit_hash=kit_hash, found_hash=found)
+    if found == kit_hash:
+        return entry
     if is_merge:
-        return Entry(rel, STATUS_MERGE, _merge_reason(rel, shipped=True))
-    return Entry(
-        rel,
-        STATUS_CONFLICT,
-        "existe com conteúdo diferente e fica como está; compare com o arquivo do kit e decida no plano do integrar",
-    )
+        entry.status = STATUS_MERGE
+        kit_changed = recorded is not None and recorded != kit_hash
+        entry.reason = _merge_reason(rel, shipped=True, kit_changed=kit_changed, untouched=found == recorded)
+    elif recorded is not None and recorded == kit_hash:
+        entry.status, entry.reason = STATUS_CUSTOMIZED, CUSTOMIZED_REASON
+    else:
+        entry.status, entry.reason = STATUS_CONFLICT, CONFLICT_REASON
+    return entry
 
 
 def _display_pattern(pattern: str) -> str:
@@ -681,27 +1108,105 @@ def _kit_only_shown(files: list[str], manifest: Manifest) -> list[str]:
     return [_display_pattern(p) for p in manifest.kit_only if p in shown]
 
 
-def build_plan(kit_root: Path, dest_root: str | Path, adapters: list[str] | tuple[str, ...] = ()) -> Plan:
+def _left_cause(rel: str, plan: Plan, manifest: Manifest) -> str:
+    adapter = adapter_of(rel)
+    if adapter is not None and adapter in plan.missing_adapters:
+        return f"o adaptador {adapter} não existe mais no kit"
+    if adapter is not None and adapter not in plan.adapters:
+        return f"o adaptador {adapter} não está mais na escolha"
+    if classes_of(rel, manifest) == ["kit_only"]:
+        return "o kit não instala mais este arquivo"
+    return "o kit não traz mais este arquivo"
+
+
+def _left_state(plan: Plan, rel: str, kind: str, reason: str, recorded: str) -> str:
+    if kind == "link":
+        return "o projeto tem um link simbólico aqui"
+    if kind != "file":
+        return reason
+    try:
+        found = _hash_regular(plan.dest_root / rel)
+    except OSError as exc:
+        return f"não foi possível ler o arquivo do projeto: {_reason(exc)}"
+    if found == recorded:
+        return "o projeto não mexeu nele"
+    if found is None:
+        return "já existe com esse nome algo que não é um arquivo"
+    return "o projeto mexeu nele"
+
+
+def _left_entries(plan: Plan, manifest: Manifest) -> list[Entry]:
+    """Os arquivos do registro que o kit não instala mais e que o projeto ainda tem."""
+    if plan.record is None:
+        return []
+    planned = {entry.path for entry in plan.entries}
+    blocked_dirs = tuple(entry.path for entry in plan.entries if entry.path.endswith("/"))
+    entries: list[Entry] = []
+    for rel, recorded in sorted(plan.record.files.items()):
+        if rel in planned or rel.startswith(blocked_dirs):
+            continue
+        kind, reason = _inspect(plan.dest_root, rel, plan.kit_root)
+        if kind == "absent":
+            continue
+        cause = _left_cause(rel, plan, manifest)
+        state = _left_state(plan, rel, kind, reason, recorded)
+        entries.append(
+            Entry(rel, STATUS_LEFT, f"{cause}; {state}; fica como está, e o instalador nunca apaga", shipped=False)
+        )
+    return entries
+
+
+def _choose_adapters(plan: Plan, raw: list[str], replace: bool) -> None:
+    """Escolhe os adaptadores: os do registro, ou os de --adaptador sem registro ou com --trocar-adaptadores."""
+    available = plan.available_adapters
+    if plan.record is None or replace:
+        plan.adapters = normalize_adapters(raw, available)
+        plan.adapter_source = ADAPTERS_FROM_OPTION if raw or replace else ADAPTERS_DEFAULT
+        plan.record_adapters = list(plan.adapters)
+        return
+    recorded = list(plan.record.adapters)
+    if raw and sorted(normalize_adapters(raw, available)) != sorted(recorded):
+        listing = ", ".join(recorded) or "nenhum"
+        raise UsageError(
+            f"o registro de instalação {RECORD_REL} tem os adaptadores: {listing}. Para mudar, liste com "
+            "--adaptador todos os que o projeto deve ter e acrescente --trocar-adaptadores"
+        )
+    plan.adapters = [adapter for adapter in recorded if adapter in available]
+    plan.missing_adapters = [adapter for adapter in recorded if adapter not in available]
+    plan.adapter_source = ADAPTERS_FROM_RECORD
+    plan.record_adapters = recorded
+
+
+def build_plan(
+    kit_root: Path,
+    dest_root: str | Path,
+    adapters: list[str] | tuple[str, ...] = (),
+    *,
+    replace_adapters: bool = False,
+) -> Plan:
     """Monta o plano sem gravar nada."""
     kit_root = Path(kit_root).resolve()
     manifest = load_manifest(kit_root)
     dest = check_destination(dest_root, kit_root)
+    record = read_record(dest, kit_root)
     scan = _scan_kit(kit_root, manifest)
-    available = _adapters_in(scan)
-    chosen = normalize_adapters(list(adapters), available)
-    selected = [rel for rel in scan.files if _wanted(rel, manifest, chosen)]
-    entries = [_plan_file(kit_root, dest, rel, manifest) for rel in selected]
-    entries += _link_entries(scan, manifest, chosen)
-    planned = {entry.path for entry in entries}
-    entries += _merge_only_entries(dest, kit_root, manifest, planned)
-    entries.sort(key=lambda entry: entry.path)
-    kit_only = _kit_only_shown(scan.files, manifest)
-    return Plan(kit_root, dest, chosen, available, entries, kit_only, scan.listing)
+    plan = Plan(kit_root, dest, [], _adapters_in(scan), listing=scan.listing, record=record)
+    _choose_adapters(plan, list(adapters), replace_adapters)
+    plan.kit_version = kit_version(kit_root, scan.listing)
+    selected = [rel for rel in scan.files if _wanted(rel, manifest, plan.adapters)]
+    plan.entries = [_plan_file(kit_root, dest, rel, manifest, record) for rel in selected]
+    plan.entries += _link_entries(scan, manifest, plan.adapters)
+    planned = {entry.path for entry in plan.entries}
+    plan.entries += _merge_only_entries(dest, kit_root, manifest, planned)
+    plan.entries += _left_entries(plan, manifest)
+    plan.entries.sort(key=lambda entry: entry.path)
+    plan.kit_only = _kit_only_shown(scan.files, manifest)
+    return plan
 
 
-def _write_new_file(src: Path, dest_root: Path, rel: str) -> None:
+def _write_new_file(src: Path, dest_root: Path, rel: str, expected_hash: str = "") -> None:
     parts = rel.split("/")
-    if ".git" in parts:
+    if any(is_git_name(part) for part in parts):
         raise _Blocked("fica dentro de uma pasta .git")
     if _is_link(src):
         raise _Blocked("o arquivo do kit é um link simbólico")
@@ -709,6 +1214,8 @@ def _write_new_file(src: Path, dest_root: Path, rel: str) -> None:
         data = src.read_bytes()
     except OSError as exc:
         raise _Blocked(f"não foi possível ler o arquivo do kit: {_reason(exc)}") from exc
+    if expected_hash and content_hash(data) != expected_hash:
+        raise _Blocked("o arquivo do kit mudou depois do plano; rode o plano de novo")
     parent = _make_parents(dest_root, parts[:-1])
     _publish(src, data, parent / parts[-1])
 
@@ -771,25 +1278,124 @@ def _write_exclusive(src: Path, data: bytes, target: Path) -> None:
         raise
 
 
-def apply_plan(plan: Plan) -> Plan:
-    """Copia só os arquivos novos do plano. Nunca sobrescreve e nunca apaga."""
+def _default_mode() -> int:
+    mask = os.umask(0)
+    os.umask(mask)
+    return 0o666 & ~mask
+
+
+def _replace_atomically(data: bytes, target: Path, mode: int) -> None:
+    """Grava num temporário da mesma pasta e troca o destino de uma vez.
+
+    O os.replace troca a entrada da pasta: o destino fica com o conteúdo antigo
+    ou com o novo, inteiro, e um link ou hard link no lugar não é seguido.
+    """
+    descriptor, name = tempfile.mkstemp(prefix=TEMP_PREFIX, suffix=".tmp", dir=target.parent)
+    temporary = Path(name)
+    try:
+        with open(descriptor, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, mode)
+        os.replace(temporary, target)
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(temporary)
+
+
+def _record_files(plan: Plan) -> dict[str, str]:
+    """Os arquivos do registro novo: o que o kit instalou e o projeto ainda tem como o kit o deixou.
+
+    Copiados e iguais entram com o hash do kit. Os demais guardam o hash do
+    registro anterior, inclusive os que o projeto tirou, para não voltarem.
+    """
+    old = plan.record.files if plan.record is not None else {}
+    files: dict[str, str] = {}
     for entry in plan.entries:
-        if entry.status != STATUS_NEW or entry.copied:
+        if entry.path.endswith("/"):
             continue
-        try:
-            _write_new_file(plan.kit_root / entry.path, plan.dest_root, entry.path)
-        except FileExistsError:
-            entry.status = STATUS_BLOCKED
-            entry.reason = "passou a existir durante a instalação e ficou como estava"
-        except _Blocked as exc:
-            entry.status = STATUS_BLOCKED
-            entry.reason = str(exc)
-        except OSError as exc:
-            entry.status = STATUS_BLOCKED
-            entry.reason = f"falha ao gravar: {_reason(exc)}"
-        else:
-            entry.copied = True
+        if entry.kit_hash and (entry.copied or entry.status == STATUS_SAME):
+            files[entry.path] = entry.kit_hash
+        elif entry.path in old:
+            files[entry.path] = old[entry.path]
+    blocked_dirs = tuple(entry.path for entry in plan.entries if entry.path.endswith("/"))
+    for rel, digest in old.items():
+        if rel not in files and blocked_dirs and rel.startswith(blocked_dirs):
+            files[rel] = digest
+    return dict(sorted(files.items()))
+
+
+def _record_payload(plan: Plan, files: dict[str, str]) -> bytes:
+    data = {
+        "formato": RECORD_FORMAT,
+        "descricao": RECORD_DESCRIPTION,
+        "kit": plan.kit_version.as_json(),
+        "adaptadores": sorted(plan.record_adapters),
+        "arquivos": files,
+    }
+    return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def _write_record(plan: Plan, payload: bytes) -> bool:
+    """Grava o registro se ele mudou. Devolve True quando gravou."""
+    kind, reason = _inspect(plan.dest_root, RECORD_REL, plan.kit_root)
+    target = plan.dest_root / RECORD_DIR / RECORD_NAME
+    mode = _default_mode()
+    if kind == "file":
+        if _read_regular(target, RECORD_MAX_BYTES) == payload:
+            return False
+        mode = stat.S_IMODE(os.lstat(target).st_mode)
+    elif kind == "link":
+        raise _Blocked("o registro virou um link simbólico depois do plano")
+    elif kind == "blocked":
+        raise _Blocked(reason)
+    parent = _make_parents(plan.dest_root, [RECORD_DIR])
+    _replace_atomically(payload, parent / RECORD_NAME, mode)
+    return True
+
+
+def _save_record(plan: Plan) -> None:
+    files = _record_files(plan)
+    if plan.record is None and not files:
+        return
+    try:
+        plan.record_written = _write_record(plan, _record_payload(plan, files))
+    except _Blocked as exc:
+        plan.record_error = str(exc)
+    except OSError as exc:
+        plan.record_error = f"falha ao gravar: {_reason(exc)}"
+
+
+def _copy_new(plan: Plan, entry: Entry) -> None:
+    try:
+        _write_new_file(plan.kit_root / entry.path, plan.dest_root, entry.path, entry.kit_hash)
+    except FileExistsError:
+        entry.status = STATUS_BLOCKED
+        entry.reason = "passou a existir durante a instalação e ficou como estava"
+    except _Blocked as exc:
+        entry.status = STATUS_BLOCKED
+        entry.reason = str(exc)
+    except OSError as exc:
+        entry.status = STATUS_BLOCKED
+        entry.reason = f"falha ao gravar: {_reason(exc)}"
+    else:
+        entry.copied = True
+
+
+def apply_plan(plan: Plan) -> Plan:
+    """Copia só os arquivos novos do plano e grava o registro. Nunca sobrescreve e nunca apaga.
+
+    Com Ctrl-C no meio da cópia, para e grava o registro do que já copiou.
+    """
+    try:
+        for entry in plan.entries:
+            if entry.status == STATUS_NEW and not entry.copied:
+                _copy_new(plan, entry)
+    except KeyboardInterrupt:
+        plan.interrupted = True
     plan.applied = True
+    _save_record(plan)
     return plan
 
 
@@ -802,14 +1408,45 @@ def _section(lines: list[str], title: str, mark: str, entries: list[Entry], *, r
         lines.append(f"  {mark} {entry.path}{suffix}")
 
 
-def render_text(plan: Plan) -> str:
-    lines = ["Instalação do Symbiote-AI" if plan.applied else "Plano de instalação do Symbiote-AI"]
-    lines.append(f"  Kit: {plan.kit_root}")
-    lines.append(f"  Destino: {plan.dest_root}")
-    lines.append(f"  Adaptadores: {', '.join(plan.adapters) or 'nenhum'}")
+def _version_line(plan: Plan) -> str:
+    if plan.kit_version.commit is not None:
+        return f"  Versão do kit: {plan.kit_version.label()}"
+    if plan.listing == LISTING_FOLDERS:
+        return "  Versão do kit: desconhecida (o kit não é um checkout git)"
+    return "  Versão do kit: desconhecida (o kit ainda não tem commit, ou o git não respondeu)"
+
+
+def _record_line(plan: Plan) -> str:
+    if plan.record is None:
+        later = "" if plan.applied else "; o --aplicar o cria"
+        return f"  Registro: {RECORD_REL} ainda não existe{later}"
+    count = len(plan.record.files)
+    return f"  Registro: {RECORD_REL}, com {count} arquivo{'s' if count != 1 else ''}, do kit {plan.record.kit.label()}"
+
+
+def _adapter_lines(plan: Plan) -> list[str]:
+    chosen = ", ".join(plan.adapters) or "nenhum"
+    if plan.adapter_source == ADAPTERS_FROM_RECORD:
+        chosen += " (do registro)"
+    elif plan.record is not None:
+        before = ", ".join(plan.record.adapters) or "nenhum"
+        chosen += f" (trocados com --trocar-adaptadores; o registro tinha: {before})"
+    lines = [f"  Adaptadores: {chosen}"]
+    if plan.missing_adapters:
+        lines.append(f"  Adaptadores do registro que não existem mais no kit: {', '.join(plan.missing_adapters)}")
     others = [a for a in plan.available_adapters if a not in plan.adapters]
     if others:
         lines.append(f"  Outros adaptadores (--adaptador <categoria>/<id>): {', '.join(others)}")
+    return lines
+
+
+def _header(plan: Plan) -> list[str]:
+    lines = ["Instalação do Symbiote-AI" if plan.applied else "Plano de instalação do Symbiote-AI"]
+    lines.append(f"  Kit: {plan.kit_root}")
+    lines.append(_version_line(plan))
+    lines.append(f"  Destino: {plan.dest_root}")
+    lines.append(_record_line(plan))
+    lines.extend(_adapter_lines(plan))
     if plan.listing == LISTING_FOLDERS:
         lines.extend(
             [
@@ -819,10 +1456,10 @@ def render_text(plan: Plan) -> str:
                 "  .envrc, *.pem, credentials*.json e node_modules/. Confira os arquivos novos antes de aplicar.",
             ]
         )
+    return lines
 
-    def group(status: str) -> list[Entry]:
-        return [entry for entry in plan.entries if entry.status == status]
 
+def _copy_sections(plan: Plan, lines: list[str], group) -> None:
     if plan.applied:
         copied = [entry for entry in group(STATUS_NEW) if entry.copied]
         _section(lines, f"Copiados ({len(copied)}):", "+", copied, reasons=False)
@@ -832,8 +1469,25 @@ def render_text(plan: Plan) -> str:
     else:
         new = group(STATUS_NEW)
         _section(lines, f"Novos ({len(new)}), copiados só com --aplicar:", "+", new, reasons=False)
+
+
+def _body(plan: Plan) -> list[str]:
+    lines: list[str] = []
+
+    def group(status: str) -> list[Entry]:
+        return [entry for entry in plan.entries if entry.status == status]
+
+    _copy_sections(plan, lines, group)
     same = group(STATUS_SAME)
     _section(lines, f"Iguais ({len(same)}), nada a fazer:", "=", same, reasons=False)
+    customized = group(STATUS_CUSTOMIZED)
+    _section(
+        lines,
+        f"Personalizados ({len(customized)}), o projeto mexeu e o kit não mudou desde a instalação; ficam como estão:",
+        "*",
+        customized,
+        reasons=False,
+    )
     conflicts = group(STATUS_CONFLICT)
     _section(
         lines,
@@ -853,9 +1507,73 @@ def render_text(plan: Plan) -> str:
         merges,
         reasons=True,
     )
+    removed = group(STATUS_REMOVED)
+    _section(
+        lines,
+        f"Removidos pelo projeto ({len(removed)}), o kit já os instalou e não os traz de volta:",
+        "-",
+        removed,
+        reasons=False,
+    )
+    left = group(STATUS_LEFT)
+    _section(lines, f"Saíram do kit ({len(left)}), ficam como estão; o instalador nunca apaga:", "?", left, reasons=True)
     blocked = group(STATUS_BLOCKED)
     _section(lines, f"Bloqueados ({len(blocked)}), nada foi gravado neles:", "x", blocked, reasons=True)
+    return lines
 
+
+def _summary(plan: Plan) -> str:
+    counts = plan.counts()
+    first = f"copiados {counts['copiado']}" if plan.applied else f"novos {counts[STATUS_NEW]}"
+    parts = [
+        first,
+        f"iguais {counts[STATUS_SAME]}",
+        f"conflitos {counts[STATUS_CONFLICT]}",
+        f"fusões pendentes {counts[STATUS_MERGE]}",
+        f"bloqueados {counts[STATUS_BLOCKED]}",
+    ]
+    extras = (
+        ("personalizados", STATUS_CUSTOMIZED),
+        ("removidos pelo projeto", STATUS_REMOVED),
+        ("saíram do kit", STATUS_LEFT),
+    )
+    parts += [f"{label} {counts[status]}" for label, status in extras if counts[status]]
+    return f"Resumo: {', '.join(parts)}."
+
+
+def _record_result(plan: Plan) -> str:
+    if plan.record_error:
+        return f"O registro de instalação não foi gravado: {plan.record_error}."
+    if plan.record_written:
+        return f"Registro gravado em {RECORD_REL}."
+    if plan.record is not None:
+        return "O registro de instalação já estava em dia."
+    return "Nada foi instalado, e o registro de instalação não foi criado."
+
+
+def _closing(plan: Plan) -> list[str]:
+    lines: list[str] = []
+    if plan.interrupted:
+        lines.append(
+            "Interrompido com Ctrl-C: a cópia parou no meio, e cada arquivo copiado está inteiro. "
+            "Rode de novo com --aplicar para copiar o resto; o que já foi copiado aparece como igual."
+        )
+    if not plan.applied:
+        lines.append(
+            "Nada foi gravado. Para copiar só os arquivos novos e gravar o registro, rode de novo com --aplicar."
+        )
+        return lines
+    lines.append(_record_result(plan))
+    if plan.record_written and plan.record is not None:
+        lines.append("Fora o registro de instalação, nenhum arquivo que já existia foi alterado ou apagado.")
+    else:
+        lines.append("Nenhum arquivo que já existia foi alterado ou apagado.")
+    return lines
+
+
+def render_text(plan: Plan) -> str:
+    lines = _header(plan)
+    lines.extend(_body(plan))
     if plan.kit_only:
         lines.extend(["", "Ficam só no kit e não são instalados: " + ", ".join(plan.kit_only) + "."])
     if any(e.path.endswith(".env.example") and e.status in (STATUS_NEW, STATUS_SAME) for e in plan.entries):
@@ -863,34 +1581,36 @@ def render_text(plan: Plan) -> str:
             "Segredos: o kit traz arquivos .env.example. Antes de criar um .env, "
             "confira se o .gitignore do projeto o ignora."
         )
-    counts = plan.counts()
-    first = f"copiados {counts['copiado']}" if plan.applied else f"novos {counts[STATUS_NEW]}"
-    lines.extend(
-        [
-            "",
-            f"Resumo: {first}, iguais {counts[STATUS_SAME]}, conflitos {counts[STATUS_CONFLICT]}, "
-            f"fusões pendentes {counts[STATUS_MERGE]}, bloqueados {counts[STATUS_BLOCKED]}.",
-        ]
-    )
-    if plan.interrupted:
-        lines.append(
-            "Interrompido com Ctrl-C: a cópia parou no meio, e cada arquivo copiado está inteiro. "
-            "Rode de novo com --aplicar para copiar o resto; o que já foi copiado aparece como igual."
-        )
-    if plan.applied:
-        lines.append("Nenhum arquivo que já existia foi alterado ou apagado.")
-    else:
-        lines.append("Nada foi gravado. Para copiar só os arquivos novos, rode de novo com --aplicar.")
+    lines.extend(["", _summary(plan)])
+    lines.extend(_closing(plan))
     return "\n".join(lines) + "\n"
+
+
+def _record_json(plan: Plan) -> dict:
+    record = plan.record
+    return {
+        "caminho": RECORD_REL,
+        "encontrado": record is not None,
+        "arquivos": len(record.files) if record is not None else 0,
+        "kit": record.kit.as_json() if record is not None else None,
+        "adaptadores": list(record.adapters) if record is not None else None,
+        "gravado": plan.record_written,
+        "erro": plan.record_error,
+    }
 
 
 def render_json(plan: Plan) -> dict:
     return {
         "versao": 1,
         "modo": "aplicar" if plan.applied else "plano",
+        "operacao": "instalar",
         "kit": str(plan.kit_root),
+        "kit_versao": plan.kit_version.as_json(),
         "destino": str(plan.dest_root),
+        "registro": _record_json(plan),
         "adaptadores": list(plan.adapters),
+        "adaptadores_origem": plan.adapter_source,
+        "adaptadores_fora_do_kit": list(plan.missing_adapters),
         "adaptadores_disponiveis": list(plan.available_adapters),
         "lista_do_kit": plan.listing,
         "arquivos": [
@@ -943,7 +1663,15 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="CATEGORIA/ID",
-        help="inclui um adaptador de adapters/ (ex.: stacks/react); repita para mais de um; o padrão é nenhum",
+        help=(
+            "inclui um adaptador de adapters/ (ex.: stacks/react); repita para mais de um; "
+            "o padrão é nenhum, ou os do registro de instalação"
+        ),
+    )
+    parser.add_argument(
+        "--trocar-adaptadores",
+        action="store_true",
+        help="troca os adaptadores do registro pelos de --adaptador (nenhum, se não houver)",
     )
     parser.add_argument(
         "--json",
@@ -980,9 +1708,14 @@ def main(argv: list[str] | None = None, *, kit_root: Path | None = None) -> int:
         return _fail(f"uso inválido ({exc}); veja --help", _wants_json(argv))
     kit = Path(kit_root) if kit_root is not None else Path(__file__).resolve().parents[1]
     try:
-        plan = build_plan(kit, args.destino, args.adaptador)
+        plan = build_plan(kit, args.destino, args.adaptador, replace_adapters=args.trocar_adaptadores)
     except UsageError as exc:
         return _fail(str(exc), args.json)
+    except RecordError as exc:
+        return _fail(
+            f"{exc}. Nada foi gravado. Confira o arquivo pelo histórico do git do projeto antes de rodar de novo",
+            args.json,
+        )
     except ManifestError as exc:
         return _fail(f"o manifesto {MANIFEST_REL} do kit é inválido: {exc}", args.json)
     except OSError as exc:
