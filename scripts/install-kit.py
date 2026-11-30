@@ -1400,7 +1400,8 @@ def _plan_file(kit_root: Path, dest_root: Path, rel: str, manifest: Manifest, re
     # A mesma regra do leitor do registro: o instalador nunca grava um registro que ele mesmo recusa ler.
     problem = record_path_problem(rel)
     if problem:
-        return Entry(rel, STATUS_BLOCKED, f"o registro de instalação recusa este caminho, que {problem}; {PATH_REFUSED_TAIL}")
+        reason = f"o registro de instalação recusa este caminho, que {problem}; {PATH_REFUSED_TAIL}"
+        return Entry(rel, STATUS_BLOCKED, reason)
     try:
         source = (kit_root / rel).read_bytes()
     except OSError as exc:
@@ -1879,7 +1880,10 @@ def _replace_atomically(data: bytes, target: Path, mode: int) -> None:
 
 
 def _keeps_mark(rel: str, adapters: list[str]) -> bool:
-    """Diz se o registro ainda acompanha o caminho: no núcleo do kit, sempre; num adaptador, enquanto ele está no registro."""
+    """Diz se o registro ainda acompanha o caminho.
+
+    No núcleo do kit, sempre; num adaptador, enquanto ele está no registro.
+    """
     adapter = adapter_of(rel)
     return adapter is None or adapter in adapters
 
@@ -2160,8 +2164,9 @@ def _unchecked_lines(plan: Plan) -> list[str]:
     """A marca de que a última aplicação veio de um kit que não pôde ser conferido com o commit do registro."""
     if plan.record is None or plan.record.unchecked is None:
         return []
+    label = plan.record.unchecked.label()
     return [
-        f"    A última aplicação veio de um kit que não pôde ser conferido com esse commit: {plan.record.unchecked.label()}.",
+        f"    A última aplicação veio de um kit que não pôde ser conferido com esse commit: {label}.",
         "    O registro mantém o commit acima como a referência contra a volta a uma versão antiga.",
     ]
 
@@ -2278,12 +2283,18 @@ def _relation_lines(plan: Plan) -> list[str]:
     keeps = recorded.commit is not None and any(e.status in (STATUS_NEW, STATUS_UPDATABLE) for e in plan.entries)
     if not keeps and not plan.trusts_record_alone:
         return []
-    lines = ["", "Aviso: sem o histórico deste kit, não há como saber se ele é mais novo que o kit que gravou o registro."]
+    lines = [
+        "",
+        "Aviso: sem o histórico deste kit, não há como saber se ele é mais novo que o kit que gravou",
+        "  o registro.",
+    ]
     if plan.trusts_record_alone:
-        lines.append("  Confira a versão do kit antes de aplicar: um kit mais antigo voltaria os atualizáveis para a versão dele.")
+        lines.append("  Confira a versão do kit antes de aplicar: um kit mais antigo voltaria os atualizáveis")
+        lines.append("  para a versão dele.")
     if keeps:
-        lines.append("  O --aplicar mantém no registro o commit do kit que o gravou, como a referência contra a volta a")
-        lines.append("  uma versão antiga, e anota à parte o kit desta aplicação, que não pôde ser conferido.")
+        lines.append("  O --aplicar mantém no registro o commit do kit que o gravou, como a referência contra")
+        lines.append("  a volta a uma versão antiga, e anota à parte o kit desta aplicação, que não pôde ser")
+        lines.append("  conferido.")
     lines.append(f"  O registro foi gravado {where}.")
     return lines
 
@@ -2393,10 +2404,11 @@ def _dropped_mark_lines(plan: Plan) -> list[str]:
     dropped = plan.dropped_marks
     if not dropped or (plan.applied and not plan.record_written):
         return []
+    count = len(dropped)
     if plan.applied:
-        title = f"Saíram do registro ({len(dropped)}): o projeto os tirou, e o adaptador deles saiu da escolha;"
+        title = f"Saíram do registro ({count}): o projeto os tirou, e o adaptador deles saiu da escolha;"
     else:
-        title = f"Saem do registro no --aplicar ({len(dropped)}): o projeto os tirou, e o adaptador deles sai da escolha;"
+        title = f"Saem do registro no --aplicar ({count}): o projeto os tirou, e o adaptador deles sai da escolha;"
     lines = ["", title, "  se o adaptador voltar com --adaptador e --trocar-adaptadores, eles voltam como novos:"]
     lines.extend(f"  - {rel}" for rel in dropped)
     return lines
