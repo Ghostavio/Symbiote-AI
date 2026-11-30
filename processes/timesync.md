@@ -62,7 +62,7 @@ Alinhe o total diário à jornada registrada na referência do projeto. Se o pro
 Respeite como cada provedor representa vínculo com o tracker:
 - **Provedores com vínculo nativo a work item** (ex.: 7pace, Tempo/Jira): use apenas o nome da atividade, **sem prefixo `{ID}:`** (ex.: `Setup e Infraestrutura`).
 - **Provedores sem vínculo nativo ao tracker** (ex.: Clockify, Toggl, Harvest): inclua o prefixo `{WorkItemId}: ` quando houver item vinculado (ex.: `1234: Setup e Infraestrutura`), exceto atividades genéricas como `Daily`.
-- **Rituais recorrentes:** use o nome registrado na referência do projeto (ex.: `Daily`), sem prefixo de work item. No wrapper 7pace + Clockify, a descrição `Daily` é a única que sai sem prefixo no Clockify. Se o time usar outro nome, ajuste o wrapper.
+- **Rituais recorrentes:** use o nome registrado na referência do projeto (ex.: `Daily`), sem prefixo de work item. No wrapper 7pace + Clockify, a descrição `Daily` é a única que sai sem prefixo no Clockify. Se o time usar outro nome, avise o usuário e não sincronize esse ritual pelo wrapper até que ele seja ajustado.
 
 ### 4. Fuso horário consistente
 
@@ -70,7 +70,7 @@ Respeite como cada provedor representa vínculo com o tracker:
 
 ### 5. Tipos de atividade e horas faturáveis
 
-Use os tipos de atividade registrados na referência do projeto. No 7pace, os nomes aceitos por `--activity-type` ficam no bloco de Activity Type IDs de `scripts/sync-7pace.sh` e precisam ser mapeados para os IDs do seu tenant (`<7PACE_ACTIVITY_ID_*>`). Um nome fora dessa lista cai no ID de `Desenvolvimento`. O adaptador do Clockify envia todos os lançamentos como faturáveis (`billable: true`). Se o projeto não fatura essas horas, ajuste o adaptador antes de sincronizar.
+Use os tipos de atividade registrados na referência do projeto. No 7pace, os nomes aceitos por `--activity-type` ficam no bloco de Activity Type IDs de `scripts/sync-7pace.sh` e precisam ser mapeados para os IDs do seu tenant (`<7PACE_ACTIVITY_ID_*>`). Um nome fora dessa lista cai no ID de `Desenvolvimento`, sem aviso. O adaptador do Clockify envia todos os lançamentos como faturáveis (`billable: true`). Se um tipo de atividade do projeto não estiver nessa lista, ou se o projeto não faturar essas horas, avise o usuário e não sincronize até o adaptador ser ajustado. Ajustar o adaptador muda um script: faça isso só a pedido do usuário, fora da sincronização.
 
 ### 6. Segredos fora do contexto da IA
 
