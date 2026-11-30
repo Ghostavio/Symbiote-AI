@@ -65,6 +65,8 @@ Confirme os comandos reais: `<TEST_CMD>`, `<LINT_CMD>`, `<TYPECHECK_CMD>`, `<BUI
 Claude Code · Antigravity · Gemini CLI · Codex · Cursor · Copilot · outras.
 → Mantenha apenas os wrappers das ferramentas usadas (os demais podem ficar como referência). Garanta que cada um aponte para `processes/*.md`. **Atenção:** `.agents/skills/` é compartilhado por Antigravity, Gemini CLI e Codex, e `GEMINI.md` depende de `AGENTS.md` — em projetos Gemini-only ou Antigravity-only, **preserve `AGENTS.md` e `.agents/skills/`** ao remover wrappers de outras ferramentas. Preserve também `.claude/PROJECT_REFERENCE.md` e `.claude/integrations/` mesmo sem Claude Code: a referência do projeto vale para todas as ferramentas (o `AGENTS.md`, a regra do Cursor e as instruções do Copilot apontam para ela), e o registro de horas no Clockify ou em dois provedores usa `.claude/integrations/timetracking/`. Sem Claude Code, só `.claude/skills/` e `.claude/settings.json` podem sair.
 
+Ao configurar as ferramentas de IA, ofereça o [registro opcional de tokens](../docs/workflow.md#74-registro-de-tokens). Se o usuário quiser ativar, confirme a fonte na [matriz de ferramentas](../ai-tools-matrix.md#fontes-de-consumo-de-tokens) e registre a escolha no plano de integração e na seção **Registro de Tokens** da referência do projeto. Preserve uma preferência existente e use o padrão desativado na ausência de escolha.
+
 ### 2.7 Pack de domínio (opcional)
 Além dos adaptadores reutilizáveis em `adapters/`, pergunte se o usuário quer **gerar um domain pack** específico do negócio/domínio do projeto (skills de domínio: API, componentes, testes, convenções) a partir do `templates/project-reference.template.md` preenchido.
 

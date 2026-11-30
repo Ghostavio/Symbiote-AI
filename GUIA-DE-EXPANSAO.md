@@ -72,7 +72,7 @@ Siga [`processes/docs-target.md`](processes/docs-target.md):
 1. Descubra a convenção de descoberta da ferramenta (arquivo/diretório que ela lê).
 2. Crie os **wrappers** nesse formato, apontando para `processes/<name>.md` (não duplique conteúdo).
 3. Adicione uma linha à tabela *Ferramentas suportadas* em `ai-tools-matrix.md` e, se a ferramenta usa um entry-point único (como `AGENTS.md`), liste os processos lá.
-4. Mapeie os nomes de tool-call de MCP da ferramenta nas seções da matrix.
+4. Mapeie os nomes de tool-call de MCP e o [contador de consumo de tokens](ai-tools-matrix.md#fontes-de-consumo-de-tokens), se houver. Sem um contador atribuível à tarefa, indique `não medido`.
 5. Instale o **Superpowers** na ferramenta (a matrix lista o comando por ferramenta).
 6. No repositório do kit, se os wrappers novos ficarem num formato que a lista ainda não cobre, acrescente-os à lista `install` de `scripts/install-manifest.json`, com um curinga como os das outras ferramentas (ex.: `.cursor/rules/*.mdc`). Os wrappers em `.agents/skills/` já são cobertos.
 
