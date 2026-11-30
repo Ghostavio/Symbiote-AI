@@ -18,7 +18,7 @@ O que o roteiro não garante: depois do setup, o token fica exportado no ambient
 
 2. **Configurar env vars** (recomendado: via secret manager para encryption-at-rest):
 
-   **Opção A — macOS Keychain** (recomendado para Mac):
+   **Opção A (macOS Keychain)**, recomendada para Mac:
    ```bash
    # Salvar (vai pedir o token interativamente — silent input)
    security add-generic-password -s '7pace-api-token' -a "$USER" -w
@@ -29,7 +29,7 @@ O que o roteiro não garante: depois do setup, o token fica exportado no ambient
 
    **Opção B (1Password ou Bitwarden)**: siga as opções 2 e 3 do [`setup-7pace`](../processes/setup-7pace.md). O item é criado no app do gerenciador, não com o token na linha de comando. No 1Password, trave o app depois que o shell carregar o token e antes de abrir a ferramenta de IA. No Bitwarden, uma função lê o token sob demanda e trava o cofre de novo, sem exportar a sessão do cofre (`BW_SESSION`) no rc.
 
-   **Opção C — Direto em `~/.zshrc`** (token plain-text num arquivo seu; deixe o rc com `chmod 600`):
+   **Opção C (direto em `~/.zshrc`)**: token em texto puro num arquivo seu; deixe o rc com `chmod 600`.
    ```bash
    export SEVENPACE_API_TOKEN='seu-token'
    export SEVENPACE_BASE_URL='https://<SEVENPACE_ORG>.timehub.7pace.com'
