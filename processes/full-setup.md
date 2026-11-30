@@ -276,7 +276,9 @@ Rode, na ordem abaixo, só os itens que o Passo 1 marcou. Para os demais, anote 
 
 - **Azure DevOps:** invoque a skill `setup-azure-mcp`. Ela configura o MCP do Azure DevOps na ferramenta de IA em uso, conforme o guia oficial, autentica pelo navegador e testa a conexão.
 - **Jira:** invoque a skill `setup-jira`.
-- **GitHub Projects ou GitHub Issues:** confirme o login com `gh auth status`. Para Projects, os comandos `gh project` exigem o escopo `project` no token; para adicioná-lo, rode `gh auth refresh -s project`. Teste com uma consulta de leitura ao Project ou às issues do time (ex.: `gh issue list`).
+- **GitHub Projects ou GitHub Issues:** confirme o login com `gh auth status`, também quando o host Git não for GitHub. O item 5.1 só faz esse login quando o host é GitHub.
+  - **Projects:** os comandos `gh project` exigem o escopo `project` no token, e o `gh auth status` mostra os escopos. Sem login, rode `gh auth login --scopes project`. Com login sem o escopo, rode `gh auth refresh -s project`. O `refresh` só amplia um login que já existe: sem login, ele falha. Leia o dono e o número do Project na URL registrada em **Tracker e board**, na referência do projeto (`https://github.com/orgs/<dono>/projects/<número>` ou `https://github.com/users/<dono>/projects/<número>`). Sem a URL, pergunte ao usuário. Teste o acesso com `gh project view <número> --owner <dono>`.
+  - **Issues:** sem login, rode `gh auth login`. Teste com `gh issue list --repo <dono>/<repositório>`, no repositório onde o time abre as issues.
 - **Outro board:** siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre na referência do projeto o caminho disponível (MCP, CLI, API ou operação manual).
 
 #### 5.3 Análise estática

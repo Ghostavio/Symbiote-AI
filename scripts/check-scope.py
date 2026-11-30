@@ -43,6 +43,7 @@ CODE_RE = re.compile(r"`([^`\n]*)`")
 FENCE_RE = re.compile(r"^[ \t]*(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
 HEADING_RE = re.compile(r"^[ \t]{0,3}(?P<level>#{1,6})(?:[ \t]+(?P<title>.*?))?(?:[ \t]+#+)?[ \t]*$")
 DRIVE_RE = re.compile(r"^[A-Za-z]:")
+EXTENSION_RE = re.compile(r"\.[A-Za-z0-9]+$")
 # Os colchetes valem como texto: muitos frameworks usam rotas como app/[slug]/page.tsx.
 WILDCARD_CHARS = frozenset("*?")
 # Num gancho do git, estas variáveis apontariam o git para outro repositório.
@@ -70,14 +71,17 @@ Formato da lista:
   Os colchetes valem como texto, como em app/[slug]/page.tsx.
   Só os itens do primeiro nível contam; subitens e blocos de código não.
   Num plano com várias listas, vale a união delas. Com --secao, só as
-  listas da seção cujo título começa com o texto dado.
+  listas da seção cujo título começa com o texto dado. Um texto que é o
+  começo de mais de um título é erro de uso; o título inteiro vale mesmo
+  quando é o começo de outro.
 
 Só informa: não desfaz nem muda nada, nem nos arquivos nem no git.
 
 Códigos de saída:
   0  nenhum arquivo mudado fora da lista (pode haver item da lista não tocado)
   1  há arquivo mudado fora da lista
-  2  erro de uso: story, pasta, base ou seção que não existe, ou git indisponível
+  2  erro de uso: story, pasta, base ou seção que não existe, seção que
+     casa com mais de um título, ou git indisponível
   3  a story (ou a seção) não tem a lista, ou a lista não tem nenhum caminho
   130  interrompido com Ctrl-C
 """
@@ -310,16 +314,30 @@ def select_sections(text: str, titles: list[str], story: str) -> str:
     for wanted in titles:
         if not _title_key(wanted):
             raise UsageError("--secao vazia; passe o começo do título da task ou da fase")
-        matched = False
-        for position, (start, level, title) in enumerate(headings):
-            if not _title_matches(title, wanted):
-                continue
-            matched = True
-            end = next((line for line, other, _ in headings[position + 1 :] if other <= level), len(lines))
-            keep[start:end] = [True] * (end - start)
+        matched = [position for position, (_, _, title) in enumerate(headings) if _title_matches(title, wanted)]
+        # O título inteiro vale mesmo quando é o começo de outro, como 'Task 3' e 'Task 3.1'.
+        exact = [position for position in matched if _title_key(headings[position][2]) == _title_key(wanted)]
+        if len(exact) == 1:
+            matched = exact
         if not matched:
             raise UsageError(f"nenhum título de {story} começa com '{wanted}'; o título é a linha que começa com #")
+        if len(matched) > 1:
+            found = ", ".join(f"'{headings[position][2]}' (linha {headings[position][0] + 1})" for position in matched)
+            raise UsageError(
+                f"'{wanted}' é o começo de mais de um título de {story}: {found}; "
+                "passe um começo que só um deles tenha, e repita --secao para juntar seções"
+            )
+        position = matched[0]
+        start, level, _ = headings[position]
+        end = next((line for line, other, _ in headings[position + 1 :] if other <= level), len(lines))
+        keep[start:end] = [True] * (end - start)
     return "\n".join(line if kept else "" for line, kept in zip(lines, keep))
+
+
+def _looks_like_path(text: str) -> bool:
+    """Um trecho sem espaço, com barra ou extensão, como src/a.py ou README.md."""
+    text = text.strip().replace("\\", "/")
+    return bool(text) and not any(char.isspace() for char in text) and ("/" in text or bool(EXTENSION_RE.search(text)))
 
 
 def _add_item(scope: ScopeList, text: str) -> None:
@@ -327,6 +345,10 @@ def _add_item(scope: ScopeList, text: str) -> None:
     if code is None:
         scope.warnings.append(f"item sem caminho entre crases, ignorado: {text}")
         return
+    if any(_looks_like_path(other) for other in CODE_RE.findall(text)[1:]):
+        scope.warnings.append(
+            f"item com mais de um caminho entre crases, só o primeiro é lido; ponha um por item: {text}"
+        )
     raw = code.group(1).strip()
     if raw.startswith("<") and raw.endswith(">"):
         scope.warnings.append(f"'{raw}' é um marcador do modelo, ainda não preenchido")
@@ -615,7 +637,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="TÍTULO",
-        help="lê só as listas da seção cujo título começa com este texto, até o título seguinte do mesmo nível ou acima; repita a opção para mais de uma seção",
+        help="lê só as listas da seção cujo título começa com este texto, até o título seguinte do mesmo nível ou acima; o texto precisa ser o começo de um título só, ou um título inteiro; repita a opção para mais de uma seção",
     )
     parser.add_argument("--repo", default=".", metavar="PASTA", help="pasta do repositório; o padrão é a pasta atual")
     parser.add_argument("--json", action="store_true", help="saída estruturada, para scripts e agentes")

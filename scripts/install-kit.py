@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 import fnmatch
 import hashlib
 import json
@@ -1588,38 +1589,85 @@ def _publish(src: Path, data: bytes, target: Path) -> None:
     """Grava num temporário da mesma pasta e publica com um link, que nunca sobrescreve.
 
     Assim o arquivo aparece inteiro ou não aparece, mesmo que o processo morra
-    no meio da cópia. Num sistema de arquivos sem esse tipo de link, grava
-    direto no destino, com O_EXCL.
+    no meio da cópia. O fsync leva o conteúdo ao disco antes de o nome aparecer.
+    Num sistema de arquivos sem esse tipo de link, publica com uma troca de nome
+    que também falha se o destino existir, ou bloqueia o arquivo (_write_exclusive).
     """
     descriptor, name = tempfile.mkstemp(prefix=TEMP_PREFIX, suffix=".tmp", dir=target.parent)
     temporary = Path(name)
     try:
         with open(descriptor, "wb") as handle:
             handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
         shutil.copymode(src, temporary)
         try:
             os.link(temporary, target)
         except FileExistsError:
             raise
         except OSError:
-            _write_exclusive(src, data, target)
+            _write_exclusive(temporary, target)
     finally:
         with contextlib.suppress(OSError):
             os.unlink(temporary)
 
 
-def _write_exclusive(src: Path, data: bytes, target: Path) -> None:
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-    flags |= getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(target, flags, 0o666)
+def _write_exclusive(temporary: Path, target: Path) -> None:
+    """Publica o temporário sem hard link: troca de nome que falha se o destino existir.
+
+    Gravar direto no destino deixaria um arquivo vazio ou parcial se o processo
+    morresse no meio, e conferir se o destino existe antes de um os.rename comum
+    abriria uma janela em que ele seria sobrescrito. Por isso, onde o sistema não
+    oferece a troca de nome sem substituir, o arquivo fica bloqueado.
+    """
     try:
-        with open(descriptor, "wb") as handle:
-            handle.write(data)
-        shutil.copymode(src, target)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(target)
+        _rename_no_replace(temporary, target)
+    except FileExistsError:
         raise
+    except OSError as exc:
+        if exc.errno not in (errno.EINVAL, errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP):
+            raise
+        raise _Blocked(
+            "o sistema de arquivos do projeto não aceita hard link nem troca de nome que recuse "
+            "sobrescrever, e sem um dos dois a cópia poderia ficar pela metade se fosse interrompida; "
+            "copie este arquivo do kit à mão ou instale com o projeto num disco que aceite hard link, "
+            "como APFS, ext4 ou NTFS"
+        ) from exc
+
+
+def _rename_no_replace(old: Path, new: Path) -> None:
+    """Troca o nome de old para new; sobe FileExistsError se new existir, mesmo link pendente.
+
+    No Windows, o os.rename já falha quando o destino existe. No macOS e no Linux,
+    ele substitui o destino, e a troca sem substituir só existe na libc:
+    renamex_np com RENAME_EXCL (macOS 10.12) e renameat2 com RENAME_NOREPLACE
+    (Linux 3.15, glibc 2.28). Onde ela falta, sobe OSError com ENOTSUP; o
+    sistema de arquivos que não a aceita responde ENOTSUP (exFAT no macOS) ou
+    EINVAL (Linux).
+    """
+    if os.name == "nt":
+        os.rename(old, new)
+        return
+    missing = "troca de nome sem substituir indisponível"
+    if sys.platform not in ("darwin", "linux"):
+        raise OSError(errno.ENOTSUP, missing, os.fspath(new))
+    try:
+        import ctypes
+
+        libc = ctypes.CDLL(None, use_errno=True)
+        native = libc.renamex_np if sys.platform == "darwin" else libc.renameat2
+    except (ImportError, OSError, AttributeError) as exc:
+        raise OSError(errno.ENOTSUP, missing, os.fspath(new)) from exc
+    if sys.platform == "darwin":
+        native.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+        arguments = (os.fsencode(old), os.fsencode(new), 0x4)  # RENAME_EXCL, de sys/stdio.h
+    else:
+        native.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+        # AT_FDCWD (-100) e RENAME_NOREPLACE (1), de fcntl.h e linux/fs.h
+        arguments = (-100, os.fsencode(old), -100, os.fsencode(new), 1)
+    if native(*arguments) != 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), os.fspath(new))
 
 
 def _default_mode() -> int:

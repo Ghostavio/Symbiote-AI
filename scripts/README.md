@@ -137,7 +137,7 @@ Cada arquivo aparece pelo nome, em uma destas situações:
 | fusão pendente | arquivo de instrução ou de configuração que o projeto já tem | fica como está; o `integrar` funde com a sua aprovação |
 | removido pelo projeto | o registro diz que o kit já instalou o arquivo, e o projeto o tirou | não volta |
 | saiu do kit | está no registro, e o kit não o instala mais, ou ele é de um adaptador que saiu da escolha | fica como está; o instalador nunca apaga |
-| bloqueado | o caminho passa por um link simbólico, por uma pasta `.git` ou pela pasta do kit, o lugar já tem algo que não é arquivo, o instalador não conseguiu ler o lugar ou o arquivo do kit, ou um dos dois mudou depois do plano | nada é gravado |
+| bloqueado | o caminho passa por um link simbólico, por uma pasta `.git` ou pela pasta do kit, o lugar já tem algo que não é arquivo, o instalador não conseguiu ler o lugar ou o arquivo do kit, um dos dois mudou depois do plano, ou o sistema de arquivos do projeto não permite publicar a cópia inteira sem risco de sobrescrever | nada é gravado |
 
 A fusão pendente vale para `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.claude/settings.json`, `.cursor/settings.json` e o `.gitignore` do projeto. Esses arquivos nunca são trocados, nem com `--atualizar`. Quando o registro mostra que o kit mudou um deles desde a instalação, o plano avisa no motivo.
 
@@ -204,7 +204,7 @@ O validador fica no kit porque confere a montagem do próprio kit. Num projeto q
 - Nunca apaga. Não existe opção de forçar. Sem `--atualizar`, nunca troca um arquivo que já existe no projeto; só o registro, que é do instalador, é regravado quando muda. Com `--atualizar`, troca só o arquivo que o projeto não mexeu, provado pelo registro ou pelo histórico do kit; na dúvida, o arquivo fica como conflito. Os arquivos da fusão pendente nunca são trocados.
 - Não toca na pasta `.git` do projeto, não copia arquivo `.env` e não mexe em manifesto de pacote do projeto (`package.json`, `pyproject.toml` e afins). No clone do kit, só lê.
 - Rodar de novo dá o mesmo resultado: o que foi copiado ou trocado aparece como igual, e o registro só é regravado quando muda.
-- Cada arquivo é gravado num temporário da mesma pasta e só então publicado, o novo com um link que nunca sobrescreve e o atualizável e o registro com uma troca de uma vez. Se o processo for morto no meio, o arquivo fica inteiro, antigo ou novo, ou não fica, e pode sobrar um `.install-kit-*.tmp`, que você apaga à mão. Com Ctrl-C, o instalador para, mostra o que já copiou ou trocou, grava isso no registro e sai com o código 130; rode de novo para terminar.
+- Cada arquivo é gravado num temporário da mesma pasta e só então publicado. O novo entra com um hard link ou, num sistema de arquivos sem hard link, com uma troca de nome que falha se o arquivo já existir. O atualizável e o registro entram com uma troca de uma vez. Se o processo for morto no meio, o arquivo fica inteiro, antigo ou novo, ou não fica, e pode sobrar um `.install-kit-*.tmp`, que você apaga à mão. Num sistema de arquivos sem hard link e sem a troca de nome que falha, como o exFAT no macOS, o arquivo novo fica bloqueado: copie à mão ou instale com o projeto num disco que aceite hard link. Com Ctrl-C, o instalador para, mostra o que já copiou ou trocou, grava isso no registro e sai com o código 130; rode de novo para terminar.
 - Não oferece escolha por ferramenta de IA. Todos os invólucros entram, e o `integrar` retira os que o time não usa, preservando os arquivos neutros que ficam em `.claude/`. Com registro, um invólucro retirado aparece como removido pelo projeto e não volta.
 
 ### Códigos de saída
@@ -259,11 +259,11 @@ O script lê o campo **Arquivos a criar/editar:** do [modelo de story](../templa
 - Uma pasta termina em `/` e cobre tudo dentro dela. Um item sem curinga também cobre o que fica abaixo dele, sem olhar o disco: vale para uma pasta listada sem a barra, mesmo que ela tenha sido apagada no ramo. Um item com curinga cobre só o que ele casa; para cobrir o que fica abaixo, termine-o em `/`.
 - `*` vale dentro de um trecho do caminho e não atravessa `/`, `?` vale um caractere e `**` vale qualquer número de pastas.
 - Os colchetes valem como texto: `app/[slug]/page.tsx`, a rota dinâmica de vários frameworks, é o próprio arquivo.
-- Só o primeiro trecho entre crases de cada item é o caminho. Um item sem crases, um marcador do modelo como `<caminho/do/arquivo>` e um caminho absoluto ou com `..` ficam de fora e aparecem nos avisos.
+- Só o primeiro trecho entre crases de cada item é o caminho. Se outro trecho do item parece um caminho, com `/` ou extensão e sem espaço, o script avisa. Um item sem crases, um marcador do modelo como `<caminho/do/arquivo>` e um caminho absoluto ou com `..` ficam de fora e aparecem nos avisos.
 - Só os itens do primeiro nível abaixo do campo trazem caminhos. Um subitem com crases fica de fora e aparece nos avisos.
 - Linhas em branco, linhas que continuam um item e blocos de código dentro da lista não a interrompem. A lista acaba no campo seguinte, num título ou num texto na indentação do campo. Se ainda houver itens indentados depois desse texto, o script avisa.
 - Um campo dentro de um bloco de código, como um exemplo, não é lido.
-- Num plano com várias listas, vale a união delas. Com `--secao <título>`, só valem as listas da seção cujo título começa com esse texto, até o título seguinte do mesmo nível ou acima. O título é a linha que começa com `#`; maiúsculas, espaços repetidos e os `#` do fim não contam, e `Task 1` não pega `Task 10`. Repita a opção para mais de uma seção. Uma seção que não existe é erro de uso.
+- Num plano com várias listas, vale a união delas. Com `--secao <título>`, só valem as listas da seção cujo título começa com esse texto, até o título seguinte do mesmo nível ou acima. O título é a linha que começa com `#`; maiúsculas, espaços repetidos e os `#` do fim não contam, e `Task 1` não pega `Task 10`. Se o texto é o começo de mais de um título, como `Task 1` diante de `Task 1: API` e `Task 1: UI`, é erro de uso, e o script lista esses títulos com a linha de cada um; passe um começo que só um deles tenha. O título inteiro vale mesmo quando é o começo de outro, como `Task 3` diante de `Task 3.1`. Repita a opção para mais de uma seção. Uma seção que não existe é erro de uso.
 - Maiúsculas e minúsculas contam. Os acentos valem nas duas formas do Unicode, compostos (NFC) ou decompostos (NFD), como alguns editores gravam.
 
 Se o arquivo não tem o campo, ou o campo não tem nenhum caminho entre crases, o script diz qual dos dois aconteceu e sai com o código 3.
@@ -292,7 +292,7 @@ Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista. Que
 | --- | --- |
 | 0 | nenhum arquivo mudado fora da lista; pode haver item da lista não tocado |
 | 1 | há arquivo mudado fora da lista |
-| 2 | erro de uso: story, pasta, base ou seção que não existe, pasta fora de um repositório git ou git indisponível |
+| 2 | erro de uso: story, pasta, base ou seção que não existe, seção que casa com mais de um título, pasta fora de um repositório git ou git indisponível |
 | 3 | a story (ou a seção pedida) não tem o campo, ou o campo não tem nenhum caminho entre crases |
 | 130 | interrompido com Ctrl-C |
 

@@ -30,9 +30,9 @@ Antes de iniciar a revisão, reúna:
    python3 scripts/check-scope.py <story ou plano> --base <base da fase>
    ```
 
-   Acrescente `--nao-commitados` quando a entrega ainda não foi commitada. Quando o arquivo é o plano, com as tasks de todas as fases, acrescente `--secao "<começo do título da task>"`, uma vez por task da fase. Sem essa opção, a checagem junta as listas de todas as tasks: não acusa um arquivo de outra fase e mostra os itens das fases seguintes como não tocados.
+   Acrescente `--nao-commitados` quando a entrega ainda não foi commitada. Quando o arquivo é o plano, com as tasks de todas as fases, acrescente `--secao "<começo do título da task>"`, uma vez por task da fase, com um começo que só o título dessa task tenha. Sem essa opção, a checagem junta as listas de todas as tasks: não acusa um arquivo de outra fase e mostra os itens das fases seguintes como não tocados.
 
-   O código 1 diz que há arquivo mudado fora da lista, e o 3, que a story ou a seção não tem a lista. Nos dois casos a revisão segue. O código 2 é erro de uso, como uma base ou uma seção que não existe: corrija o comando e rode de novo. A checagem só informa e não muda nada. Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista, e quem decide é a pessoa: leve a saída ao relato, sem mudar a lista nem desfazer a mudança por conta própria. Os detalhes estão em [`scripts/README.md`](../scripts/README.md#checagem-de-escopo-check-scopepy).
+   O código 1 diz que há arquivo mudado fora da lista, e o 3, que a story ou a seção não tem a lista. Nos dois casos a revisão segue. O código 2 é erro de uso, como uma base ou uma seção que não existe, ou uma seção que casa com mais de um título: corrija o comando e rode de novo. A checagem só informa e não muda nada. Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista, e quem decide é a pessoa: leve a saída ao relato, sem mudar a lista nem desfazer a mudança por conta própria. Os detalhes estão em [`scripts/README.md`](../scripts/README.md#checagem-de-escopo-check-scopepy).
 
 ### Step 2: Executar a revisão
 

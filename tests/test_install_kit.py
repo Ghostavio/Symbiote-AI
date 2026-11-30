@@ -288,14 +288,21 @@ class ApplyTests(unittest.TestCase):
 
 # Roda o instalador e mata o processo, sem limpeza, logo depois de criar o
 # n-ésimo arquivo, como um kill ou uma queda de energia no meio da cópia.
+# Com um quarto argumento, o sistema de arquivos não aceita hard link.
 KILL_SCRIPT = """\
-import importlib.util, os, sys
+import errno, importlib.util, os, sys
 spec = importlib.util.spec_from_file_location("instalador", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 sys.modules["instalador"] = module
 spec.loader.exec_module(module)
 real_open = os.open
 created = [0]
+
+def no_hard_links(*args, **kwargs):
+    raise OSError(errno.EOPNOTSUPP, "Operation not supported")
+
+if len(sys.argv) > 4:
+    os.link = no_hard_links
 
 def open_then_die(path, flags, *args, **kwargs):
     descriptor = real_open(path, flags, *args, **kwargs)
@@ -323,14 +330,14 @@ class InterruptionTests(unittest.TestCase):
 
         return mock.patch.object(installer, "_write_new_file", write)
 
-    def test_killed_install_never_leaves_a_partial_kit_file(self):
+    def kill_and_check(self, *args):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "projeto"
             dest.mkdir()
             script = Path(tmp) / "morre.py"
             script.write_text(KILL_SCRIPT, encoding="utf-8")
             result = subprocess.run(
-                [sys.executable, "-B", str(script), str(INSTALLER_PATH), str(dest), "10"],
+                [sys.executable, "-B", str(script), str(INSTALLER_PATH), str(dest), *args],
                 capture_output=True,
                 check=False,
             )
@@ -342,6 +349,16 @@ class InterruptionTests(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), (REPO_ROOT / rel).read_bytes(), rel)
             code, out, _ = run_cli(str(dest), "--aplicar")
             self.assertEqual(code, installer.EXIT_OK, out)
+
+    def test_killed_install_never_leaves_a_partial_kit_file(self):
+        self.kill_and_check("10")
+
+    def test_killed_install_without_hard_links_never_leaves_a_partial_kit_file(self):
+        # Morre logo depois de criar um arquivo, num ponto par e num ímpar da contagem,
+        # para cair tanto no temporário quanto em qualquer arquivo criado com o nome definitivo.
+        for kill_at in ("10", "11"):
+            with self.subTest(kill_at=kill_at):
+                self.kill_and_check(kill_at, "sem-hard-link")
 
     def test_ctrl_c_during_apply_reports_what_was_copied(self):
         for as_json in (True, False):
@@ -394,19 +411,78 @@ class InterruptionTests(unittest.TestCase):
             )
             self.assertEqual(list(dest.rglob(".install-kit-*")), [])
 
+    def test_without_hard_links_or_a_rename_that_refuses_to_overwrite_the_file_is_blocked(self):
+        def no_hard_links(*args, **kwargs):
+            raise OSError(errno.EOPNOTSUPP, "Operation not supported")
+
+        # ENOTSUP: a troca de nome sem substituir não existe aqui (exFAT no macOS);
+        # EINVAL: o sistema de arquivos não aceita a opção (Linux).
+        for err in (errno.ENOTSUP, errno.EINVAL):
+            with self.subTest(errno=errno.errorcode[err]), tempfile.TemporaryDirectory() as tmp:
+                dest = Path(tmp)
+                unsupported = mock.Mock(side_effect=OSError(err, os.strerror(err)))
+                with mock.patch("os.link", no_hard_links), mock.patch.object(
+                    installer, "_rename_no_replace", unsupported
+                ):
+                    code, out, _ = run_cli(str(dest), "--aplicar")
+                self.assertEqual(code, installer.EXIT_PENDING, out)
+                self.assertIn("Resumo: copiados 0,", out)
+                self.assertIn("não aceita hard link nem troca de nome que recuse sobrescrever", out)
+                self.assertIn("copie este arquivo do kit à mão", out)
+                self.assertEqual([p for p in dest.rglob("*") if not p.is_dir()], [])
+
+    def test_other_rename_failures_are_reported_as_write_failures(self):
+        def no_hard_links(*args, **kwargs):
+            raise OSError(errno.EOPNOTSUPP, "Operation not supported")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            failing = mock.Mock(side_effect=OSError(errno.EIO, "falha simulada"))
+            with mock.patch("os.link", no_hard_links), mock.patch.object(installer, "_rename_no_replace", failing):
+                code, out, _ = run_cli(str(dest), "--aplicar")
+            self.assertEqual(code, installer.EXIT_PENDING, out)
+            self.assertIn("falha ao gravar: falha simulada", out)
+            self.assertEqual([p for p in dest.rglob("*") if not p.is_dir()], [])
+
+    def test_rename_without_replace_never_overwrites(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "a.tmp").write_bytes(b"do kit\n")
+            try:
+                installer._rename_no_replace(folder / "a.tmp", folder / "novo.md")
+            except OSError as exc:
+                if exc.errno == errno.ENOTSUP:
+                    self.skipTest(f"troca de nome sem substituir indisponível aqui: {exc}")
+                raise
+            self.assertEqual((folder / "novo.md").read_bytes(), b"do kit\n")
+            self.assertFalse(os.path.lexists(folder / "a.tmp"))
+
+            (folder / "b.tmp").write_bytes(b"do kit\n")
+            (folder / "existe.md").write_bytes(b"do projeto\n")
+            with self.assertRaises(FileExistsError):
+                installer._rename_no_replace(folder / "b.tmp", folder / "existe.md")
+            self.assertEqual((folder / "existe.md").read_bytes(), b"do projeto\n")
+
+            missing = folder / "nao-existe.md"
+            try_symlink(folder / "link.md", missing)
+            with self.assertRaises(FileExistsError):
+                installer._rename_no_replace(folder / "b.tmp", folder / "link.md")
+            self.assertTrue((folder / "link.md").is_symlink())
+            self.assertFalse(missing.exists())
+            self.assertEqual((folder / "b.tmp").read_bytes(), b"do kit\n")
+
     def test_failed_copy_leaves_no_partial_file(self):
         real = shutil.copymode
         failing = REPO_ROOT / "processes" / "simbiose.md"
 
         def copymode(src, dst, *args, **kwargs):
-            # Com hard link, a falha vem no temporário; sem hard link, na gravação direta.
-            on_temporary = Path(dst).name.startswith(".install-kit-")
-            if Path(src) == failing and on_temporary == hard_links:
+            # Com e sem hard link, a falha vem no temporário, antes de o arquivo ser publicado.
+            if Path(src) == failing:
+                self.assertTrue(Path(dst).name.startswith(".install-kit-"), dst)
                 raise OSError(errno.EIO, "falha simulada")
             return real(src, dst, *args, **kwargs)
 
         for name, mode in filesystem_modes():
-            hard_links = name == "com hard link"
             with self.subTest(mode=name), tempfile.TemporaryDirectory() as tmp:
                 dest = Path(tmp)
                 with mode, mock.patch("shutil.copymode", copymode):

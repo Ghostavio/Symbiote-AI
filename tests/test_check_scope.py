@@ -155,6 +155,19 @@ class ParseTests(unittest.TestCase):
         text = "- **Arquivos a criar/editar:**\n  - `src/a.py`: segue o padrão de `src/b.py`\n"
         self.assertEqual(checker.parse_scope_list(text).entries, ["src/a.py"])
 
+    def test_another_path_in_the_same_item_is_not_read_and_gets_a_warning(self):
+        text = (
+            "- **Arquivos a criar/editar:**\n"
+            "  - `src/a.py` e `README.md`\n"
+            "  - `src/c.py`, rodado com `--forca` e `npm run build`\n"
+        )
+        parsed = checker.parse_scope_list(text)
+        self.assertEqual(parsed.entries, ["src/a.py", "src/c.py"])
+        # Um trecho sem barra nem extensão, como uma opção ou um comando, não é caminho.
+        self.assertEqual(len(parsed.warnings), 1)
+        self.assertIn("só o primeiro é lido", parsed.warnings[0])
+        self.assertIn("README.md", parsed.warnings[0])
+
     def test_item_without_backticks_is_ignored_with_a_warning(self):
         text = "- **Arquivos a criar/editar:**\n  - `src/a.py`\n  - criar o serviço de pedidos\n"
         parsed = checker.parse_scope_list(text)
@@ -342,6 +355,50 @@ class SectionTests(unittest.TestCase):
         self.assertIn("plano.md", str(caught.exception))
         with self.assertRaises(checker.UsageError):
             checker.select_sections(PLAN, ["  "], "plano.md")
+
+    def test_a_beginning_shared_by_several_titles_is_a_usage_error(self):
+        text = (
+            "# Plano\n\n## Task 1: API\n- **Arquivos a criar/editar:**\n  - `src/api.py`\n\n"
+            "## Task 1: UI\n- **Arquivos a criar/editar:**\n  - `src/ui.py`\n"
+        )
+        with self.assertRaises(checker.UsageError) as caught:
+            checker.select_sections(text, ["Task 1"], "plano.md")
+        self.assertIn("'Task 1: API' (linha 3)", str(caught.exception))
+        self.assertIn("'Task 1: UI' (linha 7)", str(caught.exception))
+
+        def entries(*titles):
+            return checker.parse_scope_list(checker.select_sections(text, list(titles), "plano.md")).entries
+
+        # Um começo que só um título tem escolhe uma seção; repetir a opção junta as duas de propósito.
+        self.assertEqual(entries("Task 1: API"), ["src/api.py"])
+        self.assertEqual(entries("Task 1: UI", "Task 1: API"), ["src/api.py", "src/ui.py"])
+
+    def test_the_whole_title_picks_its_section_even_when_it_begins_another_title(self):
+        text = (
+            "## Task 3\n- **Arquivos a criar/editar:**\n  - `src/a.py`\n\n"
+            "## Task 3.1\n- **Arquivos a criar/editar:**\n  - `src/b.py`\n"
+        )
+        selected = checker.select_sections(text, ["task 3"], "plano.md")
+        self.assertEqual(checker.parse_scope_list(selected).entries, ["src/a.py"])
+
+    def test_an_ambiguous_section_does_not_accept_a_file_of_the_other_task(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, _ = repo_with_branch(tmp)
+            plan = Path(tmp) / "plano.md"
+            plan.write_text(
+                "# Plano\n\n## Task 1: API\n- **Arquivos a criar/editar:**\n"
+                "  - `src/pedidos/cancelar.py`\n  - `src/pedidos/testes/`\n\n"
+                "## Task 1: UI\n- **Arquivos a criar/editar:**\n  - `src/outro.py`\n",
+                encoding="utf-8",
+            )
+            code, out, err = run_cli(str(plan), "--base", "main", "--repo", str(repo.root), "--secao", "Task 1", "--json")
+            self.assertEqual(code, checker.EXIT_ERROR)
+            self.assertIn("'Task 1: UI'", json.loads(out)["erro"])
+            self.assertIn("'Task 1: API'", err)
+
+            code, out, _ = run_cli(str(plan), "--base", "main", "--repo", str(repo.root), "--secao", "Task 1: API", "--json")
+            self.assertEqual(code, checker.EXIT_OUT_OF_SCOPE)
+            self.assertEqual(json.loads(out)["fora_da_lista"], ["src/outro.py"])
 
 
     def test_section_option_reads_only_the_chosen_tasks(self):
