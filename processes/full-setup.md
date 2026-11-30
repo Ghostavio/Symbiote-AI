@@ -5,7 +5,7 @@ description: "Use quando o usuário precisar preparar uma máquina nova para o p
 
 # Full Setup: Ambiente de Desenvolvimento
 
-Prepara a máquina para o fluxo do kit: ferramentas do sistema, plugins da ferramenta de IA e as integrações que o projeto declarou. O setup roda só o que o projeto usa. Board, análise estática, registro de horas e destino da documentação seguem o [contrato de integrações por capacidade](../docs/integracoes.md).
+Prepara a máquina para o fluxo do kit: ferramentas do sistema, plugins da ferramenta de IA e as integrações que o projeto declarou. O setup roda só o que o projeto usa. Host Git, board, análise estática, registro de horas e destino da documentação seguem o [contrato de integrações por capacidade](../docs/integracoes.md).
 
 ## Hard Gate
 
@@ -32,7 +32,7 @@ Ferramentas do sistema (gh, fzf, etc.)
 Plugins da ferramenta de IA
        |
        v
-Integrações declaradas: board, análise estática, horas, documentação
+Integrações declaradas: host Git, board, análise estática, horas, documentação
        |
        v
 Ferramentas opcionais de produtividade (padrão: nenhuma)
@@ -45,26 +45,33 @@ Verificação final
 
 ### Passo 1: Ler o que o projeto declarou
 
-Leia `.claude/PROJECT_REFERENCE.md`, nas seções **Integrações por Capacidade**, **Board e Fluxo de Trabalho** e **Registro de Horas**, e a linha **Linting / Formatação** do **Stack Tecnológico**. Essas seções são preenchidas pela skill `simbiose` a partir do [modelo da referência do projeto](../templates/project-reference.template.md).
+Leia `.claude/PROJECT_REFERENCE.md`, nas seções **Integrações por Capacidade**, **Board e Fluxo de Trabalho** e **Registro de Horas**, e a linha **Linting / Formatação** do **Stack Tecnológico**. A skill `simbiose` preenche parte dessas seções a partir do [modelo da referência do projeto](../templates/project-reference.template.md). O que faltar é perguntado aqui ou pelos processos que usam o campo (ex.: `create-work-item` e `timesync`).
 
-Monte a lista de provedores por capacidade: board, análise estática, registro de horas e documentação. Uma capacidade pode ter um provedor, mais de um (ex.: 7pace e Clockify) ou nenhum.
+Se a referência não existir, avise o usuário e sugira rodar a skill `simbiose` antes. Se ele preferir seguir, faça as perguntas abaixo e use as respostas só nesta execução. Não crie a referência só com essa seção.
+
+Monte a lista de provedores por capacidade: host Git, board, análise estática, registro de horas e documentação. Uma capacidade pode ter um provedor, mais de um (ex.: 7pace e Clockify) ou nenhum. O CI roda no serviço do projeto e não tem passo neste setup. Quando o CI é do próprio host Git (ex.: GitHub Actions), a consulta de checks usa o mesmo conector ou a mesma CLI.
 
 Se a referência ainda for o modelo sem preencher, ou se uma capacidade não estiver declarada, pergunte ao usuário. Faça uma pergunta por vez:
 
-1. Qual board o projeto usa? (Azure DevOps, Jira, GitHub Projects, outro ou nenhum)
-2. Além do linter local, o projeto usa uma análise centralizada? (SonarQube, outra ou nenhuma)
-3. Onde o time registra horas? (7pace, Clockify, outro ou nenhum)
-4. Onde fica a documentação de processo? (repositório, Confluence, Outline, Notion ou outro)
+1. Onde fica o repositório do código? (GitHub, GitLab, Azure Repos, Bitbucket ou outro)
+2. Qual board o projeto usa? (Azure DevOps, Jira, GitHub Projects ou GitHub Issues, outro ou nenhum)
+3. Além do linter local, o projeto usa uma análise centralizada? (SonarQube, outra ou nenhuma)
+4. Onde o time registra horas? (7pace, Clockify, outro ou nenhum)
+5. Onde fica a documentação de processo? (repositório, Confluence, Outline, Notion ou outro)
 
-Não deduza o provedor pelos exemplos do kit. Os processos usam Azure DevOps, SonarQube e 7pace como ilustração, não como padrão. Ofereça registrar as respostas na seção **Integrações por Capacidade** da referência do projeto, para que a próxima máquina não repita as perguntas. Grave só com a confirmação do usuário.
+Não deduza o provedor pelos exemplos do kit. Os processos usam Azure DevOps, SonarQube e 7pace como ilustração, não como padrão. Quando a referência existir, ofereça registrar as respostas na seção **Integrações por Capacidade**, para que a próxima máquina não repita as perguntas. Grave só com a confirmação do usuário.
 
 Use a tabela abaixo para decidir o que o Passo 5 vai rodar:
 
 | Capacidade | Provedor declarado | O que rodar no Passo 5 |
 | --- | --- | --- |
+| Host Git | GitHub | `gh` (Passo 3), autenticado no GitHub |
+| Host Git | GitLab | CLI `glab` (Passo 3), autenticada no GitLab |
+| Host Git | Azure Repos | Skill `setup-azure-mcp`, que também cobre repositórios e PRs |
+| Host Git | Bitbucket ou outro | Nenhum setup no kit. Siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre a alternativa |
 | Board | Azure DevOps | Skill `setup-azure-mcp` |
 | Board | Jira | Skill `setup-jira` |
-| Board | GitHub Projects | `gh` (Passo 3), autenticado no GitHub |
+| Board | GitHub Projects ou GitHub Issues | `gh` (Passo 3), autenticado no GitHub |
 | Board | Outro (ex.: Linear, GitLab, Trello) | Nenhum setup no kit. Siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre a alternativa |
 | Board | Nenhum | Nada. O trabalho segue pelo diário local |
 | Análise estática | Linter local da stack | Nada a instalar aqui. Confira o comando de lint na referência do projeto |
@@ -124,13 +131,15 @@ Apresentar ao usuário a lista de ferramentas recomendadas e perguntar quais des
 >
 > | Ferramenta | Descrição | Status |
 > |------------|-----------|--------|
-> | `gh` | GitHub CLI: PRs, issues, code review e GitHub Projects (quando o host Git ou o board for GitHub) | [instalado/não instalado] |
+> | `gh` | GitHub CLI: PRs, issues, code review e GitHub Projects (quando o host Git ou o board declarado no Passo 1 for GitHub) | [instalado/não instalado] |
 > | `fzf` | Fuzzy finder: busca rápida em arquivos e histórico | [instalado/não instalado] |
 > | `jq` | Processador JSON: útil para scripts e debugging de API | [instalado/não instalado] |
 > | `tsx` | TypeScript executor: útil para MCP servers locais | [instalado/não instalado] |
 > | `docker` | Container runtime: só quando o projeto declarar SonarQube | [instalado/não instalado] |
 >
 > Quais você gostaria de instalar? (ex: "todas", "gh e fzf", "nenhuma")
+
+Quando o host Git for GitLab, inclua na lista a CLI `glab`. O kit não traz o comando de instalação dela: siga a [instalação do `glab`](https://gitlab.com/gitlab-org/cli/#installation), que traz o comando de cada sistema.
 
 Para cada ferramenta que o usuário aceitar, instalar com o gerenciador detectado:
 
@@ -252,14 +261,21 @@ Após instalar/configurar, informar:
 
 Rode, na ordem abaixo, só os itens que o Passo 1 marcou. Para os demais, anote "não usado" no resumo.
 
-#### 5.1 Board
+#### 5.1 Host Git
+
+- **GitHub:** confirme o login com `gh auth status`. Sem login, rode `gh auth login`.
+- **GitLab:** confirme o login com `glab auth status`. Sem login, rode `glab auth login`.
+- **Azure Repos:** invoque a skill `setup-azure-mcp`. Se o board também for Azure DevOps, rode a skill uma vez só, no item 5.2.
+- **Bitbucket ou outro:** siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre na referência do projeto o caminho disponível (MCP, CLI, API ou operação manual).
+
+#### 5.2 Board
 
 - **Azure DevOps:** invoque a skill `setup-azure-mcp`. Ela configura o MCP do Azure DevOps na ferramenta de IA em uso, conforme o guia oficial, autentica pelo navegador e testa a conexão.
 - **Jira:** invoque a skill `setup-jira`.
-- **GitHub Projects:** confirme o login com `gh auth status`. Os comandos `gh project` exigem o escopo `project` no token; para adicioná-lo, rode `gh auth refresh -s project`. Teste com uma consulta de leitura ao Project do time.
+- **GitHub Projects ou GitHub Issues:** confirme o login com `gh auth status`. Para Projects, os comandos `gh project` exigem o escopo `project` no token; para adicioná-lo, rode `gh auth refresh -s project`. Teste com uma consulta de leitura ao Project ou às issues do time (ex.: `gh issue list`).
 - **Outro board:** siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre na referência do projeto o caminho disponível (MCP, CLI, API ou operação manual).
 
-#### 5.2 Análise estática
+#### 5.3 Análise estática
 
 A análise estática local vale para qualquer projeto e não depende do SonarQube. Confira o comando de lint registrado na referência do projeto. Em JavaScript e TypeScript com ESLint, o [`phase-code-review`](phase-code-review.md) recomenda o `eslint-plugin-sonarjs` (passo 8). Não instale dependências do projeto neste setup sem pedido do usuário.
 
@@ -281,7 +297,7 @@ Seguir o fluxo da skill `setup-sonarqube-mcp` (gerar token, configurar MCP com D
 
 Opcional: o hook que bloqueia a leitura de arquivos com segredos não vem no kit. Quem quiser roda, no próprio projeto, o comando de integração do CLI `sonar` (ver a seção "Opcional: hook de segredos do CLI `sonar`" no `setup-sonarqube-mcp`).
 
-#### 5.3 Registro de horas
+#### 5.4 Registro de horas
 
 - **7pace:** Seguir o fluxo da skill `setup-7pace` (gerar token, guardar o token fora do contexto da IA e exportar `SEVENPACE_API_TOKEN` e `SEVENPACE_BASE_URL`, testar criação/deleção de worklog).
 - **Clockify:** siga a [integração Clockify](../.claude/integrations/timetracking/README.md).
@@ -290,7 +306,7 @@ Opcional: o hook que bloqueia a leitura de arquivos com segredos não vem no kit
 
 Jornada, rituais, tipos de atividade e horas faturáveis não fazem parte do setup. O [`timesync`](timesync.md) lê esses valores da referência do projeto.
 
-#### 5.4 Documentação
+#### 5.5 Documentação
 
 - **Repositório:** nada a configurar.
 - **Confluence, Outline ou Notion:** invoque a skill `docs-target`.
@@ -361,6 +377,7 @@ Apresentar resumo do que foi configurado:
 > | **Superpowers** (multi-plataforma) | | [OK / não instalado] |
 > | **Playwright MCP / plugin** | | [OK / não instalado] |
 > | **Language server da stack** | | [OK / não instalado] |
+> | **Host Git** | [provedor] | [OK / pulado] |
 > | **Board** | [provedor ou nenhum] | [OK / pulado / não usado] |
 > | **Análise estática** | [linter local e, quando declarado, SonarQube] | [OK / pulado] |
 > | **Registro de horas** | [provedores ou nenhum] | [OK / pulado / não usado] |
