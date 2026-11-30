@@ -4,9 +4,82 @@
 
 ![Symbiote-AI visual identity. Black ferrofluid wraps around a faceted core, and the negative space between them suggests an S in the flat mark.](docs/brand/symbiote-ai.png)
 
-Symbiote-AI integrates into new or existing projects and amplifies what your team already does with AI-assisted development. The kit provides portable procedures to start work, gather requirements, write specifications, review code, sync time entries, and track tasks on your board. It works natively with **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor**, and **VSCode + Copilot**.
+Symbiote-AI is a kit for teams that build software with AI agents. It gets the agent to handle the work around the code too: working out requirements with you, documenting, reviewing, testing, keeping the board and hours current, and opening the pull request, always within your team's automation rules.
+
+It works with new or existing projects, natively with **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor**, and **VSCode + Copilot**, and uses [Superpowers](https://github.com/obra/superpowers), a skills pack you install separately. The full flow uses considerably more tokens than asking for the code directly ([cost](#what-it-costs-in-tokens)). Start with [Try it](#try-it).
 
 > The kit is a set of Markdown procedures that the agent reads and follows, with thin wrappers for each AI tool, a consistency validator, and helper scripts. The core is **stack-neutral**, project-specific values use **placeholders** (`<...>`), technology specializations live as **optional adapters** under [`adapters/`](i18n/en/adapters.md), and **`pt-BR`** is kept as the single canonical language in `processes/` while `simbiose` configures your project's target language (`en`, `pt-BR`, `es`, etc.) for UI, docs, and commits.
+
+## What your team gets
+
+- **"Done" backed by evidence.** Ever had an agent call it done, only to watch it fail in testing? Here every phase is reviewed and tested, and the agent shows what it checked and what it couldn't.
+- **Requirements before code.** Spec, design, and plan are written down, and a reader without the conversation history reviews the spec.
+- **A record of the work.** Journal, bug-flow post-mortems, final report, and lessons learned capture why things were decided.
+- **Board and hours kept current.** When the project uses them, the agent looks after both at each phase, under your team's automation policy.
+
+## From request to pull request
+
+You only call `start-workflow` (`/start-workflow` in Claude Code); it brings in the other skills. Linked procedures are in Portuguese; your agent still works in your project's language.
+
+```mermaid
+flowchart TD
+    request["Your request"]
+    kind{"What kind of work?"}
+    express["Express Flow<br/>implemented and verified in the same session"]
+    bug["Reproduce, fix with a test<br/>and write a post-mortem"]
+    spec["Spec, technical design and plan<br/>built from your answers"]
+    subgraph phases["For each phase of the plan"]
+        direction LR
+        impl["Implement"] --> review["Review and test"] --> journal["Journal, board and hours"]
+    end
+    polish["Polish<br/>in a new session"]
+    pr["Pull request and board item<br/>per team policy"]
+    request --> kind
+    kind -->|"small change"| express
+    kind -->|"bug"| bug
+    kind -->|"new feature"| spec
+    kind -->|"refactor or tests"| phases
+    spec --> phases
+    phases --> pr
+    phases -.->|"optional"| polish
+    polish --> pr
+    bug --> pr
+    express -.->|"if there is a PR"| pr
+```
+
+1. **Pick the flow.** [`start-workflow`](processes/start-workflow.md) works out the kind of work with you. A small, low-risk change takes the Express Flow.
+2. **Link the task to the board.** [`create-work-item`](processes/create-work-item.md) links an existing item, creates one, or skips it.
+3. **Specify with you.** For a new feature, [`spec-builder`](processes/spec-builder.md) builds the spec question by question. For a bug, the agent reproduces it, fixes it with a test, and writes a post-mortem.
+4. **Plan.** The agent studies the codebase (discovery), talks through decisions with you (brainstorm), and writes the technical design and a [phased plan](docs/workflow.md#3-etapas-do-processo).
+5. **Build in phases.** [Subagents](docs/workflow.md#4-implementação-com-subagentes), when the tool has them, implement the tasks, in parallel where possible. The agent updates the journal at each phase.
+6. **Review each phase.** [`phase-code-review`](processes/phase-code-review.md) runs lint and tests, fixes what is in scope, and brings you the rest. On web projects with the Playwright MCP, the agent checks changes that show on screen in the browser.
+7. **Polish, if you want.** In a new session, the agent picks up what the final report left open ([Follow-up / Polish](processes/start-workflow.md#fluxo-c-follow-up--polimento)).
+8. **Open the PR.** The agent opens it with the item link. If the project tracks time, [`timesync`](processes/timesync.md) logs any missing hours.
+
+By default, the agent checks with you before commits, pushes, PRs, and time entries, and leaves merges, deploys, deletions, and item state changes to you. Your team sets this in the project's [automation policy](templates/project-reference.template.md#política-de-automação).
+
+## What it costs in tokens
+
+Specs, designs, plans, and per-phase reviews and tests use considerably more tokens than asking for the code directly. The kit does not measure or log it.
+
+To manage the cost:
+
+- **Express Flow** for small, low-risk changes that are easy to undo ([how to choose](processes/start-workflow.md#express-vs-completo--como-escolher)).
+- **Effort per task:** `low` for mechanical work, `high` or `max` only when risk justifies it ([Step 1.5](processes/start-workflow.md#passo-15--esforço-e-seleção-de-modelo)).
+- **Independent review** only for high-impact work ([`phase-code-review`](processes/phase-code-review.md)).
+- **Optional polish**, only when something is missing ([Follow-up / Polish](processes/start-workflow.md#fluxo-c-follow-up--polimento)).
+- **`ultracode`**, opt-in and Claude Code only, uses far more tokens ([`start-workflow`](processes/start-workflow.md#claude-code--sugerir-ultracode-em-alta-complexidade)).
+
+The procedures also steer the agent to save tokens ([`docs/workflow.md`](docs/workflow.md#92-trade-off-de-tokens)).
+
+## Try it
+
+1. Clone the kit: `git clone https://github.com/Ghostavio/Symbiote-AI.git`.
+2. Open the tool in the kit folder and call the `simbiose` skill (`/simbiose` in Claude Code) with your project's path. It shows the plan and writes only after you approve it.
+3. Open the tool in your project and start with a small change: "Use `start-workflow` in the Express Flow to [change]". The Express Flow runs without credentials, MCPs, or global setup.
+4. For the full flows, install Superpowers in your AI tool, since they use its skills. In Claude Code, run `/plugin install superpowers@claude-plugins-official`. For other tools, see [`full-setup`](processes/full-setup.md).
+
+The full walkthrough, with the installer and the integrations, is in [Getting started](#getting-started).
 
 ## Philosophy (why this is portable)
 

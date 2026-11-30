@@ -4,9 +4,82 @@
 
 ![Identidade visual do Symbiote-AI. Ferrofluido preto envolve um núcleo facetado, e os espaços entre os dois sugerem um S na versão plana.](docs/brand/symbiote-ai.png)
 
-O Symbiote-AI se integra a projetos novos ou existentes e amplia o que a equipe já faz com desenvolvimento assistido por IA. O kit oferece processos portáteis para iniciar trabalho, levantar requisitos, escrever especificações, revisar código, sincronizar horas e acompanhar tarefas no board. Funciona nativamente com **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor** e **VSCode + Copilot**.
+O Symbiote-AI é um kit para equipes que programam com agentes de IA. Ele faz o agente cuidar também do que fica em volta do código: levantar requisitos com você, documentar, revisar, testar, manter o board e as horas em dia e abrir o PR, sempre pelas regras de automação da sua equipe.
+
+Funciona em projetos novos ou existentes, nativamente com **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor** e **VSCode + Copilot**, e usa o [Superpowers](https://github.com/obra/superpowers), um pacote de skills instalado à parte. O fluxo completo gasta bem mais tokens do que pedir o código direto ([custo](#quanto-custa-em-tokens)). Para testar, vá a [Experimente](#experimente).
 
 > O kit é um conjunto de processos em Markdown que o agente lê e segue, com invólucros finos para cada ferramenta de IA, um validador de consistência e scripts de apoio. O core é **neutro de stack**, os dados específicos de projeto usam **placeholders** (`<...>`) e especializações por tecnologia vivem como **adaptadores opcionais** em [`adapters/`](adapters/README.md).
+
+## O que a equipe ganha
+
+- **"Pronto" com evidência.** O agente diz que terminou e, no teste, não funciona? Aqui cada fase passa por revisão e testes, e o agente mostra o que verificou e o que não pôde verificar.
+- **Requisitos antes do código.** Spec, design e plano ficam escritos, e um leitor sem o histórico da conversa revisa a spec.
+- **Histórico do trabalho.** Diário, post-mortem do fluxo de bug, relatório final e aprendizados guardam o porquê das decisões.
+- **Board e horas em dia.** Quando o projeto usa, o agente cuida dos dois a cada fase, pela política de automação da equipe.
+
+## Do pedido ao PR
+
+Você chama só a skill `start-workflow` (`/start-workflow` no Claude Code), e ela aciona as outras.
+
+```mermaid
+flowchart TD
+    pedido["Seu pedido"]
+    tipo{"Que tipo de trabalho?"}
+    express["Fluxo Express<br/>feito e verificado na própria sessão"]
+    bug["Reproduzir, corrigir com teste<br/>e escrever post-mortem"]
+    spec["Spec, design técnico e plano<br/>feitos com as suas respostas"]
+    subgraph fases["Para cada fase do plano"]
+        direction LR
+        impl["Implementar"] --> revisar["Revisar e testar"] --> registro["Diário, board e horas"]
+    end
+    polir["Polimento<br/>em nova sessão"]
+    pr["PR e item no board<br/>pela política da equipe"]
+    pedido --> tipo
+    tipo -->|"mudança pequena"| express
+    tipo -->|"bug"| bug
+    tipo -->|"feature nova"| spec
+    tipo -->|"refatoração ou testes"| fases
+    spec --> fases
+    fases --> pr
+    fases -.->|"opcional"| polir
+    polir --> pr
+    bug --> pr
+    express -.->|"se houver PR"| pr
+```
+
+1. **Escolher o fluxo.** O [`start-workflow`](processes/start-workflow.md) define com você o tipo de trabalho. Mudança pequena e de baixo risco vai pelo Fluxo Express.
+2. **Ligar a tarefa ao board.** O [`create-work-item`](processes/create-work-item.md) vincula um item existente, cria um novo ou segue sem item.
+3. **Especificar com você.** Numa feature nova, o [`spec-builder`](processes/spec-builder.md) monta a spec, uma pergunta por vez. Num bug, o agente reproduz o problema, corrige com teste e escreve o post-mortem.
+4. **Planejar.** O agente estuda o código (discovery), discute decisões com você (brainstorm) e escreve o design técnico e o [plano em fases](docs/workflow.md#3-etapas-do-processo).
+5. **Implementar em fases.** [Subagentes](docs/workflow.md#4-implementação-com-subagentes), quando a ferramenta tem, implementam as tarefas, em paralelo quando possível. O agente atualiza o diário a cada fase.
+6. **Revisar cada fase.** O [`phase-code-review`](processes/phase-code-review.md) roda lint e testes, corrige o que está no escopo e traz o resto para você. Em projeto web com o Playwright MCP, o agente confere no navegador as mudanças que aparecem na tela.
+7. **Polir, se você quiser.** Numa sessão nova, o agente retoma o que o relatório final deixou pendente ([Follow-up / Polimento](processes/start-workflow.md#fluxo-c-follow-up--polimento)).
+8. **Abrir o PR.** O agente abre o PR com o link do item. Se o projeto registra horas, o [`timesync`](processes/timesync.md) lança as que faltam.
+
+Por padrão, o agente pede confirmação antes de commit, push, PR e lançamento de horas, e deixa com você mesclar, publicar, apagar e mudar o estado dos itens. A equipe ajusta isso na [política de automação](templates/project-reference.template.md#política-de-automação) do projeto.
+
+## Quanto custa em tokens
+
+Escrever spec, design e plano, e revisar e testar cada fase, gasta bem mais tokens do que pedir o código direto. O kit não mede nem registra esse consumo.
+
+Para dosar o gasto:
+
+- **Fluxo Express** para mudança pequena, de baixo risco e fácil de reverter ([como escolher](processes/start-workflow.md#express-vs-completo--como-escolher)).
+- **Esforço pela tarefa:** `low` no trabalho mecânico, `high` ou `max` só quando o risco justifica ([Passo 1.5](processes/start-workflow.md#passo-15--esforço-e-seleção-de-modelo)).
+- **Revisão independente** só no que tem alto impacto ([`phase-code-review`](processes/phase-code-review.md)).
+- **Polimento** opcional, só quando faltar algo ([Follow-up / Polimento](processes/start-workflow.md#fluxo-c-follow-up--polimento)).
+- **`ultracode`**, opcional e só no Claude Code, gasta muito mais tokens ([`start-workflow`](processes/start-workflow.md#claude-code--sugerir-ultracode-em-alta-complexidade)).
+
+Os processos também orientam o agente a economizar tokens ([`docs/workflow.md`](docs/workflow.md#92-trade-off-de-tokens)).
+
+## Experimente
+
+1. Clone o kit: `git clone https://github.com/Ghostavio/Symbiote-AI.git`.
+2. Abra a ferramenta na pasta do kit e chame a skill `simbiose` (`/simbiose` no Claude Code) com o caminho do seu projeto. Ela mostra o plano e só grava depois da sua aprovação.
+3. Abra a ferramenta no seu projeto e comece por uma mudança pequena: "Use `start-workflow` no Fluxo Express para [mudança]". O Express roda sem credenciais, MCPs ou setup global.
+4. Para os fluxos completos, instale o Superpowers na sua ferramenta de IA, porque eles usam as skills dele. No Claude Code, rode `/plugin install superpowers@claude-plugins-official`. Para as outras ferramentas, veja o [`full-setup`](processes/full-setup.md).
+
+O passo a passo completo, com o instalador e as integrações, está em [Começando](#começando).
 
 ## Filosofia (por que isto é portátil)
 
