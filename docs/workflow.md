@@ -82,7 +82,7 @@ Em outras ferramentas, usar o mecanismo equivalente (Cursor Background Agents, s
 **Regras:**
 
 - Worktrees paralelas devem ter escopos **estritamente disjuntos** (sem arquivos em comum)
-- Se houver dependências cruzadas, planejar um **passo de integração** após o merge
+- Se houver dependências cruzadas, planejar um **passo de integração** depois de trazer as fases para o ramo da feature
 - Nunca despachar múltiplas instâncias concorrentes do runner de testes (`<TEST_CMD>`) no mesmo workspace quando compartilharem cache, portas ou arquivos
 
 ### 4.2 Prompt do Subagente Implementador
