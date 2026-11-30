@@ -21,9 +21,9 @@ Feature              ← Ticket de alto nível, define o escopo geral
 
 Regras:
 
-- **Feature:** contextualização macro do problema (quem é afetado, como pretendemos solucionar). Não entra em detalhes técnicos. Não serve como diário da implementação;
-- **User Story:** entrega que gera valor ao negócio. Vincule à Feature equivalente quando o fluxo do time usar esse nível;
-- **Task:** atividade concreta para que a User Story chegue em produção. Descrição opcional quando o título for suficiente;
+- **Feature:** contextualização macro do problema (quem é afetado, como pretendemos solucionar). Não entra em detalhes técnicos. Não serve como diário da implementação.
+- **User Story:** entrega que gera valor ao negócio. Vincule à Feature equivalente quando o fluxo do time usar esse nível.
+- **Task:** atividade concreta para que a User Story chegue em produção. Descrição opcional quando o título for suficiente.
 - **Bug:** use o tipo ou a classificação de defeito adotada no board.
 
 ---
@@ -45,9 +45,9 @@ Se nada estiver registrado, pergunte se o time tem convenções. Ofereça o [exe
 
 ## 3. Template da User Story (descrição e critérios de aceite)
 
-Organize a demanda e os critérios de aceite em blocos distintos, usando os campos ou o template do board.
+Use os campos e o template do board ou o formato registrado nas convenções do time. Sem template, use o formato sugerido abaixo, com a demanda e os critérios de aceite em blocos distintos.
 
-### 3.1 Descrição
+### 3.1 Descrição (formato sugerido)
 
 ```
 DEMANDA
@@ -70,17 +70,17 @@ PROTÓTIPOS/LINKS IMPORTANTES:
 Use o campo dedicado se estiver disponível para o tipo de item. Na ausência dele, use a seção **Critérios de aceite** da descrição ou o local previsto no template do board. Liste critérios verificáveis, de preferência em Gherkin quando aplicável:
 
 ```
-- Dado [pré-condição], quando [ação], então [resultado esperado];
-- O botão "Salvar" só fica habilitado quando todos os campos obrigatórios estão preenchidos;
-- Mensagem de erro X aparece quando o CPF é inválido.
+- Dado [pré-condição], quando [ação], então [resultado esperado]
+- O botão "Salvar" só fica habilitado quando todos os campos obrigatórios estão preenchidos
+- Mensagem de erro X aparece quando o CPF é inválido
 ```
 
-Regras de redação:
+Regras de redação do formato sugerido:
 
-- **DEMANDA:** o mais resumido e sucinto possível;
-- **CONTEXTO:** máximo de detalhes para o time entender o que precisa ser feito;
-- **PROTÓTIPOS/LINKS:** opcional, incluir apenas quando houver;
-- **Acceptance Criteria:** explícitos e verificáveis (cada item testável objetivamente).
+- **DEMANDA:** o mais resumido e sucinto possível
+- **CONTEXTO:** máximo de detalhes para o time entender o que precisa ser feito
+- **PROTÓTIPOS/LINKS:** opcional, incluir apenas quando houver
+- **Acceptance Criteria:** explícitos e verificáveis (cada item testável objetivamente)
 
 ---
 
@@ -96,10 +96,10 @@ Se o time separa protótipo e entrega de produção em itens diferentes, siga a 
 
 Ao montar work items com o usuário:
 
-- **Numerar** as perguntas para facilitar a resposta (ex: `1. ...`, `2. ...`, `3. ...`);
-- **Sempre confirmar** antes de assumir um valor (ex: stakeholder, área, iteração);
-- **Pedir contexto** quando algum serviço, banco de dados, tabela ou similar for citado, para entender se deve ou não ser alterado;
-- **Questionar** quando faltarem detalhes nas informações fornecidas;
+- **Numerar** as perguntas para facilitar a resposta (ex: `1. ...`, `2. ...`, `3. ...`).
+- **Sempre confirmar** antes de assumir um valor (ex: stakeholder, área, iteração).
+- **Pedir contexto** quando algum serviço, banco de dados, tabela ou similar for citado, para entender se deve ou não ser alterado.
+- **Questionar** quando faltarem detalhes nas informações fornecidas.
 - Sugerir valores razoáveis (ex: stakeholder provável) **mas confirmar** antes de aplicar.
 
 ---
@@ -110,9 +110,9 @@ Perguntar ao usuário:
 
 > Quer vincular este trabalho a um item no board do projeto?
 >
-> 1. Já tenho o ID do work item — informar o ID;
-> 2. Criar um novo work item agora seguindo o processo (Feature/User Story/Task/Bug);
-> 3. Pular — trabalhar sem work item (apenas diário local).
+> 1. Já tenho o ID do work item: informar o ID
+> 2. Criar um novo work item agora seguindo o processo (Feature/User Story/Task/Bug)
+> 3. Pular: trabalhar sem work item (apenas diário local)
 
 ### Opção 1 — Work item existente
 
@@ -130,17 +130,17 @@ Confirmar título, tipo, parent e estado com o usuário antes de prosseguir.
 
 Perguntar **uma pergunta por vez**, numerando:
 
-1. Tipo do work item (`Feature`, `User Story`, `Task`, `Bug`);
-2. Título (validar contra as convenções da seção 2 acima);
-3. Item pai ou vínculo equivalente, quando o fluxo exigir. Validar pelo conector que o item existe e é compatível;
-4. Para User Story: redigir descrição e critérios de aceite conforme a seção 3. Para Bug, registrar o comportamento esperado e como verificar a correção;
-5. Para Task: descrição opcional (perguntar se necessária);
+1. Tipo do work item (`Feature`, `User Story`, `Task`, `Bug`).
+2. Título (validar contra as convenções da seção 2 acima).
+3. Item pai ou vínculo equivalente, quando o fluxo exigir. Validar pelo conector que o item existe e é compatível.
+4. Para User Story: redigir descrição e critérios de aceite conforme a seção 3. Para Bug, registrar o comportamento esperado e como verificar a correção.
+5. Para Task: descrição opcional (perguntar se necessária).
 6. Campos obrigatórios no board, como área, time ou iteração, quando aplicáveis.
 
 #### Validações antes de criar
 
-- Item sem vínculo exigido pelo board: pedir o item pai ou a referência equivalente;
-- Correção de bug: usar a classificação adotada pelo board;
+- Item sem vínculo exigido pelo board: pedir o item pai ou a referência equivalente.
+- Correção de bug: usar a classificação adotada pelo board.
 - Título fora da convenção registrada (forma, tamanho ou prefixo): sugerir reformulação ou decomposição.
 
 #### Criar pelo conector configurado
@@ -154,7 +154,7 @@ mcp__azure-devops__wit_work_item_write({
   workItemType: "[tipo]",
   fields: [
     { name: "System.Title", value: "[título]" },
-    { name: "System.Description", value: "[DEMANDA + CONTEXTO + PROTÓTIPOS]", format: "Markdown" },
+    { name: "System.Description", value: "[descrição no template do time ou no formato da seção 3.1]", format: "Markdown" },
     // Para User Story / Bug — Critérios de Aceite no campo dedicado:
     { name: "Microsoft.VSTS.Common.AcceptanceCriteria", value: "[lista de critérios verificáveis]", format: "Markdown" },
     { name: "System.AreaPath", value: "<AREA_PATH>" },
@@ -219,7 +219,7 @@ Vincule o PR/MR ao item após confirmar a abertura e siga as [transições do bo
 
 Esta skill retorna ao fluxo chamador com:
 
-- `workItemId`: ID do work item (ou null se pulou);
-- `workItemType`: tipo do item no board (ex.: `Feature`, `User Story`, `Task` ou `Bug`);
-- `workItemTitle`: título para referência nos documentos;
-- `parentId`: ID do parent (quando aplicável).
+- `workItemId`: ID do work item (ou null se pulou)
+- `workItemType`: tipo do item no board (ex.: `Feature`, `User Story`, `Task` ou `Bug`)
+- `workItemTitle`: título para referência nos documentos
+- `parentId`: ID do parent (quando aplicável)

@@ -20,8 +20,8 @@ Feature              ← Ticket de alto nível, define o escopo geral
 
 Contextualização macro do problema, incluindo:
 
-- Quem está sendo afetado;
-- Como pretendemos solucioná-lo.
+- Quem está sendo afetado
+- Como pretendemos solucioná-lo
 
 Não deve entrar em detalhes técnicos sobre a implementação. **Nunca** serve como diário do que aconteceu durante a implementação — é um ponto de partida explicando o problema e a proposta de solução.
 
@@ -36,6 +36,8 @@ Uma User Story descreve uma entrega que gera valor ao negócio. Vincule-a ao ite
 Siga a convenção de títulos registrada no campo **Convenções de itens** da referência do projeto. Sem convenção, use um título curto que descreva o resultado entregue, e não a tela nem a implementação (ex.: `Cancelamento de Pedido`). O [exemplo de convenções](../templates/convencoes-work-items.exemplo.md) mostra uma convenção completa, com título na forma nominal e limite de tamanho.
 
 ### 3.2 Formato da descrição
+
+Use o template do board ou o formato registrado nas convenções do time. Sem template, use o formato sugerido abaixo:
 
 ```
 DEMANDA
@@ -60,32 +62,32 @@ Use o campo dedicado de critérios de aceite quando ele estiver disponível para
 Listar critérios verificáveis, um por linha, em formato de lista. Exemplo:
 
 ```
-- Dado [pré-condição], quando [ação], então [resultado esperado];
-- O botão "Salvar" só fica habilitado quando todos os campos obrigatórios estão preenchidos;
-- Mensagem de erro X aparece quando o CPF é inválido.
+- Dado [pré-condição], quando [ação], então [resultado esperado]
+- O botão "Salvar" só fica habilitado quando todos os campos obrigatórios estão preenchidos
+- Mensagem de erro X aparece quando o CPF é inválido
 ```
 
 Boas práticas:
 
-- Cada critério deve ser **verificável** (testável objetivamente);
-- Evitar critérios vagos ("a tela deve funcionar bem") — preferir métricas/comportamentos específicos;
+- Cada critério deve ser **verificável** (testável objetivamente).
+- Evitar critérios vagos ("a tela deve funcionar bem"). Preferir métricas ou comportamentos específicos.
 - Quando aplicável, usar o formato Gherkin (`Dado / Quando / Então`).
 
 ### 3.3 Diretrizes de redação (descrição e critérios de aceite)
 
-- A parte `Eu, como [Stakeholder], necessito que [...], para que [...]` precisa ser o mais resumida e sucinta possível;
-- Na parte `CONTEXTO`, deve ter o máximo de detalhes possíveis para que o time entenda o que precisa ser feito;
-- Use os comentários do item para detalhes adicionais relevantes e o diário para registrar a implementação;
+- No formato sugerido, a parte `Eu, como [Stakeholder], necessito que [...], para que [...]` precisa ser o mais resumida e sucinta possível.
+- No formato sugerido, a parte `CONTEXTO` deve ter o máximo de detalhes possíveis para que o time entenda o que precisa ser feito.
+- Use os comentários do item para detalhes adicionais relevantes e o diário para registrar a implementação.
 - Registre ações de trabalho como tarefas ou itens vinculados, conforme a convenção do board.
 
 ### 3.4 Comportamento conversacional ao montar uma User Story
 
 Ao auxiliar na criação de uma US (humano ou AI):
 
-- Siga as regras de redação da convenção do time, quando houver (por exemplo, a formatação de listas);
-- Quando algum serviço, banco de dados, tabela ou algo parecido for citado, **pedir contexto** para saber como isso se encaixa na estória e se deve ou não ser alterado;
-- É possível **sugerir** valores razoáveis (ex: stakeholder), mas sempre confirmar antes se de fato será usado;
-- Se faltar detalhes nas informações fornecidas, **questionar**;
+- Siga as regras de redação da convenção do time, quando houver (por exemplo, a formatação de listas).
+- Quando algum serviço, banco de dados, tabela ou algo parecido for citado, **pedir contexto** para saber como isso se encaixa na estória e se deve ou não ser alterado.
+- É possível **sugerir** valores razoáveis (ex: stakeholder), mas sempre confirmar antes se de fato será usado.
+- Se faltar detalhes nas informações fornecidas, **questionar**.
 - Quando questionar algo, **enumerar** para facilitar a resposta.
 
 ### 3.5 Ciclo de vida e transições de estado/coluna
@@ -102,8 +104,8 @@ Aqui devem ser colocadas as atividades que serão realizadas para que a User Sto
 
 ### 4.1 Diretrizes
 
-- A descrição da Task é **opcional** (quando o título for suficiente, não é necessário descrição);
-- Quando houver descrição, deve ser concisa e objetiva, tentando se limitar a um ou dois parágrafos;
+- A descrição da Task é **opcional** (quando o título for suficiente, não é necessário descrição).
+- Quando houver descrição, deve ser concisa e objetiva, tentando se limitar a um ou dois parágrafos.
 - Idealmente as Tasks são **antecipadas durante a criação do próprio User Story**, mas também é aceitável que novas Tasks sejam adicionadas conforme o progresso da implementação revele necessidades não previstas inicialmente.
 
 ### 4.2 Formato do título
@@ -136,16 +138,16 @@ Para bugs, use o tipo nativo de defeito do board quando disponível. Caso contr�
 
 ## 8. Resumo do que NÃO fazer
 
-- Classificar correção de defeito como entrega de funcionalidade → use a classificação de bug do board;
-- Colocar contexto técnico extenso na descrição do Feature → manter macro;
-- Usar User Story como diário da implementação → use o diário e registre comentários ou tarefas adicionais quando necessário;
-- Ignorar as convenções de título e de tarefas registradas pelo time;
-- Aplicar uma convenção que o time não adotou, como as do exemplo, sem confirmar.
+- Classificar correção de defeito como entrega de funcionalidade → use a classificação de bug do board
+- Colocar contexto técnico extenso na descrição do Feature → manter macro
+- Usar User Story como diário da implementação → use o diário e registre comentários ou tarefas adicionais quando necessário
+- Ignorar as convenções de título e de tarefas registradas pelo time
+- Aplicar uma convenção que o time não adotou, como as do exemplo, sem confirmar
 
 ---
 
 ## 9. Referências
 
-- [Create Work Item](../processes/create-work-item.md) — procedimento para criar ou vincular itens;
-- [Exemplo de convenções](../templates/convencoes-work-items.exemplo.md): um conjunto de convenções que o time pode adotar;
-- [Workflow](workflow.md) — fluxo de implementação com agentes, incluindo sincronização com o board.
+- [Create Work Item](../processes/create-work-item.md): procedimento para criar ou vincular itens
+- [Exemplo de convenções](../templates/convencoes-work-items.exemplo.md): um conjunto de convenções que o time pode adotar
+- [Workflow](workflow.md): fluxo de implementação com agentes, incluindo sincronização com o board
