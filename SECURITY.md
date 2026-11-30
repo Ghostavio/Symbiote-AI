@@ -6,12 +6,12 @@ O Symbiote-AI é feito de instruções que agentes de IA seguem e de scripts que
 
 ## Versões que recebem correção
 
-O projeto ainda está antes da versão 1.0. A correção entra na `main` e sai na versão seguinte. Versões anteriores não recebem correção separada.
+O projeto ainda está antes da versão 1.0, e só a `main` recebe correção.
 
 | Versão | Recebe correção |
 | --- | --- |
-| `main` e a versão mais recente do [CHANGELOG](CHANGELOG.md) | Sim |
-| Versões anteriores | Não. Atualize para a mais recente. |
+| `main` | Sim. A correção sai na próxima versão. |
+| Versões já publicadas no [CHANGELOG](CHANGELOG.md) | Não recebem correção separada. Atualize para a versão que trouxer a correção. |
 
 Antes da 1.0, a versão que traz a correção pode trazer também outras mudanças. Leia o [CHANGELOG](CHANGELOG.md) antes de atualizar.
 
@@ -61,10 +61,10 @@ Use valores falsos no lugar de qualquer segredo, como `FAKE-TOKEN-123`. **Nunca*
 
 ## O que esperar
 
-- O GitHub avisa quem mantém o repositório e põe você como colaborador do aviso proposto. A conversa sobre a falha continua ali, em privado.
+- O GitHub avisa quem mantém o repositório e põe você como colaborador e como creditado no aviso proposto. A conversa sobre a falha continua ali, em privado.
 - Não há prazo fixo de resposta nem de correção.
 - A correção, quando houver, entra pela `main` e sai numa versão nova, registrada no [CHANGELOG](CHANGELOG.md).
-- Publicar o aviso e dar crédito a quem relatou é decisão de quem mantém o repositório.
+- Publicar o aviso, e quando, é decisão de quem mantém o repositório.
 
 ---
 
@@ -76,12 +76,12 @@ Symbiote-AI is made of instructions that AI agents follow and of scripts that ru
 
 ## Supported versions
 
-The project is still before version 1.0. A fix lands on `main` and ships in the next version. Older versions do not get a separate fix.
+The project is still before version 1.0, and only `main` gets fixes.
 
 | Version | Gets fixes |
 | --- | --- |
-| `main` and the latest version in the [CHANGELOG](CHANGELOG.md) | Yes |
-| Older versions | No. Update to the latest one. |
+| `main` | Yes. The fix ships in the next version. |
+| Versions already released in the [CHANGELOG](CHANGELOG.md) | They do not get a separate fix. Update to the version that carries the fix. |
 
 Before 1.0, the version that carries a fix may also carry other changes. Read the [CHANGELOG](CHANGELOG.md) before you update.
 
@@ -131,7 +131,7 @@ Use fake values in place of any secret, such as `FAKE-TOKEN-123`. **Never** send
 
 ## What to expect
 
-- GitHub notifies the repository maintainers and adds you as a collaborator on the proposed advisory. The conversation about the flaw continues there, in private.
+- GitHub notifies the repository maintainers and adds you as a collaborator and as a credited user on the proposed advisory. The conversation about the flaw continues there, in private.
 - There is no fixed deadline for a reply or a fix.
 - A fix, when there is one, lands on `main` and ships in a new version, recorded in the [CHANGELOG](CHANGELOG.md).
-- Publishing the advisory and crediting the reporter are up to the repository maintainers.
+- Whether and when to publish the advisory is up to the repository maintainers.
