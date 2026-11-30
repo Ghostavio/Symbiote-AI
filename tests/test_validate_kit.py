@@ -153,6 +153,34 @@ class ValidateKitTests(unittest.TestCase):
             self.assertIn("config/.env: .env file cannot be installed", joined)
             self.assertNotIn("config/app.ini", joined)
 
+    def test_detects_installed_paths_the_install_record_refuses(self):
+        # O instalador bloqueia esses caminhos; o validador os reprova no próprio kit.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_install_manifest(root, kit_only=["README.md", "notas/*"])
+            tracked = [
+                "README.md",
+                "processes/demo.md",
+                "processes/visao:geral.md",
+                "processes/con.md",
+                "adapters/stacks/demo/adapter.json",
+                "adapters/stacks/demo/a|b.md",
+                "adapters/stacks/demo/pasta./regras.md",
+                "notas/so:no-kit.md",
+            ]
+            errors = validator.validate_install_manifest(root, tracked)
+            joined = "\n".join(errors)
+            for rel in (
+                "processes/visao:geral.md",
+                "processes/con.md",
+                "adapters/stacks/demo/a|b.md",
+                "adapters/stacks/demo/pasta./regras.md",
+            ):
+                self.assertIn(f"{rel}: the install record refuses this path", joined)
+            for rel in ("processes/demo.md", "adapters/stacks/demo/adapter.json", "notas/so:no-kit.md"):
+                self.assertNotIn(rel, joined)
+            self.assertEqual(len(errors), 4, joined)
+
     def test_reports_invalid_install_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

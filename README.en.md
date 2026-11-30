@@ -110,14 +110,25 @@ To expose the skills directly inside an existing repository, use the kit install
 
 ```bash
 python3 scripts/install-kit.py /path/to/project            # plan only: writes nothing
-python3 scripts/install-kit.py /path/to/project --aplicar  # copies only new files
+python3 scripts/install-kit.py /path/to/project --aplicar  # copies only new files and writes the record
 ```
 
-The plan lists, by name, the new files, the files that already exist with the same content, the conflicts, and the pending merges. With `--aplicar` ("apply"), the installer copies only the new files. It never overwrites or deletes anything and does not update an already installed kit. `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, the Copilot instructions, the tool settings, and the project's `.gitignore` stay as they are, marked for the merge that `simbiose` does through the `integrar` procedure, with your approval. The kit's own files (README, contributing and security guides, license, NOTICE, CHANGELOG, `.gitignore`, CI, tests, `i18n/`, visual identity, and validator) are not installed, and adapters are added only when chosen with `--adaptador`, for example `--adaptador stacks/react`. If your AI tool cannot write to the project, run the installer yourself in a terminal, or open the tool in the project folder. The installer's options and messages are in Portuguese; more details in [`scripts/README.md`](scripts/README.md).
+The plan lists, by name, the new files, the files that already exist with the same content, the conflicts, and the pending merges. With `--aplicar` ("apply"), the installer copies only the new files and writes to `.symbiote-ai/instalacao.json` the record of what it installed, with the hash of each file; version that file with the project. It never deletes anything and, without `--atualizar` ("update"), never replaces a file that already exists in the project: apart from its own record, which it rewrites when it changes, it only copies new files. `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, the Copilot instructions, the tool settings, and the project's `.gitignore` stay as they are, marked for the merge that `simbiose` does through the `integrar` procedure, with your approval. The kit's own files (README, contributing and security guides, license, NOTICE, CHANGELOG, `.gitignore`, CI, tests, `i18n/`, visual identity, validator, the installer itself, and the install list) are not installed, and adapters are added only when chosen with `--adaptador`, for example `--adaptador stacks/react`. If your AI tool cannot write to the project, run the installer yourself in a terminal, or open the tool in the project folder. The installer's options and messages are in Portuguese; more details in [`scripts/README.md`](scripts/README.md).
 
 Configure integrations as you need them. For integrations that use `.env` files, start from the `.env.example` files and keep secrets out of Git. Use the corresponding setup skill, such as `setup-azure-mcp`, `setup-jira`, `setup-7pace`, or `setup-sonarqube-mcp`. On a new machine, `full-setup` installs tools and plugins and configures only the integrations declared in the project reference. When nothing is declared, it asks.
 
 Start working with `start-workflow` and use the Express Flow for small changes.
+
+### Update a project that already has the kit
+
+To bring a new kit version to a project that already has the kit, update the kit folder and, from it, run:
+
+```bash
+python3 scripts/install-kit.py /path/to/project --atualizar            # update plan: writes nothing
+python3 scripts/install-kit.py /path/to/project --atualizar --aplicar  # copies new files and replaces what the project did not touch
+```
+
+The installer replaces only the files the project did not touch, as proven by the record, checked against the versions the kit has published, or, in a project without a record, by one of those versions, read from the kit's git history. Files the project changed show up as conflicts, and the instructions and settings the project customizes stay as pending merges: `simbiose` merges them through the `integrar` procedure, with your approval. Nothing is deleted. A file the project removed does not come back, even if it leaves the kit and returns in a later version. Use a clone of the kit with its history. In a kit downloaded as a zip or in a shallow or partial clone, the record cannot be checked and, on its own, replaces no file: what only the record proves stays as a conflict. If you checked the record against the project's git history, `--confiar-no-registro` ("trust the record") accepts it as the only proof. With a kit older than the one that wrote the record, or from another branch, the installer writes nothing, with or without `--atualizar`: use a kit that has the record's commit. A kit without history does not erase that commit from the record either. If that commit was rewritten and no kit has it anymore, see the way out in [O kit diante do registro](scripts/README.md#o-kit-diante-do-registro) (in Portuguese). With a record, the update uses its adapters. Without a record, the installer does not pick them on its own: the plan shows the kit adapters the project already has, and you add one `--adaptador` for each, such as `--adaptador stacks/react`. More details in [O modo de atualizar](scripts/README.md#o-modo-de-atualizar) (in Portuguese).
 
 ## Skills
 

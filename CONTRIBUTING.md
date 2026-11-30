@@ -57,7 +57,7 @@ O [`scripts/install-manifest.json`](scripts/install-manifest.json) diz o que o i
 - `kit_only`, se ele é só do kit, como os documentos do próprio repositório e os testes;
 - `adapters`, que já cobre tudo o que fica em `adapters/<categoria>/<id>/`.
 
-Os curingas da lista já cobrem os processos, os invólucros em `.agents/skills/`, `.claude/skills/` e `.cursor/rules/`, os testes e o `i18n/`. Um arquivo novo fora deles, como um script, um modelo ou um documento de `docs/`, precisa de uma linha própria. O validador reprova um arquivo rastreado sem classificação ou em mais de uma lista. Os detalhes estão em [A lista de instalação](scripts/README.md#a-lista-de-instalação), no `scripts/README.md`.
+Os curingas da lista já cobrem os processos, os invólucros em `.agents/skills/`, `.claude/skills/` e `.cursor/rules/`, os testes e o `i18n/`. Um arquivo novo fora deles, como um script, um modelo ou um documento de `docs/`, precisa de uma linha própria. O validador reprova um arquivo rastreado sem classificação ou em mais de uma lista. Ele reprova também um arquivo de `install` ou de `adapters` com um nome que o registro de instalação recusa, como um nome com dois pontos ou um nome que o Windows reserva, como `CON` ou `NUL`. Nenhuma entrada de `install` ou de `merge` pode cobrir `.symbiote-ai/`, onde o instalador grava o registro de instalação do projeto. Os detalhes estão em [A lista de instalação](scripts/README.md#a-lista-de-instalação), no `scripts/README.md`.
 
 ## Antes de abrir o PR
 
@@ -179,7 +179,7 @@ Scripts live in `scripts/` and `.claude/integrations/`, and tests in `tests/`. E
 - `kit_only`, if it belongs only to the kit, like the repository's own documents and the tests;
 - `adapters`, which already covers everything under `adapters/<category>/<id>/`.
 
-The list's wildcards already cover the procedures, the wrappers in `.agents/skills/`, `.claude/skills/`, and `.cursor/rules/`, the tests, and `i18n/`. A new file outside them, such as a script, a template, or a document in `docs/`, needs its own entry. The validator rejects a tracked file with no classification or in more than one list. The details are in [A lista de instalação](scripts/README.md#a-lista-de-instalação), in `scripts/README.md` (in Portuguese).
+The list's wildcards already cover the procedures, the wrappers in `.agents/skills/`, `.claude/skills/`, and `.cursor/rules/`, the tests, and `i18n/`. A new file outside them, such as a script, a template, or a document in `docs/`, needs its own entry. The validator rejects a tracked file with no classification or in more than one list. It also rejects an `install` or `adapters` file whose name the install record refuses, such as a name with a colon or a name Windows reserves, like `CON` or `NUL`. No `install` or `merge` entry may cover `.symbiote-ai/`, where the installer writes the project's install record. The details are in [A lista de instalação](scripts/README.md#a-lista-de-instalação), in `scripts/README.md` (in Portuguese).
 
 ## Before you open a pull request
 

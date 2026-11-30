@@ -8,6 +8,7 @@ description: "Use para aplicar o Symbiote-AI a um projeto existente ou iniciar u
 Use primeiro a intenção explícita do usuário. Na ausência dela, inspecione o diretório **de destino** indicado no pedido, ou o diretório atual como contexto. Faça essa inspeção sem alterar arquivos. Se dois sinais apontarem para caminhos diferentes, dê preferência ao pedido explícito.
 
 - **Projeto existente:** quando o usuário quiser adotar o kit em um projeto existente ou o destino tiver sinais claros de um projeto, como código, manifestos de dependências ou configuração de build, siga [o procedimento de integração](integrar.md) no destino. Se o kit ainda estiver em outro diretório, inclua no plano de integração o plano do instalador do kit (ver o Passo 3), que mostra os arquivos novos, os que já existem iguais, os conflitos e as fusões pendentes. Rode o instalador com `--aplicar` só depois da aprovação do plano.
+- **Projeto que já tem o kit:** quando o destino já tiver o registro de instalação `.symbiote-ai/instalacao.json` ou os processos do kit em `processes/`, e o usuário quiser trazer uma versão nova do kit, siga [Atualizar um projeto que já tem o kit](integrar.md#atualizar-um-projeto-que-já-tem-o-kit), no `integrar`. O plano do instalador com `--atualizar` mostra o que o projeto não mexeu e pode ser trocado; rode `--atualizar --aplicar` só depois da aprovação do plano.
 - **Projeto novo:** quando o usuário pedir para criar um projeto, ou já tiver indicado um destino vazio ou ainda inexistente para a criação, siga os passos abaixo. Uma chamada pelo alias legado `scaffold` indica criação de um projeto novo, salvo instrução em contrário.
 - **Contexto ambíguo:** um diretório que contém só `.git`, um README ou os arquivos do próprio kit pode ser um projeto começado ou um ponto de partida. Se a intenção e os sinais disponíveis não resolverem a dúvida, pergunte: “Você quer aplicar o Symbiote-AI a um projeto existente ou iniciar um projeto novo?” Aguarde a resposta antes de alterar arquivos.
 
@@ -52,7 +53,7 @@ Alguns geradores criam o repositório git e já fazem um commit inicial, antes d
 
 ## Passo 3 — Instalar o kit no projeto novo
 
-Use o instalador do kit, `scripts/install-kit.py`. Ele fica no repositório do kit, roda com Python 3 e nunca sobrescreve nem apaga arquivos. Troque `<kit>` pela pasta do kit e `<projeto>` pela pasta do projeto recém-criado. Primeiro, o plano, que não grava nada:
+Use o instalador do kit, `scripts/install-kit.py`. Ele fica no repositório do kit e roda com Python 3. Nunca apaga arquivos e, sem `--atualizar`, não troca nenhum arquivo do projeto: só copia os novos e grava o próprio registro. Troque `<kit>` pela pasta do kit e `<projeto>` pela pasta do projeto recém-criado. Primeiro, o plano, que não grava nada:
 
 ```bash
 python3 <kit>/scripts/install-kit.py <projeto>
@@ -60,7 +61,7 @@ python3 <kit>/scripts/install-kit.py <projeto>
 
 Para cada adaptador aprovado no Passo 1, acrescente `--adaptador <categoria>/<id>` (ex.: `--adaptador stacks/angular`). Sem essa opção, nenhum adaptador entra.
 
-Mostre o plano ao usuário. Ele lista, pelo nome, os arquivos novos, os que já existem iguais, os conflitos e as fusões pendentes. Com a aprovação, rode o mesmo comando com `--aplicar`, que copia só os arquivos novos. O instalador não leva `.env` nem os arquivos do próprio kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual e validador). Um conflito ou uma fusão pendente, como o `.gitignore` criado pelo scaffolder, fica como está e segue para o Passo 4.
+Mostre o plano ao usuário. Ele lista, pelo nome, os arquivos novos, os que já existem iguais, os conflitos e as fusões pendentes. Com a aprovação, rode o mesmo comando com `--aplicar`, que copia só os arquivos novos e grava o registro de instalação, `.symbiote-ai/instalacao.json`. O registro entra no primeiro commit: com ele, o modo de atualizar do instalador traz depois as versões novas do kit sem trocar o que o projeto mexeu e sem trazer de volta o que o projeto tirou. Para atualizar, use um clone do kit com histórico, no commit do registro ou num mais novo: num kit baixado em zip, o registro sozinho não troca nenhum arquivo, e um kit mais antigo ou de outro ramo que o do registro não grava nada. O instalador não leva `.env` nem os arquivos do próprio kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, validador, o próprio instalador e a lista de instalação). Um conflito ou uma fusão pendente, como o `.gitignore` criado pelo scaffolder, fica como está e segue para o Passo 4.
 
 Garanta que o `.gitignore` do projeto ignore `.env` e segredos, junto com as entradas do stack geradas pelo scaffolder.
 
@@ -82,12 +83,13 @@ Aplique [o procedimento de integração](integrar.md) ao projeto recém-criado, 
 1. Convenções: confirme lint/format/test configurados (o scaffolder normalmente já traz).
 2. (Opcional) Stub de CI apontando para `<TEST_CMD>`/`<LINT_CMD>`/`<BUILD_CMD>`.
 3. (Opcional) Crie o **épico/feature inicial** no tracker (skill `create-work-item`).
-4. Rode `git status` e confira que nenhum `.env`, arquivo com token ou clone de terceiro aparece na lista. Depois, faça o primeiro commit conforme a política de automação registrada no Passo 4. Ele é feito no próprio ramo principal e segue a linha de commit, não a de mesclar: no padrão do kit, depois da confirmação do usuário. Use `git add -A && git commit` com a mensagem inicial (sem `Co-Authored-By`).
+4. Rode `git status` e confira que nenhum `.env`, arquivo com token ou clone de terceiro aparece na lista e que o registro de instalação, `.symbiote-ai/instalacao.json`, aparece. Depois, faça o primeiro commit conforme a política de automação registrada no Passo 4. Ele é feito no próprio ramo principal e segue a linha de commit, não a de mesclar: no padrão do kit, depois da confirmação do usuário. Use `git add -A && git commit` com a mensagem inicial (sem `Co-Authored-By`).
 
 ## Passo 6 — Próximos passos
 
 - Rode `full-setup` para instalar ferramentas de sistema e plugins na máquina.
 - Rode os `setup-*` necessários (`setup-azure-mcp`/`setup-jira`, `setup-sonarqube-mcp`, `setup-7pace`) e autentique os MCPs.
 - Comece a desenvolver com `start-workflow` (use o **Fluxo Express** para as primeiras mudanças pequenas).
+- Para trazer depois uma versão nova do kit, siga [Atualizar um projeto que já tem o kit](integrar.md#atualizar-um-projeto-que-já-tem-o-kit).
 
 > **Segredos:** nada de token em arquivo versionado — preencha `.env` a partir do `.env.example` e confirme que o `.gitignore` cobre `.env`.

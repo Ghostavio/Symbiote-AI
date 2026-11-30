@@ -105,11 +105,20 @@ Os comandos abaixo rodam na pasta do kit. De outra pasta, use o caminho do scrip
 # Plano: mostra o que faria e não grava nada
 python3 scripts/install-kit.py /caminho/do/projeto
 
-# Com adaptadores (o padrão é nenhum)
+# Com adaptadores (o padrão é nenhum, ou os do registro de instalação)
 python3 scripts/install-kit.py /caminho/do/projeto --adaptador stacks/react --adaptador cloud/aws
 
-# Aplicar: copia só os arquivos novos
+# Aplicar: copia só os arquivos novos e grava o registro de instalação
 python3 scripts/install-kit.py /caminho/do/projeto --aplicar
+
+# Plano da atualização, num projeto que já tem o kit: não grava nada
+python3 scripts/install-kit.py /caminho/do/projeto --atualizar
+
+# Atualização: copia os novos e troca os arquivos que o projeto não mexeu
+python3 scripts/install-kit.py /caminho/do/projeto --atualizar --aplicar
+
+# Num kit sem histórico do git, aceita o registro como única prova
+python3 scripts/install-kit.py /caminho/do/projeto --atualizar --confiar-no-registro
 
 # Saída estruturada, para scripts e agentes
 python3 scripts/install-kit.py /caminho/do/projeto --json
@@ -124,22 +133,85 @@ Cada arquivo aparece pelo nome, em uma destas situações:
 | Situação | O que quer dizer | Com `--aplicar` |
 | --- | --- | --- |
 | novo | não existe no projeto | é copiado |
-| igual | existe com o mesmo conteúdo | nada muda |
-| conflito | existe com conteúdo diferente | fica como está |
+| atualizável | só com `--atualizar`: existe com conteúdo diferente, o projeto não mexeu nele e o kit mudou o arquivo | é trocado pela versão do kit |
+| igual | existe com o mesmo conteúdo; a diferença só no fim de linha, CRLF ou LF, não conta. Quando o arquivo do kit é executável e o do projeto não, o motivo avisa, fora do Windows | nada muda, nem a permissão |
+| personalizado | o projeto mexeu, e o kit não mudou o arquivo desde a instalação; só aparece com o registro | fica como está |
+| conflito | existe com conteúdo diferente, e não há prova aceita de que o projeto não mexeu | fica como está |
 | fusão pendente | arquivo de instrução ou de configuração que o projeto já tem | fica como está; o `integrar` funde com a sua aprovação |
-| bloqueado | o caminho passa por um link simbólico, por uma pasta `.git` ou pela pasta do kit, o lugar já tem algo que não é arquivo, o instalador não conseguiu ler o lugar ou o arquivo do kit, ou o sistema de arquivos do projeto não permite publicar a cópia inteira sem risco de sobrescrever | nada é gravado |
+| removido pelo projeto | o registro diz que o kit já instalou o arquivo, e o projeto o tirou, mesmo que o caminho tenha saído do kit e voltado depois; num arquivo de adaptador, enquanto o adaptador está no registro | não volta |
+| saiu do kit | está no registro, e o kit não o instala mais, ou ele é de um adaptador que saiu da escolha | fica como está; o instalador nunca apaga |
+| bloqueado | o caminho passa por um link simbólico, por uma pasta `.git` ou pela pasta do kit, o lugar já tem algo que não é arquivo, o instalador não conseguiu ler o lugar ou o arquivo do kit, um dos dois mudou depois do plano, ou o sistema de arquivos do projeto não permite publicar a cópia inteira sem risco de sobrescrever. Também o arquivo do kit cujo caminho o registro recusa e o arquivo novo de um kit mais antigo ou de outro ramo que o do registro | nada é gravado |
 
-A fusão pendente vale para `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.claude/settings.json`, `.cursor/settings.json` e o `.gitignore` do projeto. Esses arquivos nunca são sobrescritos.
+A fusão pendente vale para `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.claude/settings.json`, `.cursor/settings.json` e o `.gitignore` do projeto. Esses arquivos nunca são trocados, nem com `--atualizar`. Quando o registro mostra que o kit mudou um deles desde a instalação, o plano avisa no motivo.
+
+Sem `--atualizar`, um arquivo que existe com conteúdo diferente do kit é conflito, mesmo que o projeto não tenha mexido nele.
+
+### O registro de instalação
+
+Com `--aplicar`, o instalador grava no projeto o `.symbiote-ai/instalacao.json`. O arquivo fica numa pasta com o nome do kit, fora das pastas das ferramentas de IA, que o `integrar` pode tirar, e fora de qualquer lista do kit. Versione-o com o projeto e não o edite à mão.
+
+Ele traz:
+
+- `formato`: o número de versão do formato, hoje 1;
+- `kit`: a versão (`git describe`) e o commit do kit que copiou ou trocou um arquivo pela última vez, ou `null` num kit fora do git; uma execução que não grava nenhum arquivo mantém o valor anterior. O commit só avança: veja [O kit diante do registro](#o-kit-diante-do-registro). Quando um arquivo do kit que vai para o projeto tem mudança local que não foi para commit, a versão termina em `, com mudanças locais`, e o plano avisa e lista esses arquivos. O instalador descobre isso com `git ls-tree` e `git cat-file`, que só leem, sem contar o fim de linha;
+- `kit_nao_conferido`: opcional. A versão e o commit do kit da última aplicação, quando ele não pôde ser conferido com o commit de `kit`, como um kit sem histórico. Um registro sem esse campo continua sendo lido;
+- `adaptadores`: os adaptadores escolhidos;
+- `arquivos`: cada caminho com o SHA-256 do conteúdo que o kit instalou. Num arquivo de texto, o fim de linha CRLF vale como LF, porque o git do projeto pode converter um no outro; um arquivo com byte nulo vale byte a byte.
+
+Entram no registro os arquivos que o instalador copiou ou trocou e os que já estavam iguais ao kit. Um conflito, um personalizado ou uma fusão pendente guarda o hash da instalação anterior. Um arquivo que o projeto tirou continua no registro, para não voltar, mesmo quando o caminho também sai do kit: se o caminho voltar ao kit, ele aparece como removido pelo projeto e não é recriado. Essa marca vale enquanto o registro acompanha o caminho. Num arquivo do núcleo do kit, vale sempre. Num arquivo de adaptador, vale enquanto o adaptador está no registro: quando ele sai, com `--trocar-adaptadores`, as marcas dos arquivos dele que o projeto tirou saem junto, e uma nova escolha explícita do adaptador traz esses arquivos como novos. O plano lista essas marcas antes de o `--aplicar` tirá-las. Os arquivos do adaptador que o projeto ainda tem quando ele sai continuam no registro, como saiu do kit, para o plano dizer se o projeto mexeu neles. Se o projeto os apagar depois, eles também voltam como novos quando o adaptador é escolhido de novo: fora do registro, o adaptador não marca nenhum arquivo como removido pelo projeto. Na volta do adaptador, o hash anterior de um arquivo dele só continua no registro se o projeto tem o arquivo, ou se o instalador não conseguiu olhar o caminho, como numa pasta sem permissão de leitura: sem saber se o arquivo está lá, o registro mantém o que dizia dele. O que falta e não pôde ser posto no lugar, por outra coisa no caminho, como uma pasta que virou arquivo ou um link, por um arquivo que o kit não entregou ou por uma cópia que falhou, sai do registro e segue como novo na execução seguinte. Se o arquivo de fato faltava na pasta sem leitura, ele aparece como removido pelo projeto quando a leitura volta, e tirar o adaptador e escolhê-lo de novo o traz como novo. O registro é gravado de uma vez, num temporário da mesma pasta, e só quando muda. Ele é criado quando o `--aplicar` copia um arquivo ou encontra um igual ao do kit; sem nenhum dos dois, não é criado.
+
+O registro vem do projeto, e o instalador o lê como entrada não confiável. Um registro que não é JSON, aninhado demais, com chave repetida ou desconhecida, de formato mais novo, com hash fora do padrão, com caminho absoluto, com `..`, com `.git`, com barra invertida, com dois pontos, com caractere de controle ou com texto que não existe em UTF-8, de `.env` ou de manifesto de pacote, com mais de 4 MiB, que é um link simbólico ou que fica numa pasta que é link faz o instalador sair com o código 2, sem gravar nada. Confira o arquivo pelo histórico do git do projeto antes de rodar de novo.
+
+O caminho com um nome que só o Windows não grava como está é diferente, porque um instalador anterior o aceitava e o gravava no registro. Esse nome tem um dos caracteres `< > " | ? *`, um trecho com espaço ou ponto no fim, ou um trecho com um nome que o Windows reserva, como `CON`, `NUL`, `AUX`, `COM1` ou `LPT1`, com ou sem extensão. Num registro, esse caminho, ou um adaptador com esse nome, fica de lado: o instalador lê o resto do registro, não usa o caminho, não o abre no disco e não o compara com o kit. O plano lista o que ficou de lado, o `--json` traz isso em `registro.caminhos_recusados` e `registro.adaptadores_recusados`, e o registro seguinte sai sem esses nomes. O arquivo fica no projeto como está.
+
+A seleção dos arquivos do kit usa a regra inteira, com os nomes que só o Windows não grava. Um arquivo do kit cujo caminho o registro recusa, como `docs/visao:geral.md` ou `docs/aux.md`, fica bloqueado no plano, com o motivo, e não é copiado. Antes de gravar, o registro novo passa pelo mesmo leitor, sem pôr nada de lado: o instalador nunca grava um registro que ele mesmo recusa ler. Um adaptador cujo nome o registro recusa não pode ser escolhido.
+
+Com registro, os adaptadores são os dele, e um `--adaptador` com outra lista é recusado. Para mudar, liste com `--adaptador` todos os que o projeto deve ter e acrescente `--trocar-adaptadores`; sozinho, ele tira todos. Os arquivos de um adaptador que saiu da escolha e que o projeto ainda tem aparecem como saiu do kit e ficam no projeto.
+
+Sem registro, o padrão é nenhum adaptador, e o instalador não escolhe sozinho os que o projeto já tem. O plano mostra os adaptadores do kit que o projeto tem em `adapters/<categoria>/<id>/adapter.json` e que ficam fora da escolha, com a opção que os inclui: sem registro, um `--adaptador` para cada um; com registro, a lista inteira com `--trocar-adaptadores`.
+
+### O kit diante do registro
+
+Com registro, o instalador compara o kit com o commit do kit que gravou o registro, com ou sem `--atualizar`. A comparação roda `git merge-base --is-ancestor` no clone do kit, que só lê. O resultado é um destes:
+
+- **O mesmo commit ou um mais novo,** que contém o commit do registro. Valem as regras de sempre, e o `--aplicar` que copia ou troca um arquivo grava no registro o commit deste kit.
+- **Mais antigo ou de outro ramo,** quando o commit do registro não está no histórico do kit. Nada deste kit vai para o projeto: o arquivo novo fica bloqueado, o que difere fica como conflito, e o `--aplicar` não grava nenhum arquivo nem o registro. O plano diz por quê, e o código de saída é 1. Para instalar ou atualizar, use um kit que tenha o commit do registro. Sem essa regra, o kit antigo copiaria um arquivo que a versão do registro já tirou e gravaria o próprio commit no registro. Na execução seguinte, ele se veria como o mesmo commit e trocaria arquivos pela versão antiga. Num clone raso ou parcial, o histórico cortado não prova que o commit falta. Ali, o kit conta como mais antigo quando o clone tem o commit do registro e o git acha o kit no histórico dele, uma resposta que vale como num clone completo.
+- **Desconhecido,** num kit sem histórico, baixado em zip, num clone raso ou parcial em que o git não prova nenhum dos dois casos acima, ou quando o git não consegue ler o histórico. Não há como saber se o kit é mais novo. Valem as regras de sempre, mas o `--aplicar` mantém no registro o commit que já estava lá, que protege contra a volta a uma versão antiga, e anota à parte, em `kit_nao_conferido`, a versão deste kit. A anotação sai quando um kit do mesmo commit do registro, ou de um mais novo, copia ou troca um arquivo. O plano mostra a anotação e avisa antes de aplicar. Como o instalador não sabe se o kit é mais antigo, confira a versão dele antes de aplicar.
+
+Assim, o commit do registro só avança. Um registro ainda sem commit, gravado por um kit fora do git, não tem referência: o primeiro kit que copia ou troca um arquivo grava a versão dele.
+
+Se o commit do registro foi reescrito, por um amend, um rebase ou um squash no merge de um ramo, e não existe em kit nenhum, todo kit aparece como mais antigo ou de outro ramo, até um mais novo. Para sair, confira o projeto pelo histórico do git dele e escolha um clone do kit com histórico, na versão que você quer trazer. Depois, no registro, troque o valor de `commit`, dentro de `kit`, por `null`. Sem esse commit, o registro fica sem referência, como o de um kit fora do git, e o kit seguinte que copia ou troca um arquivo grava a versão dele. Até lá, o registro continua conferido com as versões que o kit publicou. É a única edição à mão do registro que este guia pede, e ela aparece no diff do git do projeto.
+
+### O modo de atualizar
+
+Com `--atualizar`, o plano separa, entre os arquivos que existem com conteúdo diferente do kit, os atualizáveis, que o projeto não mexeu, dos conflitos. Com `--aplicar`, o instalador copia os novos, troca os atualizáveis e grava o registro.
+
+O arquivo intocado se prova de duas formas:
+
+1. **Pelo registro:** o hash do arquivo no projeto é o que o registro diz que o kit instalou, e o hash do registro é de uma versão que o kit já publicou daquele arquivo, no histórico do clone do kit. Se não for, o arquivo fica como conflito.
+2. **Pelo histórico do kit,** quando o arquivo não está no registro, como num projeto que instalou o kit antes de o registro existir ou que copiou o kit à mão: o conteúdo é igual a uma versão que o kit já publicou do mesmo caminho, no histórico do `HEAD` do clone do kit, com os ramos que entraram nele.
+
+Num kit sem histórico, baixado em zip ou num clone raso ou parcial, o registro não pode ser conferido e, sozinho, não troca nenhum arquivo. O arquivo que só o registro prova fica como conflito, e o motivo dá as duas saídas: usar um clone do kit com histórico ou rodar de novo com `--confiar-no-registro`. Use a opção só depois de conferir o registro pelo histórico do git do projeto: ela aceita o registro como única prova, e o plano diz que a prova é só o registro. Com o histórico, a opção não muda nada: o registro continua conferido com as versões que o kit publicou. Um kit com a pasta `.git` nunca conta como kit sem histórico. Se o git falha ao lê-la, por exemplo fora do PATH, num clone de outro dono ou com o índice corrompido, o histórico pode existir: a opção também não vale, e o arquivo fica como conflito. Confira o git do clone do kit e rode o plano de novo. Sem registro e sem histórico, o que difere do kit fica como conflito. A opção sem `--atualizar` é erro de uso.
+
+O instalador também compara o kit com o commit do kit que gravou o registro, como explica [O kit diante do registro](#o-kit-diante-do-registro). Com um kit mais antigo ou de outro ramo, o registro não prova nada, e nada é gravado. Sem o histórico, não há como saber se o kit é mais novo. Com `--confiar-no-registro`, o plano avisa, e cada atualizável diz que o registro não pôde ser conferido. Confira a versão do kit antes de aplicar, porque um kit mais antigo voltaria os atualizáveis para a versão dele.
+
+Sem registro, o instalador também não sabe se o projeto apagou um arquivo de propósito: ele aparece como novo e volta com `--aplicar`. Confira a lista antes. Um arquivo renomeado no kit aparece como um que saiu do kit e um novo. Com o histórico do kit, um caminho do registro que o kit nunca publicou, como num registro mudado à mão, aparece como saiu do kit com esse motivo: o arquivo é do projeto, e o plano não o trata como do kit.
+
+A consulta ao histórico só lê: roda `git log`, `git cat-file` e `git merge-base --is-ancestor` no clone do kit, sem as travas opcionais, sem buscar objeto na rede e sem as variáveis de gancho do git que apontariam para outro repositório. Ela não muda o clone do kit nem regrava o índice dele.
+
+Na hora de trocar, o instalador confere de novo o arquivo do projeto e o do kit. Se um deles mudou depois do plano, o arquivo fica bloqueado e como está. O arquivo trocado vem com o conteúdo e o fim de linha do arquivo do kit e mantém a permissão do arquivo do projeto, porque a prova de intocado não olha a permissão. Quando o arquivo do kit é executável e o do projeto não, ele ganha a permissão de execução onde já tem a de leitura, e o plano avisa no motivo. Num igual, nada é gravado, e a permissão fica como está: o plano avisa no motivo, e você dá a execução com `chmod +x`, se o arquivo precisa rodar. No Windows, que não tem o bit de execução, nenhum dos dois avisos aparece.
+
+O registro é do projeto. Com o histórico do kit, um registro mudado à mão, com o hash de um conteúdo que o projeto mexeu, não prova nada, porque o kit nunca publicou esse hash: o arquivo fica como conflito. Sem o histórico, o mesmo registro só faz o arquivo ser trocado com `--confiar-no-registro`; a troca aparece no diff do git do projeto.
 
 ### A lista de instalação
 
 O `install-manifest.json` classifica cada arquivo rastreado do kit em uma, e só uma, destas listas:
 
 - `install`: vai para o projeto (processos, invólucros das ferramentas, `AGENTS.md`, `GEMINI.md`, a referência do projeto, as configurações das ferramentas, os modelos, os documentos de `docs/`, os scripts de horas e a checagem de escopo);
-- `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, o validador e o próprio instalador);
+- `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, o validador, o próprio instalador e esta lista);
 - `adapters`: os adaptadores, que só entram quando escolhidos com `--adaptador`.
 
-A lista `merge` traz os caminhos que o plano marca como fusão pendente. O `validate-kit.py` reprova um arquivo rastreado que não esteja em nenhuma lista, ou que esteja em mais de uma, e uma entrada de `install` que não corresponda a nenhum arquivo. Ao criar um arquivo no kit, classifique-o.
+A lista `merge` traz os caminhos que o plano marca como fusão pendente. O `validate-kit.py` reprova um arquivo rastreado que não esteja em nenhuma lista, ou que esteja em mais de uma, e uma entrada de `install` que não corresponda a nenhum arquivo. Ele reprova também um arquivo de `install` ou de `adapters` cujo caminho o registro de instalação recusa, como um nome com dois pontos ou um nome que o Windows reserva: o instalador bloquearia esse arquivo no projeto. Ao criar um arquivo no kit, classifique-o. Nenhuma entrada de `install` ou de `merge` pode cobrir `.symbiote-ai/`, a pasta do registro de instalação do projeto.
 
 Quando o kit é um checkout git, o instalador e o validador leem a mesma lista: os arquivos rastreados pelo git. Um arquivo local que não está no git, como um rascunho ou um `.dev.vars` dentro de um adaptador, não vai para o projeto. Fora do git, por exemplo num kit baixado em zip, a lista vem das pastas do kit, e o plano avisa. Nesse caso ficam de fora também `.dev.vars`, `.envrc`, `*.pem`, `credentials*.json` e `node_modules/`, mas um outro arquivo deixado nas pastas entra: confira os novos antes de aplicar.
 
@@ -149,24 +221,27 @@ O validador fica no kit porque confere a montagem do próprio kit. Num projeto q
 
 - O destino precisa ser uma pasta existente. O próprio kit, uma pasta dentro dele e uma pasta `.git` são recusados.
 - Nada é gravado fora do destino, e o instalador não segue link simbólico nem, no Windows, junction.
-- Nunca sobrescreve e nunca apaga. Não existe opção de forçar.
-- Não toca na pasta `.git`, não copia arquivo `.env` e não mexe em manifesto de pacote do projeto (`package.json`, `pyproject.toml` e afins).
-- Rodar de novo dá o mesmo resultado: o que foi copiado aparece como igual.
-- Cada arquivo é gravado num temporário da mesma pasta e só então publicado, com um hard link ou, num sistema de arquivos sem hard link, com uma troca de nome que falha se o arquivo já existir. Se o processo for morto no meio da cópia, o arquivo do kit fica inteiro ou não fica, e pode sobrar um `.install-kit-*.tmp`, que você apaga à mão. Num sistema de arquivos sem nenhum dos dois, como o exFAT no macOS, o arquivo fica bloqueado: copie à mão ou instale com o projeto num disco que aceite hard link. Com Ctrl-C, o instalador para, mostra o que já copiou e sai com o código 130; rode de novo para copiar o resto.
-- Não oferece escolha por ferramenta de IA. Todos os invólucros entram, e o `integrar` retira os que o time não usa, preservando os arquivos neutros que ficam em `.claude/`.
-- Não atualiza um kit já instalado. Depois do `integrar`, os arquivos do projeto mudam e aparecem como conflito; trazer uma versão nova do kit é trabalho de comparação, feito à mão.
+- Nunca apaga. Não existe opção de forçar. Sem `--atualizar`, nunca troca um arquivo que já existe no projeto; só o registro, que é do instalador, é regravado quando muda. Com `--atualizar`, troca só o arquivo que o projeto não mexeu, provado pelo registro conferido com o histórico do kit ou pelo próprio histórico; num kit sem histórico, o registro sozinho só vale com `--confiar-no-registro`. Na dúvida, o arquivo fica como conflito. Os arquivos da fusão pendente nunca são trocados.
+- Com um kit mais antigo ou de outro ramo que o que gravou o registro, não grava nada, com ou sem `--atualizar`. O commit do registro só avança, e um kit sem histórico não o apaga.
+- Nunca grava um registro que ele mesmo recusa ler: o registro novo passa pelo mesmo leitor antes de ser gravado, sem pôr nada de lado, e um arquivo do kit cujo caminho o registro recusa não é copiado. Um registro de um instalador anterior com um nome que só o Windows não grava continua sendo lido, e esse nome sai do registro seguinte.
+- Não toca na pasta `.git` do projeto, não copia arquivo `.env` e não mexe em manifesto de pacote do projeto (`package.json`, `pyproject.toml` e afins). No clone do kit, só lê.
+- Rodar de novo dá o mesmo resultado: o que foi copiado ou trocado aparece como igual, e o registro só é regravado quando muda.
+- Cada arquivo é gravado num temporário da mesma pasta e só então publicado. O novo entra com um hard link ou, num sistema de arquivos sem hard link, com uma troca de nome que falha se o arquivo já existir. O atualizável e o registro entram com uma troca de uma vez. Se o processo for morto no meio, o arquivo fica inteiro, antigo ou novo, ou não fica, e pode sobrar um `.install-kit-*.tmp`, que você apaga à mão. Num sistema de arquivos sem hard link e sem a troca de nome que falha, como o exFAT no macOS, o arquivo novo fica bloqueado: copie à mão ou instale com o projeto num disco que aceite hard link. Com Ctrl-C, o instalador para, mostra o que já copiou ou trocou, grava isso no registro e sai com o código 130; rode de novo para terminar.
+- Não oferece escolha por ferramenta de IA. Todos os invólucros entram, e o `integrar` retira os que o time não usa, preservando os arquivos neutros que ficam em `.claude/`. Com registro, um invólucro retirado aparece como removido pelo projeto e não volta.
 
 ### Códigos de saída
 
 | Código | Quando |
 | --- | --- |
-| 0 | sem conflito, bloqueio nem fusão pendente; no plano, pode haver arquivos novos a copiar |
-| 1 | há conflito ou arquivo bloqueado |
-| 2 | erro de uso ou destino recusado; nada foi gravado |
+| 0 | sem conflito, bloqueio nem fusão pendente; no plano, pode haver arquivos novos a copiar ou atualizáveis a trocar |
+| 1 | há conflito ou arquivo bloqueado, o kit é mais antigo ou de outro ramo que o que gravou o registro, ou o registro não pôde ser gravado |
+| 2 | erro de uso, destino recusado ou registro de instalação ilegível; nada foi gravado |
 | 3 | sem conflito, mas com fusão pendente |
-| 130 | interrompido com Ctrl-C; o resumo mostra o que já foi copiado |
+| 130 | interrompido com Ctrl-C; o resumo mostra o que já foi copiado ou trocado |
 
-O código não diz quantos arquivos faltam copiar. Com `--json`, o `contagem.novo` do plano diz quantos o `--aplicar` copiaria. O código 3 continua depois da fusão, porque o instalador não sabe se ela foi feita: num projeto com `.gitignore`, ou com um `AGENTS.md` diferente do kit, ele aparece sempre. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
+Personalizado, removido pelo projeto, saiu do kit e o aviso de permissão num igual não mudam o código: não pedem nada do instalador. Um kit mais antigo ou de outro ramo que o do registro dá o código 1 mesmo quando o plano não tem conflito nem bloqueio: o instalador não grava nada com ele, e a pessoa precisa de um kit que tenha o commit do registro. Um kit cuja relação com o registro é desconhecida não muda o código. O código não diz quantos arquivos faltam copiar ou trocar. Com `--json`, o `contagem.novo` e o `contagem.atualizavel` do plano dizem quantos o `--aplicar` copiaria e trocaria. O código 3 continua depois da fusão, porque o instalador não sabe se ela foi feita: num projeto com `.gitignore`, ou com um `AGENTS.md` diferente do kit, ele aparece sempre.
+
+Com `--json`, a saída traz também `operacao` (`instalar` ou `atualizar`), `historico_do_kit` (`disponivel`, `sem_git`, só no kit sem a pasta `.git`, `raso`, `parcial`, `sem_commit`, `falhou` ou, sem `--atualizar` e sem registro, `nao_consultado`), `confiar_no_registro` (verdadeiro quando a opção foi passada), `kit_frente_ao_registro` (`mesmo_commit`, `mais_novo`, `mais_antigo_ou_outro_ramo`, `desconhecido` ou, sem registro, `nao_consultado`), `kit_versao`, `kit_mudancas_locais`, `registro` (com `kit_nao_conferido`, `null` quando o registro não tem a anotação, e com `caminhos_recusados` e `adaptadores_recusados`, o que ficou de lado por ter um nome que só o Windows não grava), `adaptadores_origem`, `adaptadores_fora_do_kit`, `adaptadores_no_projeto`, os adaptadores do kit que o projeto já tem, e `removidos_que_saem_do_registro`, os arquivos que o projeto tirou e cuja marca sai do registro com o adaptador deles. Cada arquivo traz `caminho`, `situacao`, `copiado` (verdadeiro também no atualizável trocado), `kit_traz` e `motivo`, e a `contagem` traz cada situação, `copiado` e `trocado`. O `contagem.so_pelo_registro` diz quantos arquivos só o registro prova num kit sem histórico: com `--confiar-no-registro`, eles são atualizáveis; sem ela, conflitos. Um erro de uso com `--json` também sai em JSON, com o campo `erro`. O JSON sai em UTF-8, com os acentos como estão, qualquer que seja a codificação do terminal, como a cp1252 de um console do Windows.
 
 ## Checagem de escopo (`check-scope.py`)
 
@@ -243,4 +318,4 @@ Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista. Que
 | 3 | a story (ou a seção pedida) não tem o campo, ou o campo não tem nenhum caminho entre crases |
 | 130 | interrompido com Ctrl-C |
 
-Com `--json`, a saída traz `secoes`, `lista`, `mudados`, `na_lista`, `fora_da_lista`, `nao_tocados`, `avisos`, `lista_encontrada`, `motivo` e `codigo_saida`. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
+Com `--json`, a saída traz `secoes`, `lista`, `mudados`, `na_lista`, `fora_da_lista`, `nao_tocados`, `avisos`, `lista_encontrada`, `motivo` e `codigo_saida`. Um erro de uso com `--json` também sai em JSON, com o campo `erro`. O JSON sai em UTF-8, com os acentos como estão, qualquer que seja a codificação do terminal, como a cp1252 de um console do Windows.

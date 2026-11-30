@@ -746,6 +746,65 @@ class CheckTests(unittest.TestCase):
             self.assertEqual(code, checker.EXIT_OUT_OF_SCOPE)
 
 
+# Um caractere que a cp1252 de um console do Windows não tem.
+OUTSIDE_CP1252 = chr(0x0151)
+
+
+class JsonEncodingTests(unittest.TestCase):
+    """O --json sai em UTF-8, com os acentos como estão, qualquer que seja a codificação do terminal."""
+
+    def run_redirected(self, tmp, *args):
+        """Roda num console em cp1252, com a saída redirecionada para um arquivo."""
+        output = Path(tmp) / "saida.json"
+        env = {**git_env(), "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+        with output.open("wb") as handle:
+            result = subprocess.run(
+                [sys.executable, "-B", str(CHECKER_PATH), *args],
+                stdout=handle,
+                stderr=subprocess.PIPE,
+                env=env,
+                cwd=tmp,
+                timeout=120,
+            )
+        return result.returncode, output.read_bytes(), result.stderr.decode("utf-8", errors="replace")
+
+    def test_the_json_is_utf8_even_in_a_cp1252_console(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, _ = repo_with_branch(tmp)
+            changed = f"src/ação-{OUTSIDE_CP1252}.py"
+            repo.write(changed, "x\n")
+            repo.commit("arquivo com acento")
+            story = Path(tmp) / f"história-{OUTSIDE_CP1252}.md"
+            story.write_text(STORY_TEMPLATE, encoding="utf-8")
+            args = (str(story), "--base", "main", "--repo", str(repo.root), "--json")
+            code, raw, err = self.run_redirected(tmp, *args)
+            self.assertEqual(code, checker.EXIT_OUT_OF_SCOPE, err)
+            self.assertNotIn("Traceback", err)
+            text = raw.decode("utf-8")
+            self.assertIn(changed, text)
+            self.assertIn(story.name, text)
+            data = json.loads(text)
+            self.assertEqual(data["story"], str(story))
+            self.assertEqual(data["fora_da_lista"], [changed, "src/outro.py"])
+            # O mesmo JSON que sai sem redirecionar, com os acentos como estão.
+            _, out, _ = run_cli(*args)
+            self.assertIn(changed, out)
+            self.assertEqual(json.loads(out), data)
+            # O erro de uso também sai em UTF-8.
+            missing = Path(tmp) / f"não-existe-{OUTSIDE_CP1252}.md"
+            code, raw, err = self.run_redirected(tmp, str(missing), "--base", "main", "--repo", str(repo.root), "--json")
+            self.assertEqual(code, checker.EXIT_ERROR, err)
+            self.assertNotIn("Traceback", err)
+            self.assertIn(str(missing), json.loads(raw.decode("utf-8"))["erro"])
+
+    def test_a_name_that_is_not_utf8_comes_out_escaped(self):
+        # Um nome que não é UTF-8 chega do git com um substituto solto, que o UTF-8 não grava.
+        name = "src/a" + chr(0xDCFF) + ".py"
+        text = checker._json_text({"mudados": [name], "motivo": "não"})
+        self.assertIn("não", text)
+        self.assertEqual(json.loads(text.encode("utf-8").decode("utf-8"))["mudados"], [name])
+
+
 class NoListTests(unittest.TestCase):
     def test_story_without_the_field_says_so_and_uses_its_own_exit_code(self):
         with tempfile.TemporaryDirectory() as tmp:
