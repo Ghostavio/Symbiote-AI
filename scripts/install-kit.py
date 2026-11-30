@@ -1107,6 +1107,15 @@ def check_destination(raw: str | Path, kit_root: Path) -> Path:
 
 def _inspect(dest_root: Path, rel: str, kit_root: Path) -> tuple[str, str]:
     """Olha o caminho no destino sem seguir links: absent, file, link ou blocked."""
+    kind, reason = _look(dest_root, rel, kit_root)
+    return ("blocked" if kind == "unreadable" else kind), reason
+
+
+def _look(dest_root: Path, rel: str, kit_root: Path) -> tuple[str, str]:
+    """O mesmo que _inspect, com o caminho que não pôde ser lido à parte, como unreadable.
+
+    Num caminho unreadable, como numa pasta sem permissão, não se sabe o que há.
+    """
     parts = rel.split("/")
     if any(is_git_name(part) for part in parts):
         return "blocked", "fica dentro de uma pasta .git"
@@ -1120,7 +1129,7 @@ def _inspect(dest_root: Path, rel: str, kit_root: Path) -> tuple[str, str]:
         try:
             kind = _probe(current)
         except OSError as exc:
-            return "blocked", f"não foi possível ler {shown}: {_reason(exc)}"
+            return "unreadable", f"não foi possível ler {shown}: {_reason(exc)}"
         if kind == "absent":
             return "absent", ""
         if kind == "link":
@@ -1995,9 +2004,11 @@ def _carries_old_hash(plan: Plan, rel: str) -> bool:
     registro e volta a ele nesta execução. Fora do registro, esse hash não
     marcava nada; com o adaptador de volta, ele marcaria como removido pelo
     projeto um arquivo que só falta porque não pôde ser posto no lugar, por
-    um caminho bloqueado, um arquivo do kit que não foi entregue ou uma cópia
-    que falhou, e o arquivo não voltaria. Por isso ele só passa quando o
-    projeto tem o arquivo, que segue comparado com o registro.
+    outra coisa no caminho, um arquivo do kit que não foi entregue ou uma
+    cópia que falhou, e o arquivo não voltaria. Por isso ele só passa quando
+    o projeto tem o arquivo, que segue comparado com o registro, ou quando o
+    caminho não pôde ser lido, como numa pasta sem permissão: sem saber se o
+    arquivo está lá, o registro mantém o que dizia dele.
     """
     adapter = adapter_of(rel)
     returning = (
@@ -2008,8 +2019,8 @@ def _carries_old_hash(plan: Plan, rel: str) -> bool:
     )
     if not returning:
         return True
-    kind, _ = _inspect(plan.dest_root, rel, plan.kit_root)
-    return kind == "file"
+    kind, _ = _look(plan.dest_root, rel, plan.kit_root)
+    return kind in ("file", "unreadable")
 
 
 def _record_files(plan: Plan) -> dict[str, str]:

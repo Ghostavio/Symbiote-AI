@@ -872,6 +872,108 @@ class RemovedMarkTests(TempCase):
         self.assertEqual(files[self.DEMO]["situacao"], installer.STATUS_CUSTOMIZED)
         self.assertEqual(path.read_bytes(), b"regras do projeto\n")
 
+    @unittest.skipUnless(
+        os.name == "posix" and hasattr(os, "geteuid") and os.geteuid() != 0,
+        "precisa de permissões POSIX e de um usuário que não seja root",
+    )
+    def test_a_returning_adapter_behind_a_folder_the_project_cannot_read_keeps_its_hashes(self):
+        # Uma pasta sem leitura no caminho, quando o adaptador volta: o instalador não sabe se os arquivos
+        # estão lá, e o registro não muda o que diz deles. Com a leitura de volta, o arquivo que o projeto
+        # mexeu segue personalizado e, se o projeto o apagar, a marca vale como num adaptador que não saiu.
+        files_of_demo = ["adapters/stacks/demo/adapter.json", self.DEMO]
+        back = ("--adaptador", "stacks/demo", "--trocar-adaptadores")
+        for number, folder in enumerate(("adapters/stacks/demo", "adapters/stacks")):
+            for extra in (("--aplicar",), ("--atualizar", "--aplicar")):
+                with self.subTest(pasta=folder, modo=extra):
+                    dest = self.tmp / f"projeto-{number}-{len(extra)}"
+                    self.leave_with_the_files_kept(dest)
+                    write(dest, self.DEMO, b"regras do projeto\n")
+                    unreadable = Path(dest, *folder.split("/"))
+                    unreadable.chmod(0)
+                    self.addCleanup(unreadable.chmod, 0o755)
+                    try:
+                        code, _, files = run_json(str(dest), *extra, *back, kit_root=self.kit.root)
+                    finally:
+                        unreadable.chmod(0o755)
+                    self.assertEqual(code, installer.EXIT_PENDING)
+                    record = read_record(dest)
+                    self.assertEqual(record["adaptadores"], ["stacks/demo"])
+                    for rel in files_of_demo:
+                        self.assertEqual(files[rel]["situacao"], installer.STATUS_BLOCKED, rel)
+                        self.assertEqual(record["arquivos"][rel], lf_hash(MINI_FILES[rel]), rel)
+                    code, _, files = run_json(str(dest), *extra, kit_root=self.kit.root)
+                    self.assertEqual(code, installer.EXIT_OK)
+                    self.assertEqual(files[self.DEMO]["situacao"], installer.STATUS_CUSTOMIZED)
+                    self.assertEqual(files[files_of_demo[0]]["situacao"], installer.STATUS_SAME)
+                    self.assertEqual((dest / self.DEMO).read_bytes(), b"regras do projeto\n")
+                    (dest / self.DEMO).unlink()
+                    code, _, files = run_json(str(dest), *extra, kit_root=self.kit.root)
+                    self.assertEqual(code, installer.EXIT_OK)
+                    self.assertEqual(files[self.DEMO]["situacao"], installer.STATUS_REMOVED)
+                    self.assertFalse(os.path.lexists(dest / self.DEMO))
+                    self.assertIn(self.DEMO, read_record(dest)["arquivos"])
+
+    @unittest.skipUnless(
+        os.name == "posix" and hasattr(os, "geteuid") and os.geteuid() != 0,
+        "precisa de permissões POSIX e de um usuário que não seja root",
+    )
+    def test_a_file_missing_behind_an_unreadable_folder_comes_back_when_the_adapter_is_chosen_again(self):
+        # O limite da regra: o arquivo que de fato faltava na pasta sem leitura fica como removido pelo
+        # projeto quando a leitura volta, e tirar o adaptador e escolhê-lo de novo o traz como novo.
+        back = ("--adaptador", "stacks/demo", "--trocar-adaptadores")
+        for extra in (("--aplicar",), ("--atualizar", "--aplicar")):
+            with self.subTest(modo=extra):
+                dest = self.tmp / f"projeto-{len(extra)}"
+                self.leave_with_the_files_kept(dest)
+                (dest / self.DEMO).unlink()
+                folder = dest / "adapters" / "stacks" / "demo"
+                folder.chmod(0)
+                self.addCleanup(folder.chmod, 0o755)
+                try:
+                    code, _, _ = run_json(str(dest), *extra, *back, kit_root=self.kit.root)
+                finally:
+                    folder.chmod(0o755)
+                self.assertEqual(code, installer.EXIT_PENDING)
+                code, _, files = run_json(str(dest), *extra, kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_OK)
+                self.assertEqual(files[self.DEMO]["situacao"], installer.STATUS_REMOVED)
+                code, _, _ = run_json(str(dest), *extra, "--trocar-adaptadores", kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_OK)
+                code, _, files = run_json(str(dest), *extra, *back, kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_OK)
+                self.assertTrue(files[self.DEMO]["copiado"])
+                self.assertEqual((dest / self.DEMO).read_bytes(), MINI_FILES[self.DEMO])
+
+    @unittest.skipUnless(
+        os.name == "posix" and hasattr(os, "geteuid") and os.geteuid() != 0,
+        "precisa de permissões POSIX e de um usuário que não seja root",
+    )
+    def test_an_untouched_file_behind_an_unreadable_folder_is_still_updated_with_the_record_as_proof(self):
+        # O mesmo, com um kit sem histórico e --confiar-no-registro: o arquivo que o projeto não mexeu
+        # segue com o hash do registro e é trocado pela versão nova do kit quando a leitura volta.
+        self.install("--trocar-adaptadores")
+        self.kit.write(self.DEMO, b"regras v2\n")
+        self.kit.commit("v2 das regras do demo")
+        kit = copy_without_git(self.kit.root, self.tmp / "kit-sem-git")
+        update = ("--atualizar", "--confiar-no-registro", "--aplicar")
+        back = ("--adaptador", "stacks/demo", "--trocar-adaptadores")
+        folder = self.dest / "adapters" / "stacks" / "demo"
+        folder.chmod(0)
+        self.addCleanup(folder.chmod, 0o755)
+        try:
+            code, _, files = run_json(str(self.dest), *update, *back, kit_root=kit)
+        finally:
+            folder.chmod(0o755)
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(files[self.DEMO]["situacao"], installer.STATUS_BLOCKED)
+        self.assertEqual(read_record(self.dest)["arquivos"][self.DEMO], lf_hash(MINI_FILES[self.DEMO]))
+        code, _, files = run_json(str(self.dest), *update, kit_root=kit)
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(files[self.DEMO]["situacao"], installer.STATUS_UPDATABLE)
+        self.assertTrue(files[self.DEMO]["copiado"])
+        self.assertEqual((self.dest / self.DEMO).read_bytes(), b"regras v2\n")
+        self.assertEqual(read_record(self.dest)["arquivos"][self.DEMO], lf_hash(b"regras v2\n"))
+
     def test_a_kept_adapter_file_is_still_compared_with_the_record_when_the_adapter_comes_back(self):
         # O adaptador sai, a pessoa muda um arquivo dele que ficou no projeto e o escolhe de novo:
         # o arquivo é do projeto e fica como está.
