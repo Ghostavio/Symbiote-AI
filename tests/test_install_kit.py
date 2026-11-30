@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import sys
@@ -465,6 +466,30 @@ class ExitCodeAndOutputTests(unittest.TestCase):
         self.assertIn("--aplicar", out)
         self.assertNotIn("--forcar", out)
         self.assertNotIn("--ferramenta", out)
+
+
+class DocsTests(unittest.TestCase):
+    def section(self, path, heading):
+        text = (REPO_ROOT / path).read_text(encoding="utf-8")
+        match = re.search(rf"^{re.escape(heading)}\n(.*?)(?=^#{{2,3}} )", text, re.DOTALL | re.MULTILINE)
+        self.assertIsNotNone(match, f"{path}: seção '{heading}' não encontrada")
+        return match.group(1)
+
+    def test_readmes_point_to_the_installer_plan_first(self):
+        pt = self.section("README.md", "### Aplicar o kit a um projeto")
+        en = self.section("README.en.md", "### Apply the kit to a project")
+        for text in (pt, en):
+            self.assertIn("scripts/install-kit.py", text)
+            self.assertIn("--aplicar", text)
+        self.assertNotIn("copie o conteúdo do kit", pt)
+        self.assertNotIn("copy the kit contents", en)
+
+    def test_processes_use_the_installer_plan(self):
+        step3 = self.section("processes/simbiose.md", "## Passo 3 — Instalar o kit no projeto novo")
+        self.assertIn("install-kit.py", step3)
+        self.assertIn("--aplicar", step3)
+        integrar = (REPO_ROOT / "processes" / "integrar.md").read_text(encoding="utf-8")
+        self.assertIn("install-kit.py", integrar)
 
 
 if __name__ == "__main__":

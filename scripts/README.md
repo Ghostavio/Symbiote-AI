@@ -89,3 +89,70 @@ Este script é chamado automaticamente pelo orquestrador durante o workflow de i
 2. Após entrega + code review → consulta `git log -1 --format=%aI` para end time ISO 8601 com offset
 3. Chama `sync-7pace.sh` com os timestamps para registrar no 7pace
 
+## Instalador do kit (`install-kit.py`)
+
+O `install-kit.py` fica no repositório do kit e não é copiado para o projeto. Ele instala o kit num projeto a partir de uma lista única, o `install-manifest.json`, que também fica no kit. Roda com Python 3, só com a biblioteca padrão, em Linux, macOS e Windows (no Windows, use `py` no lugar de `python3` se o `python3` não existir).
+
+### Uso
+
+```bash
+# Plano: mostra o que faria e não grava nada
+python3 scripts/install-kit.py /caminho/do/projeto
+
+# Com adaptadores (o padrão é nenhum)
+python3 scripts/install-kit.py /caminho/do/projeto --adaptador stacks/react --adaptador cloud/aws
+
+# Aplicar: copia só os arquivos novos
+python3 scripts/install-kit.py /caminho/do/projeto --aplicar
+
+# Saída estruturada, para scripts e agentes
+python3 scripts/install-kit.py /caminho/do/projeto --json
+```
+
+Rode o plano primeiro e só aplique depois de ler a lista. No `simbiose`, o plano do instalador entra no plano que a pessoa aprova.
+
+### O que o plano mostra
+
+Cada arquivo aparece pelo nome, em uma destas situações:
+
+| Situação | O que quer dizer | Com `--aplicar` |
+| --- | --- | --- |
+| novo | não existe no projeto | é copiado |
+| igual | existe com o mesmo conteúdo | nada muda |
+| conflito | existe com conteúdo diferente | fica como está |
+| fusão pendente | arquivo de instrução ou de configuração que o projeto já tem | fica como está; o `integrar` funde com a sua aprovação |
+| bloqueado | o caminho passa por um link simbólico, por uma pasta `.git` ou pela pasta do kit, ou o lugar já tem algo que não é arquivo | nada é gravado |
+
+A fusão pendente vale para `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.claude/settings.json`, `.cursor/settings.json` e o `.gitignore` do projeto. Esses arquivos nunca são sobrescritos.
+
+### A lista de instalação
+
+O `install-manifest.json` classifica cada arquivo rastreado do kit em uma, e só uma, destas listas:
+
+- `install`: vai para o projeto (processos, invólucros das ferramentas, `AGENTS.md`, `GEMINI.md`, a referência do projeto, as configurações das ferramentas, os modelos, os documentos de `docs/` e os scripts de horas);
+- `kit_only`: fica só no kit (README, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, o validador e o próprio instalador);
+- `adapters`: os adaptadores, que só entram quando escolhidos com `--adaptador`.
+
+A lista `merge` traz os caminhos que o plano marca como fusão pendente. O `validate-kit.py` reprova um arquivo rastreado que não esteja em nenhuma lista, ou que esteja em mais de uma, e uma entrada de `install` que não corresponda a nenhum arquivo. Ao criar um arquivo no kit, classifique-o.
+
+O validador fica no kit porque confere a montagem do próprio kit. Num projeto que seguiu o `integrar`, sem os invólucros das ferramentas que não usa ou com `node_modules`, ele daria erros que não são do projeto.
+
+### Garantias
+
+- O destino precisa ser uma pasta existente. O próprio kit, uma pasta dentro dele e uma pasta `.git` são recusados.
+- Nada é gravado fora do destino, e o instalador não segue link simbólico.
+- Nunca sobrescreve e nunca apaga. Não existe opção de forçar.
+- Não toca na pasta `.git`, não copia arquivo `.env` e não mexe em manifesto de pacote do projeto (`package.json`, `pyproject.toml` e afins).
+- Rodar de novo dá o mesmo resultado: o que foi copiado aparece como igual.
+- Não oferece escolha por ferramenta de IA. Todos os invólucros entram, e o `integrar` retira os que o time não usa.
+- Não atualiza um kit já instalado. Depois do `integrar`, os arquivos do projeto mudam e aparecem como conflito; trazer uma versão nova do kit é trabalho de comparação, feito à mão.
+
+### Códigos de saída
+
+| Código | Quando |
+| --- | --- |
+| 0 | nada pendente |
+| 1 | há conflito ou arquivo bloqueado |
+| 2 | erro de uso ou destino recusado; nada foi gravado |
+| 3 | sem conflito, mas com fusão pendente |
+
