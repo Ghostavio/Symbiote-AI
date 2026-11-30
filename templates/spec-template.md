@@ -6,6 +6,10 @@
 > **Status:** Rascunho | Em revisão | Pronto para implementação
 > **Referência técnica do projeto:** [`project-reference.template.md`](project-reference.template.md)
 > **Item no board:** [tracker e ID/chave ou URL do item vinculado]
+> **Tipo de projeto:** Interface | API ou serviço | CLI | Biblioteca | Outro
+> **Seções omitidas:** 1.1, 2, 3, 4.2 a 4.4 e 8 (API sem interface)
+
+Mantenha só as seções que se aplicam ao tipo de projeto. As marcadas com *(interface)* ou *(quando houver ...)* são opcionais. Ao remover uma, registre-a em **Seções omitidas** com o motivo.
 -->
 
 > **Fonte:** [link ou descrição da origem dos requisitos]
@@ -13,6 +17,8 @@
 > **Status:** Rascunho
 > **Referência técnica do projeto:** [`project-reference.template.md`](project-reference.template.md)
 > **Item no board:** [tracker e ID/chave ou URL do item vinculado, "vínculo adiado" ou "sem vínculo"]
+> **Tipo de projeto:** [interface, API ou serviço, CLI, biblioteca ou outro]
+> **Seções omitidas:** [seções removidas e motivo, ou "nenhuma"]
 
 ---
 
@@ -20,28 +26,28 @@
 
 <!-- Descreva o escopo da feature em 2-3 parágrafos. Inclua:
 - O que a feature faz (capacidade adicionada ao app)
-- Quantas telas compõem a feature e seus nomes
-- Se o escopo é frontend-only ou inclui backend
-- Qualquer decisão de escopo importante (ex: "apenas frontend, endpoints como referência para mocks")
+- Quantas partes compõem a feature (telas, endpoints, comandos ou funções públicas) e seus nomes
+- Quais camadas o escopo inclui (só interface, interface e backend, só backend ou API, outro)
+- Qualquer decisão de escopo importante (ex: "só a interface, com endpoints como referência para mocks")
 
 Exemplo:
-> **Escopo desta implementação:** Este documento especifica exclusivamente o **frontend**. Nenhuma implementação de backend faz parte deste escopo.
+> **Escopo desta implementação:** Este documento especifica só a **interface**. Nenhuma implementação de backend faz parte deste escopo.
 
-A feature **[Nome]** adiciona ao app a capacidade de [descrição]. É composta por **N telas** principais:
-1. **[Tela A]** — descrição curta
-2. **[Tela B]** — descrição curta
+A feature **[Nome]** adiciona ao projeto a capacidade de [descrição]. É composta por **N** partes principais:
+1. **[Tela ou endpoint A]**: descrição curta
+2. **[Tela ou endpoint B]**: descrição curta
 -->
 
-> **Escopo desta implementação:** [frontend-only / full-stack / outro]
+> **Escopo desta implementação:** [camadas incluídas: só interface / interface e backend / só backend ou API / outro]
 
-A feature **[Nome da Feature]** adiciona ao app a capacidade de [descrição da capacidade]. É composta por **[N] telas** principais:
+A feature **[Nome da Feature]** adiciona ao projeto a capacidade de [descrição da capacidade]. É composta por **[N]** partes principais (telas, endpoints, comandos ou funções públicas):
 
-1. **[Nome da Tela 1]** -- [descrição curta]
-2. **[Nome da Tela 2]** -- [descrição curta]
+1. **[Nome da parte 1]** -- [descrição curta]
+2. **[Nome da parte 2]** -- [descrição curta]
 
-### Navegacao no Menu Lateral (Sidebar)
+### 1.1 Navegacao *(interface com navegação)*
 
-<!-- Descreva onde a feature aparece no menu lateral. Inclua:
+<!-- Descreva onde a feature aparece na navegação do app (menu lateral, abas ou links). Para API, CLI ou biblioteca, remova esta subseção e o Fluxo de Navegacao. Inclua:
 - Nome da nova seção (se aplicável) ou seção existente
 - Itens de menu com ícone, rota e descrição
 - Se alguma tela NÃO possui item no menu (ex: acessada via botão em outra tela)
@@ -49,7 +55,7 @@ A feature **[Nome da Feature]** adiciona ao app a capacidade de [descrição da 
 Exemplo: A tela de Detalhes não possui item próprio no menu — é acessada exclusivamente via botão "Visualizar" nos resultados da busca.
 -->
 
-Nova seção **[NOME DA SEÇÃO]** no menu lateral com o(s) item(ns):
+Nova seção **[NOME DA SEÇÃO]** na navegação com o(s) item(ns):
 
 | Item | Icone | Rota | Descricao |
 | ---- | ----- | ---- | --------- |
@@ -82,10 +88,11 @@ Sidebar: PEDIDOS > Buscar
 
 ---
 
-## 2. Tela: [Nome da Tela]
+## 2. Tela: [Nome da Tela] *(interface)*
 
 <!-- REPITA esta seção inteira (2.x) para CADA tela da feature.
-Cada tela deve conter todas as subseções abaixo. -->
+Cada tela deve conter as subseções abaixo que se aplicam.
+Para API ou serviço, CLI ou biblioteca, use a seção 2B no lugar desta. -->
 
 ### 2.1 Layout Geral
 
@@ -124,7 +131,7 @@ Se a tela não possui formulário, remova esta subseção.
 - Nome do botão
 - Ícone (se houver)
 - Ação executada ao clicar
-- Condições de visibilidade (ex: "visível apenas se o operador possui role X")
+- Condições de visibilidade (ex: "visível apenas se o usuário possui role X")
 - Cor ou estilo (se relevante: vermelho para destrutiva, verde para positiva, etc.)
 -->
 
@@ -153,7 +160,7 @@ Exemplo: "Mesmo com 1 resultado, o usuário deve visualizar o card e clicar 'Vis
 <!-- Descreva COMO os dados são exibidos na tela:
 - Formato: tabela, carrossel de cards, lista, cards estáticos, etc.
 - Campos exibidos em cada item (com exemplos concretos)
-- Componente utilizado (ex: carrossel reutilizável, MatTable com paginação)
+- Componente utilizado (ex: carrossel reutilizável, tabela com paginação)
 - Regras de paginação (local no frontend vs. server-side)
 - Regras de ordenação
 
@@ -227,7 +234,31 @@ Se não houver subtelas, remova esta subseção.
 
 ---
 
-## 3. Componentes Reutilizaveis
+## 2B. Contrato: [Endpoint, Comando ou Função] *(API, CLI ou biblioteca)*
+
+<!-- REPITA esta seção para CADA endpoint, comando ou função pública da feature.
+Para interface, use a seção 2 no lugar desta. -->
+
+- **Identificação:** [método e rota / sintaxe do comando / assinatura da função]
+- **Regras de negócio:** [regras específicas desta parte]
+- **Efeitos:** [o que muda em dados, arquivos ou serviços externos]
+- **Compatibilidade:** [o que precisa continuar funcionando para quem já usa]
+
+| Entrada | Tipo | Obrigatorio | Validacao |
+| ------- | ---- | ----------- | --------- |
+|         |      |             |           |
+
+| Saida | Formato | Exemplo |
+| ----- | ------- | ------- |
+|       |         |         |
+
+| Codigo (status HTTP ou codigo de saida) | Quando ocorre |
+| --------------------------------------- | ------------- |
+|                                         |               |
+
+---
+
+## 3. Componentes Reutilizaveis *(interface)*
 
 <!-- Descreva componentes que serão compartilhados entre múltiplas telas ou contextos.
 Para cada componente, inclua:
@@ -262,7 +293,7 @@ Exemplo: Carrossel horizontal reutilizável
 <!-- Descreva a política de logging da feature:
 - Quais ações geram log
 - O que o log deve registrar (quem, o que, quando, sobre qual entidade)
-- Se o log é gerado no frontend ou automaticamente pelo backend
+- Se o log é gerado na interface ou no cliente, ou automaticamente pelo backend
 - Quaisquer considerações de segurança
 
 Exemplo: "Toda ação acionada por botão deve ser logada. O log é gerado automaticamente pelo backend ao acessar os endpoints."
@@ -270,7 +301,7 @@ Exemplo: "Toda ação acionada por botão deve ser logada. O log é gerado autom
 
 - [Política de logging]
 
-### 4.2 Cores e Contraste
+### 4.2 Cores e Contraste *(interface)*
 
 <!-- Descreva as regras de cores usadas na feature:
 - Mapeamento de status para cores (tabela)
@@ -290,7 +321,7 @@ Exemplo:
 | --- | ------------ |
 |     |              |
 
-### 4.3 Responsividade
+### 4.3 Responsividade *(interface)*
 
 <!-- Descreva a estratégia de responsividade:
 - Desktop-first ou mobile-first
@@ -301,14 +332,14 @@ Exemplo:
 
 - [Estratégia de responsividade]
 
-### 4.4 Navegacao por Teclado
+### 4.4 Navegacao por Teclado *(interface)*
 
 <!-- Descreva atalhos de teclado e acessibilidade:
 - Atalhos de abas (ex: tecla H para Histórico)
 - Navegação em listas/carrosséis (Tab, Enter, setas)
 - Condições (ex: "atalhos funcionam apenas quando nenhum input está em foco")
 - Exibição visual dos atalhos (ex: elemento <kbd>)
-- Instruções exibidas ao operador sobre atalhos disponíveis
+- Instruções exibidas ao usuário sobre atalhos disponíveis
 
 Exemplo:
 | Tecla | Ação                      | Exibição visual           |
@@ -322,17 +353,19 @@ Exemplo:
 
 ---
 
-## 5. Nivel de Acesso (Permissoes)
+## 5. Nivel de Acesso (Permissoes) *(quando houver controle de acesso)*
 
-<!-- Descreva o sistema de permissões usando 3 níveis:
+<!-- Descreva as permissões seguindo o modelo do projeto (referência do projeto).
+Adapte as subseções abaixo ao modelo real e remova as que não se aplicam.
+Um modelo comum usa 3 níveis:
 - Nível 1: Acesso à feature (role básica, pré-requisito para todas as outras)
-- Nível 2: Visualização de abas/seções (sem role = aba oculta)
-- Nível 3: Ações específicas (sem role = botão oculto)
+- Nível 2: Visualização de partes (sem role = parte oculta ou endpoint negado)
+- Nível 3: Ações específicas (sem role = ação indisponível)
 
-Inclua também:
+Inclua também, quando o projeto usar:
 - Grupos do provedor de identidade / IdP (agrupamento de roles para provisionamento)
-- Perfis sugeridos (operador read-only, operador padrão, supervisor, admin)
-- Implementação no frontend/API (rotas com guard/policy, abas condicionais, botões condicionais)
+- Perfis sugeridos (ex.: somente leitura, padrão, supervisão, administração)
+- Onde a permissão é verificada (rotas ou endpoints, partes da interface, comandos)
 -->
 
 ### 5.1 Catalogo de Roles
@@ -395,34 +428,31 @@ Tipos de grupo:
 
 ### 5.3 Perfis Sugeridos
 
-<!-- Defina perfis típicos de operadores com os grupos que cada um recebe.
+<!-- Defina perfis típicos com os grupos que cada um recebe.
 Exemplo:
 | Perfil                        | Grupos atribuídos | Total |
 | ----------------------------- | ----------------- | ----- |
-| Operador somente-leitura      | read-only         | 1     |
-| Operador padrão               | view + history + payments + items-read-only | 4 |
-| Supervisor                    | view + todas *-full | 6   |
-| Administrador                 | admin             | 1     |
+| Somente leitura               | read-only         | 1     |
+| Padrão                        | view + history + payments + items-read-only | 4 |
+| Supervisão                    | view + todas *-full | 6   |
+| Administração                 | admin             | 1     |
 -->
 
 | Perfil | Grupos atribuidos | Total |
 | ------ | ----------------- | ----- |
 |        |                   |       |
 
-### 5.4 Implementacao no Frontend
+### 5.4 Onde a Permissao e Verificada
 
-<!-- Descreva como as permissões são verificadas no código:
-- Rotas: authorizationGuard com data.roles
-- Abas: ocultar com @if baseado em hasAuthorization()
-- Botões: ocultar com @if baseado em hasAuthorization()
-- Service utilizado: o serviço de autorização do projeto (ex: authService.hasAuthorization())
-
+<!-- Descreva como as permissões são verificadas no código, com o mecanismo da stack do projeto
+(ex.: guard ou middleware de rota, política no endpoint, checagem no serviço de autorização).
+Se houver adaptador de stack acoplado em `adapters/`, siga as convenções dele.
 Inclua exemplos de código quando útil.
 -->
 
-- **Rotas:** `authorizationGuard` com `data: { roles: [...] }`
-- **Abas:** ocultar com `@if (authService.hasAuthorization([...]))`
-- **Botoes:** ocultar com `@if (authService.hasAuthorization([...]))`
+- **Rotas ou endpoints:** [mecanismo do projeto e roles exigidas]
+- **Partes da interface:** [como abas e botões ficam ocultos sem a role] *(interface)*
+- **Servico de autorizacao:** [serviço ou função do projeto que verifica a role]
 
 ---
 
@@ -434,11 +464,13 @@ Use as tabelas abaixo como base e adapte conforme necessário.
 
 ### 6.1 Respostas de Sucesso
 
-| Status | Tipo | Comportamento no frontend |
-| ------ | ---- | ------------------------- |
-| `200`  | Sincrono | Acao confirmada. Exibe dados retornados ou snackbar de confirmacao |
-| `201`  | Sincrono | Recurso criado. Exibe snackbar de confirmacao |
-| `202`  | Assincrono | Acao aceita. Exibe snackbar/dialog com mensagem adequada ao contexto |
+| Status | Tipo | Comportamento para quem consome |
+| ------ | ---- | ------------------------------- |
+| `200`  | Sincrono | Acao confirmada. Exibe ou retorna os dados, ou uma confirmacao |
+| `201`  | Sincrono | Recurso criado. Exibe ou retorna a confirmacao |
+| `202`  | Assincrono | Acao aceita. Informa que o processamento continua, com mensagem adequada ao contexto |
+
+<!-- Para CLI, troque os status HTTP pelos códigos de saída do comando. -->
 
 <!-- Especifique quais ações da feature usam cada status:
 | Ação                              | Status esperado | Motivo                           |
@@ -452,22 +484,22 @@ Use as tabelas abaixo como base e adapte conforme necessário.
 | Status | Comportamento |
 | ------ | ------------- |
 | `400` | Erro de validacao — exibe mensagem retornada pela API |
-| `401` | Nao autenticado — redirecionamento para login (interceptor existente) |
-| `403` | Nao autorizado — tratado pelo interceptor existente |
+| `401` | Nao autenticado: segue o fluxo de autenticacao do projeto (ex.: redirecionar para login) |
+| `403` | Nao autorizado: segue o tratamento de permissao do projeto |
 | `404` | Recurso nao encontrado — mensagem informativa |
 | `405`--`499` | Outros erros 4xx — exibe mensagem da API |
 | `500+` | Erro interno — mensagem generica com orientacao para tentar novamente |
 
 ### 6.3 Regras Gerais
 
-- Nunca silenciar erros: todo erro deve resultar em feedback visual ao operador
+- Nunca silenciar erros: todo erro deve resultar em feedback a quem usa (mensagem na interface, corpo de erro da API ou saida do CLI)
 - Mensagem da API tem prioridade sobre mensagem generica
-- Acoes destrutivas exigem **dialog de confirmacao** antes da requisicao
-- Utilizar os utilitarios de tratamento de erro e de mensagens existentes no `shared/`
+- Acoes destrutivas exigem **confirmacao explicita** antes de executar
+- Utilizar os utilitarios de tratamento de erro e de mensagens que o projeto ja tem
 
 ---
 
-## 7. Dados de Exemplo (Mock)
+## 7. Dados de Exemplo (Mock) *(quando o projeto usa mocks, fixtures ou exemplos de contrato)*
 
 <!-- Para CADA endpoint da feature, inclua:
 - Método HTTP e rota
@@ -511,7 +543,7 @@ Não representam o contrato final com a API.
 | Componente | Paginacao | page_size | Navegacao |
 | ---------- | --------- | --------- | --------- |
 | Carrossel  | Local no frontend | 100 | Setas navegam entre grupos de cards |
-| Tabela     | Server-side | 10  | MatPaginator dispara nova requisição |
+| Tabela     | Server-side | 10  | Paginador dispara nova requisição |
 -->
 
 | Componente | Paginacao | page_size | Navegacao |
@@ -520,7 +552,7 @@ Não representam o contrato final com a API.
 
 ---
 
-## 8. Componentes de UI Sugeridos
+## 8. Componentes de UI Sugeridos *(interface)*
 
 <!-- Liste os componentes do Design System / biblioteca de UI do projeto que devem ser usados.
 Inclua componentes custom necessários (ex: carrossel, card de resumo).
@@ -573,7 +605,7 @@ Fluxos E2E a cobrir:
 
 ---
 
-## 10. Referencia Visual
+## 10. Referencia Visual *(quando houver)*
 
 <!-- Inclua referências visuais (screenshots, mockups, wireframes).
 Coloque os arquivos de imagem na mesma pasta docs/ do módulo.
@@ -600,21 +632,21 @@ O resumo das telas e requisitos transversais deve ser um resumo conciso do spec,
 Preciso implementar a feature "[PREENCHER: Nome da Feature]" no projeto.
 
 Documentos de referência:
-- `[PREENCHER: caminho do módulo]/docs/spec-tela-[PREENCHER].md` — especificação completa da feature (este documento)
-- `.claude/PROJECT_REFERENCE.md` (ou `templates/project-reference.template.md`) — referência técnica do projeto (arquitetura, padrões, stack, guia de implementação)
+- `[PREENCHER: caminho do módulo]/docs/spec-[PREENCHER].md`: especificação completa da feature (este documento)
+- `.claude/PROJECT_REFERENCE.md` (ou `templates/project-reference.template.md`): referência técnica do projeto (arquitetura, padrões, stack, guia de implementação)
 
 Leia ambos os documentos antes de prosseguir.
 
-ESCOPO: [PREENCHER: escopo da implementação, o mesmo da seção 1 (frontend-only / full-stack / outro). Ex.: apenas frontend, com dados de mocks locais e os endpoints do spec só como referência.]
+ESCOPO: [PREENCHER: escopo da implementação, o mesmo da seção 1 (camadas incluídas). Ex.: só a interface, com dados de mocks locais e os endpoints do spec só como referência.]
 
-AMBIENTE DE DESENVOLVIMENTO: Durante a implementação o projeto estará rodando via `<DEV_CMD>` e disponível para acesso em <DEV_URL>. Os agentes podem utilizar este endereço para verificação visual das telas implementadas se necessário.
+AMBIENTE DE DESENVOLVIMENTO: Durante a implementação o projeto estará rodando via `<DEV_CMD>` e disponível em <DEV_URL>, quando houver servidor local. Em interface, os agentes podem usar este endereço para verificação visual das telas implementadas se necessário.
 
 ESFORÇO E MODELO: Use o padrão registrado pelo usuário ou pelo projeto e a escala low / medium / high / max do Passo 1.5 de `processes/start-workflow.md`. Sugira ajustes quando o risco ou a complexidade justificar.
 
 WORKFLOW: Seguir o processo documentado em `docs/workflow.md`. Em resumo:
 
 1. **Etapa de discovery (obrigatória, no agente principal):** Antes de qualquer produção de documentos, faça uma varredura do codebase para entender a arquitetura, padrões e convenções existentes. Ao final, produza um documento detalhado de discovery (`docs/discovery.md`) contendo:
-   - Lista de arquivos essenciais do projeto com caminhos completos (rotas, sidebar-data, guards, services, componentes de referência, etc.)
+   - Lista de arquivos essenciais do projeto com caminhos completos (pontos de entrada, rotas, serviços, um módulo de referência, etc.)
    - Trechos relevantes extraídos desses arquivos (ex: estrutura de rotas, padrão de um módulo existente, configuração de interceptors)
    - Padrões e convenções identificados que devem ser seguidos
    - Este documento será passado como referência para todos os subagentes subsequentes, evitando que cada um precise refazer a varredura.
@@ -625,11 +657,11 @@ WORKFLOW: Seguir o processo documentado em `docs/workflow.md`. Em resumo:
 
 4. **Code review:** Após cada fase, revise a entrega conforme o risco e com as verificações aplicáveis da stack. Use revisão independente quando fizer sentido e estiver disponível e autorizada. Aplique correções dentro do escopo autorizado.
 
-5. **Testes E2E:** Seguir o padrão POM (Page Object Model) com `data-testid` conforme documentado em `docs/e2e.md`.
+5. **Testes E2E (quando houver interface e E2E):** Seguir o padrão POM (Page Object Model) com `data-testid` conforme documentado em `docs/e2e.md`.
 
-[PREENCHER: Resumo conciso das telas da feature. Para cada tela, listar:
-- Rota
-- Elementos principais (formulários, tabelas, cards, abas)
+[PREENCHER: Resumo conciso das partes da feature (telas, endpoints, comandos ou funções). Para cada parte, listar:
+- Rota, comando ou assinatura
+- Elementos principais (formulários, tabelas, cards, abas; ou entrada e saída)
 - Ações disponíveis
 - Regras de negócio críticas
 
@@ -641,7 +673,7 @@ Exemplo:
 ...]
 
 ## Requisitos transversais:
-[PREENCHER: Listar requisitos que se aplicam a todas as telas:
+[PREENCHER: Listar requisitos que se aplicam a todas as partes, entre os que se aplicam ao projeto:
 - Logging/auditoria
 - Tratamento de erros
 - Navegação por teclado

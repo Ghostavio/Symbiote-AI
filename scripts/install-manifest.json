@@ -21,6 +21,7 @@
     "templates/project-reference.template.md",
     "templates/spec-template.md",
     "templates/story.template.md",
+    "templates/convencoes-work-items.exemplo.md",
     "docs/aprendizados.md",
     "docs/discovery.md",
     "docs/e2e.md",

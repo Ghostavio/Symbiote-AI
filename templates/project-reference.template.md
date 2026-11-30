@@ -135,6 +135,7 @@ modules/<feature>/
 4. **Validação de dados:** (preencha: biblioteca de schemas/validadores)
 5. **Tratamento de erros e logs:** (preencha: estratégia de erros, logs estruturados sem dados sensíveis)
 6. **Convenções de nomeação:** (preencha: arquivos, símbolos, rotas, seletores `data-testid`)
+7. **Commits:** (preencha: formato da mensagem, idioma e política de atribuição de autoria, ex.: se o time aceita a linha `Co-Authored-By` que algumas ferramentas de IA acrescentam)
 
 ---
 
@@ -210,6 +211,21 @@ AUTH_CLIENT_ID=<client id público>
 - **Critérios de aceite:** (preencha: campo, seção da descrição ou template usado por tipo de item)
 - **Estados e transições:** (preencha: etapa inicial, início do trabalho, revisão e conclusão)
 - **Responsáveis pelas transições:** (preencha: agente, automação ou pessoa, incluindo condições para concluir)
+- **Convenções de itens:** (preencha: forma e tamanho dos títulos, tarefas padrão por tipo de item e regras de redação do time, ou "nenhuma". Há um exemplo em [`convencoes-work-items.exemplo.md`](convencoes-work-items.exemplo.md))
+- **Link do item em PR/MR:** (preencha: como o PR/MR referencia o item, ex.: URL do item ou palavra-chave de fechamento do host Git)
+- **Template de PR/MR:** (preencha: caminho do template do projeto, se houver)
+
+---
+
+## Registro de Horas
+
+> O [`timesync`](../processes/timesync.md) lê esta seção. O kit não presume jornada, rituais nem tipos de atividade: deixe "não se aplica" quando o projeto não registrar horas.
+
+- **Provedores:** (preencha: 7pace, Clockify, outro adaptador, mais de um ou nenhum)
+- **Jornada e intervalos:** (preencha: horas por dia útil e intervalos que não entram no registro, ou "não se aplica")
+- **Rituais recorrentes:** (preencha: nome do lançamento, ex.: `Daily`, duração e item container `<DAILY_WI>`, quando houver)
+- **Tipos de atividade:** (preencha: tipos aceitos pelo provedor e o nome usado em `--activity-type`)
+- **Horas faturáveis:** (preencha: se os lançamentos são faturáveis e em qual provedor)
 
 ---
 
@@ -217,9 +233,11 @@ AUTH_CLIENT_ID=<client id público>
 
 Registre as operações do projeto seguindo o [contrato de integração](../docs/integracoes.md). Use uma linha por operação quando o destino, a permissão ou o caminho de execução mudar. Registre a evidência apenas para o ambiente em que a operação foi exercitada.
 
+O [`full-setup`](../processes/full-setup.md) lê esta tabela para configurar só o que o projeto usa. Registre também a capacidade que o projeto não usa (ex.: registro de horas: nenhum), para que o setup não pergunte de novo.
+
 | Capacidade / operação | Provedor, edição e destino | Cliente e conector | Autenticação e permissões | Alternativa | Estado e evidência |
 | --- | --- | --- | --- | --- | --- |
-| (preencha: board, Git/revisão, CI, docs, horas ou outra capacidade) | (preencha: serviço e escopo) | (preencha: cliente de IA e MCP, CLI ou API) | (preencha: tipo de autenticação e acesso exigido) | (preencha: CLI, API, manual ou local) | (preencha: estado e resultado da verificação) |
+| (preencha: board, Git/revisão, CI, docs, análise estática, horas ou outra capacidade) | (preencha: serviço e escopo) | (preencha: cliente de IA e MCP, CLI ou API) | (preencha: tipo de autenticação e acesso exigido) | (preencha: CLI, API, manual ou local) | (preencha: estado e resultado da verificação) |
 
 ---
 

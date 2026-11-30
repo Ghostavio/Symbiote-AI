@@ -11,7 +11,7 @@ Registra horas de trabalho em **uma ou mais** ferramentas de controle de tempo c
 
 ## Provedores: adaptadores prontos, exemplos e candidatos
 
-Leia os provedores configurados no projeto antes de sincronizar — um projeto pode usar **exatamente um** provedor ou **vários simultaneamente** (ex.: ferramenta interna do cliente + ferramenta da consultoria).
+Leia os provedores configurados no projeto antes de sincronizar. Um projeto pode usar **exatamente um** provedor ou **vários ao mesmo tempo**, quando precisa registrar as mesmas horas em mais de uma ferramenta.
 
 | Provedor | Status no kit | Adaptador / referência | Instruções específicas do provedor |
 | --- | --- | --- | --- |
@@ -37,8 +37,9 @@ Leia os provedores configurados no projeto antes de sincronizar — um projeto p
 
 Antes de qualquer sincronização:
 
-1. **Descobrir provedores ativos no projeto:** consulte a memória/contexto da ferramenta de IA, a configuração do projeto e os scripts/env vars configurados para identificar **qual(is)** ferramenta(s) de controle de tempo estão ativas (um único provedor ou múltiplos). Confirme com o usuário se houver dúvida.
-2. **Work item container (quando algum provedor vincula horas ao tracker):** Daily Scrum, reuniões e atividades sem User Story específica precisam ser lançadas num work item container ("Outras Atividades" ou equivalente). Esse ID varia por equipe/projeto e **não** é hardcoded nesta skill:
+1. **Descobrir provedores ativos no projeto:** leia a seção **Registro de Horas** de `.claude/PROJECT_REFERENCE.md` e a linha de registro de horas em **Integrações por Capacidade**. Complete com a memória/contexto da ferramenta de IA e com os scripts/env vars configurados para identificar **qual(is)** ferramenta(s) de controle de tempo estão ativas (um único provedor ou múltiplos). Confirme com o usuário se houver dúvida.
+2. **Ler a configuração de horas do projeto:** na mesma seção, leia a jornada diária, os intervalos, o nome e a duração dos rituais recorrentes, os tipos de atividade e se as horas são faturáveis. O kit não presume nenhum desses valores. Se algum faltar e afetar o lançamento, pergunte ao usuário e ofereça registrá-lo na referência do projeto.
+3. **Work item container (quando algum provedor vincula horas ao tracker):** rituais recorrentes, reuniões e atividades sem item específico precisam ser lançados num work item container ("Outras Atividades" ou equivalente). Esse ID varia por equipe/projeto e **não** é hardcoded nesta skill:
    - Consulte o mecanismo de memória/contexto da ferramenta de IA (`AGENTS.md`, auto-memory, `.cursor/rules/`, etc.) por um `<DAILY_WI>` já registrado e confirme com o usuário.
    - Se não houver registro, pergunte qual é o ID do container e ofereça salvá-lo para futuras sessões.
 
@@ -46,9 +47,9 @@ Antes de qualquer sincronização:
 
 ## Regras gerais (independentes de provedor)
 
-### 1. Jornada padrão do time (exemplo: 8h/dia útil)
+### 1. Jornada configurada do projeto
 
-Alinhe o total diário à jornada do time. Exemplo comum: **8h por dia útil** (`7h 45min` produtivos + `15min` de Daily Scrum em `<DAILY_WI>`). Ajuste se o projeto tiver outra política.
+Alinhe o total diário à jornada registrada na referência do projeto. Se o projeto não registra jornada, não presuma uma: confira os totais com o usuário. Exemplo de registro: 8h por dia útil, com 15 min de ritual diário lançados em `<DAILY_WI>`.
 
 ### 2. Sessões individuais, nunca consolidadas
 
@@ -61,13 +62,17 @@ Alinhe o total diário à jornada do time. Exemplo comum: **8h por dia útil** (
 Respeite como cada provedor representa vínculo com o tracker:
 - **Provedores com vínculo nativo a work item** (ex.: 7pace, Tempo/Jira): use apenas o nome da atividade, **sem prefixo `{ID}:`** (ex.: `Setup e Infraestrutura`).
 - **Provedores sem vínculo nativo ao tracker** (ex.: Clockify, Toggl, Harvest): inclua o prefixo `{WorkItemId}: ` quando houver item vinculado (ex.: `1234: Setup e Infraestrutura`), exceto atividades genéricas como `Daily`.
-- **Daily:** use exatamente `Daily` (sem "Scrum" e sem prefixo de work item).
+- **Rituais recorrentes:** use o nome registrado na referência do projeto (ex.: `Daily`), sem prefixo de work item. No wrapper 7pace + Clockify, a descrição `Daily` é a única que sai sem prefixo no Clockify. Se o time usar outro nome, avise o usuário e não sincronize esse ritual pelo wrapper até que ele seja ajustado.
 
 ### 4. Fuso horário consistente
 
 `--start` e `--end` são timestamps ISO 8601 com fuso explícito. `Z` significa UTC; para indicar horário local, use o offset válido naquela data (por exemplo, `-03:00`). Os scripts calculam a duração pelo instante representado e normalizam os instantes para UTC (`Z`) ao enviar aos provedores, sem inferir o fuso do computador nem aplicar conversões fixas. Em regiões com horário de verão, informe o offset vigente na data da sessão.
 
-### 5. Segredos fora do contexto da IA
+### 5. Tipos de atividade e horas faturáveis
+
+Use os tipos de atividade registrados na referência do projeto. No 7pace, os nomes aceitos por `--activity-type` ficam no bloco de Activity Type IDs de `scripts/sync-7pace.sh` e precisam ser mapeados para os IDs do seu tenant (`<7PACE_ACTIVITY_ID_*>`). Um nome fora dessa lista cai no ID de `Desenvolvimento`, sem aviso. O adaptador do Clockify envia todos os lançamentos como faturáveis (`billable: true`). Se um tipo de atividade do projeto não estiver nessa lista, ou se o projeto não faturar essas horas, avise o usuário e não sincronize até o adaptador ser ajustado. Ajustar o adaptador muda um script: faça isso só a pedido do usuário, fora da sincronização.
+
+### 6. Segredos fora da conversa com a IA
 
 Nunca peça nem cole tokens no chat. Use variáveis de ambiente carregadas via Keychain / 1Password / Bitwarden / arquivo local ignorado pelo git (ver instruções de setup de cada provedor).
 
@@ -83,11 +88,11 @@ A lista de sessões deve vir do diário de implementação ou de uma tabela cons
 | --- | --- | --- | --- | --- | --- |
 | 2026-01-14 | 14:00 | 16:00 | 2h 00min | #1235 | Desenvolvimento |
 
-Confira se cada dia útil fecha na jornada esperada (descontando intervalos como almoço).
+Confira se cada dia útil fecha na jornada configurada, descontando os intervalos registrados.
 
 ### Passo 2 — Sincronizar nos provedores configurados
 
-Execute o adaptador correspondente aos provedores ativos do projeto (rode `--dry-run` antes quando testar uma configuração nova):
+Execute o adaptador correspondente aos provedores ativos do projeto (rode `--dry-run` antes quando testar uma configuração nova). Os exemplos abaixo mostram os adaptadores que vêm no kit. Para uma fase do workflow, a descrição costuma ser o nome da fase no diário (ex.: `FASE 1: Camada de domínio`). Para outro provedor, use o adaptador criado conforme a seção **Como adicionar outro provedor**.
 
 **Exemplo — 1 provedor (7pace):**
 ```bash
@@ -122,7 +127,7 @@ scripts/sync-7pace.sh \
 
 ### Passo 3 — Validar distribuição diária
 
-Após sincronizar, confira em cada provedor configurado se os dias úteis fecham no total esperado:
+Após sincronizar, confira em cada provedor configurado se os dias úteis fecham no total esperado. Exemplo para um projeto que registrou jornada de 8h, ritual diário de 15 min às 09:30 e intervalo das 12:00 às 13:00:
 
 ```text
 Daily (09:30-09:45)             15min
@@ -141,7 +146,7 @@ Se algum dia ultrapassar a jornada esperada, **não assuma automaticamente que h
 
 - **Entrada consolidada multi-dia:** nunca agrupe vários dias em um único lançamento.
 - **Misturar convenções entre provedores:** não envie prefixo `{ID}:` em provedores que já vinculam `workItemId` nativamente, nem omita `{ID}:` quando o provedor depende do texto para rastreabilidade.
-- **Usar `"Daily Scrum"` em vez de `"Daily"`** ou prefixar Daily com ID de work item.
+- **Usar para rituais recorrentes um nome diferente do registrado no projeto** ou prefixá-los com ID de work item.
 - **Ignorar falha silenciosa ou duplicar lançamento em falha parcial:** sempre confira o exit code de cada adaptador antes de tentar novamente.
 
 ---
@@ -151,9 +156,9 @@ Se algum dia ultrapassar a jornada esperada, **não assuma automaticamente que h
 Antes de considerar concluído:
 
 - [ ] Todos os provedores configurados no projeto foram sincronizados (1 ou N)
-- [ ] Cada dia útil fecha na jornada configurada do time (ex.: 8h)
+- [ ] Cada dia útil fecha na jornada configurada do projeto
 - [ ] Nenhuma entrada consolidada ultrapassa um dia
-- [ ] Convenções de descrição, fuso horário e projeto/activity type de cada provedor foram respeitadas
+- [ ] Convenções de descrição, fuso horário, projeto/activity type e faturável de cada provedor foram respeitadas
 - [ ] Todos os work items referenciados existem no tracker (quando aplicável)
 
 ---

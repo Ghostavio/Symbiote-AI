@@ -73,3 +73,53 @@ class SevenPaceSyncTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("SEVENPACE_API_TOKEN não configurado", result.stderr)
         self.assertNotIn("curl chamado", result.stderr)
+
+    def test_live_run_sends_token_header_through_stdin_not_argv(self):
+        token = "token-sintetico-de-teste"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            script = shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
+            shutil.copyfile(INTERVAL_HELPER, scripts / INTERVAL_HELPER.name)
+            args_file = root / "curl-args.txt"
+            stdin_file = root / "curl-stdin.txt"
+            curl = scripts / "curl"
+            curl.write_text(
+                '#!/bin/sh\n'
+                'printf "%s\\n" "$@" > "$MOCK_ARGS"\n'
+                'cat > "$MOCK_STDIN"\n'
+                'printf "%s\\n%s\\n" \'{"data":{"id":"entrada-sintetica"}}\' 201\n'
+            )
+            curl.chmod(0o755)
+            env = {
+                name: value for name, value in os.environ.items()
+                if not name.startswith("SEVENPACE_")
+            }
+            env.update({
+                "PATH": f"{scripts}{os.pathsep}{env['PATH']}",
+                "SEVENPACE_API_TOKEN": token,
+                "SEVENPACE_BASE_URL": "https://synthetic.invalid",
+                "MOCK_ARGS": str(args_file),
+                "MOCK_STDIN": str(stdin_file),
+            })
+            result = subprocess.run(
+                [
+                    "/bin/bash", script,
+                    "--description", "Exemplo real simulado",
+                    "--start", "2026-01-14T14:00:00Z",
+                    "--end", "2026-01-14T15:00:00Z",
+                    "--work-item-id", "42",
+                ],
+                env=env, stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, timeout=10,
+            )
+            curl_args = args_file.read_text()
+            curl_stdin = stdin_file.read_text()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("entrada-sintetica", result.stdout)
+        self.assertNotIn(token, curl_args)
+        self.assertIn("@-", curl_args.splitlines())
+        self.assertEqual(curl_stdin, f"Authorization: Bearer {token}\n")
+        self.assertNotIn(token, result.stdout + result.stderr)

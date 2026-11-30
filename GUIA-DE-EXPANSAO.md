@@ -60,7 +60,7 @@ Siga [`processes/docs-target.md`](processes/docs-target.md):
 
 ## Receita D — SonarQube → outro / nenhum
 
-- **Nenhum:** remova o passo 8 (SonarQube) de [`processes/phase-code-review.md`](processes/phase-code-review.md) e a skill `setup-sonarqube-mcp` dos wrappers.
+- **Nenhum:** no passo 8 de [`processes/phase-code-review.md`](processes/phase-code-review.md), remova só o que é do SonarQube MCP: o tópico **SonarQube** e o trecho que começa em "Se usar o MCP", com o exemplo `mcp__sonarqube__analyze_code_snippet`. A análise estática local continua. Tire também a skill `setup-sonarqube-mcp` dos wrappers e registre em Integrações por Capacidade, na referência do projeto, que ele não usa análise centralizada.
 - **Outro linter/qualidade:** troque a chamada `mcp__sonarqube__analyze_code_snippet` pela ferramenta equivalente e ajuste `<PROJECT_KEY>`.
 
 ---

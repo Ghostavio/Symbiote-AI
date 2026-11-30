@@ -106,8 +106,8 @@ Identify actual bugs that will impact functionality:
 
 ### 5. Documentation & Accessibility
 
-- `aria-label` on icon buttons, tables, interactive elements
-- `data-testid` attributes on testable elements
+- `aria-label` on icon buttons, tables, interactive elements (UI changes only)
+- `data-testid` attributes on testable elements (UI changes only)
 - Public APIs (services, facades) have minimal but clear JSDoc when behavior is non-obvious
 - Comments explain *why*, not *what* (the code already shows what)
 - README/diary updates if the implementation introduced a new pattern others should follow
@@ -120,12 +120,6 @@ Na avaliação, reporte os achados e suas consequências. Na revisão de impleme
 Identifique os comandos na documentação, configuração ou CI do projeto. Rode lint, checagem de tipos e testes conforme a stack e o risco da mudança. Comece pelas verificações mais rápidas quando isso ajudar a obter feedback. Se um check aplicável estiver indisponível, registre a limitação e rode os demais.
 
 Preserve a saída completa (mensagens e arquivo:linha) para diagnosticar falhas. Use os comandos reais do projeto (substitua os marcadores pelos comandos detectados ou configurados via `/simbiose`):
-
-Se o RTK estiver ativo (hook global na ferramenta de AI — ver `full-setup.md`),
-os comandos abaixo são reescritos transparentemente para `rtk <cmd>`,
-comprimindo a saída de forma semântica (mostrando apenas falhas e erros
-agrupados por arquivo). Não é necessário usar `tail` ou redirect — RTK já
-entrega só o que importa:
 
 ```bash
 # Lint / análise estática local
@@ -141,7 +135,7 @@ entrega só o que importa:
 <E2E_CMD>
 ```
 
-Se o RTK NÃO estiver instalado e a suíte for muito verbosa, use:
+Se a suíte for muito verbosa, redirecione a saída para um log:
 
 ```bash
 <TEST_CMD> > /tmp/test-output.log 2>&1
@@ -151,27 +145,7 @@ TEST_STATUS=$?
 
 Identifique quais falhas foram causadas pela mudança. Na revisão de implementação, corrija as falhas introduzidas que estiverem no escopo. Registre falhas preexistentes separadamente quando forem relevantes.
 
-### 7.1 Validação raw antes de declarar OK (proxies de compressão de saída)
-
-Se você usa um proxy que comprime saídas de Bash (ex. RTK — Rust Token Killer),
-há risco residual de a heurística suprimir um warning legítimo. Antes de seguir
-para a análise complementar, o commit ou o PR, rode as verificações críticas do passo 7 em passthrough cru (ex.: `rtk proxy <cmd>`):
-
-```bash
-rtk proxy <TEST_CMD>
-rtk proxy <TYPECHECK_CMD>
-rtk proxy <LINT_CMD>
-```
-
-Confirmar:
-- Códigos de saída das verificações executadas
-- Contagens de testes/erros batem com o que o RTK comprimido reportou
-- Nenhum warning relevante "novo" aparece no output cru
-
-Se algo divergir, investigar antes de prosseguir. Esta passagem custa
-contexto, mas é barata comparada a aceitar um falso "tudo verde" do RTK.
-
-> Se RTK não estiver instalado, este passo é redundante — pular.
+> **Saída comprimida (opcional).** Se a ferramenta de IA comprime a saída dos comandos (por exemplo, com o hook opcional do RTK descrito no `processes/full-setup.md`), a compressão pode esconder um aviso. Antes de declarar o resultado, seguir para o passo 8, fazer o commit ou abrir o PR, rode as verificações críticas deste passo uma vez sem compressão (no RTK, `rtk bypass <cmd>`; em versões antigas, `rtk proxy <cmd>`). Confira os códigos de saída e se as contagens de testes e erros batem com a saída comprimida. Se algo divergir, investigue antes de seguir. Sem compressão, pule.
 
 ### 8. Análise estática local e SonarQube opcional
 
@@ -185,9 +159,9 @@ Se usar o MCP, analise os arquivos modificados:
 ```
 mcp__sonarqube__analyze_code_snippet({
   projectKey: "<PROJECT_KEY>",
-  filePath: "<APP_DIR>/src/app/modules/...",   // path relativo à raiz do repo
-  language: ["ts"],                             // ou ["html"], ["css"]
-  scope: ["MAIN"]                               // ou ["TEST"] para .spec.ts
+  filePath: "<caminho/do/arquivo>",   // path relativo à raiz do repo
+  language: ["<linguagem>"],          // ex.: ["ts"], ["html"], ["css"]
+  scope: ["MAIN"]                     // ou ["TEST"] para arquivos de teste
 })
 ```
 

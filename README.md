@@ -6,7 +6,7 @@
 
 O Symbiote-AI se integra a projetos novos ou existentes e amplia o que a equipe já faz com desenvolvimento assistido por IA. O kit oferece processos portáteis para iniciar trabalho, levantar requisitos, escrever especificações, revisar código, sincronizar horas e acompanhar tarefas no board. Funciona nativamente com **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor** e **VSCode + Copilot**.
 
-> Extraído e generalizado de um workflow real de um time de produto. O core é **neutro de stack**, os dados específicos de projeto usam **placeholders** (`<...>`) e especializações por tecnologia vivem como **adaptadores opcionais** em [`adapters/`](adapters/README.md).
+> O kit é um conjunto de processos em Markdown que o agente lê e segue, com invólucros finos para cada ferramenta de IA, um validador de consistência e scripts de apoio. O core é **neutro de stack**, os dados específicos de projeto usam **placeholders** (`<...>`) e especializações por tecnologia vivem como **adaptadores opcionais** em [`adapters/`](adapters/README.md).
 
 ## Filosofia (por que isto é portátil)
 
@@ -27,7 +27,7 @@ Ao trocar de ferramenta de IA ou de tracker, atualize os wrappers e a configura�
 
 ### Contribuir com uma mudança pequena
 
-Abra um checkout do Symbiote-AI e peça à sua ferramenta de IA: "Use `start-workflow` no Fluxo Express para corrigir [problema]". Em seguida, revise o diff e rode a [validação local](#validação-local). O fluxo local usa Git, Python 3 e Bash e pode ser concluído sem configurar credenciais de projeto, integrações MCP ou arquivos `.env`.
+Abra um checkout do Symbiote-AI e peça à sua ferramenta de IA: "Use `start-workflow` no Fluxo Express para corrigir [problema]". Em seguida, revise o diff e rode a [validação local](#validação-local). O fluxo local usa Git, Python 3 e Bash e pode ser concluído sem configurar credenciais de projeto, integrações MCP ou arquivos `.env`. Antes de abrir um PR, leia o [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### Aplicar o kit a um projeto
 
@@ -42,7 +42,7 @@ python3 scripts/install-kit.py /caminho/do/projeto --aplicar  # copia só os arq
 
 O plano lista, pelo nome, os arquivos novos, os que já existem iguais, os conflitos e as fusões pendentes. Com `--aplicar`, o instalador copia só os novos. Ele nunca sobrescreve nem apaga e não atualiza um kit já instalado. `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, as instruções do Copilot, as configurações das ferramentas e o `.gitignore` do projeto ficam como estão, marcados para a fusão que o `simbiose` faz pelo procedimento `integrar`, com a sua aprovação. Os arquivos do próprio kit (README, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual e validador) não são instalados, e os adaptadores só entram quando escolhidos com `--adaptador`, por exemplo `--adaptador stacks/react`. Se a ferramenta de IA não conseguir gravar no projeto, rode o instalador você mesmo, num terminal, ou abra a ferramenta na pasta do projeto. Mais detalhes em [`scripts/README.md`](scripts/README.md).
 
-Configure as integrações à medida que precisar delas. Para as que usam arquivos `.env`, parta dos `.env.example` e mantenha os segredos fora do Git. Use a skill de setup correspondente, como `setup-azure-mcp`, `setup-jira`, `setup-7pace` ou `setup-sonarqube-mcp`. Para instalar ferramentas e plugins, use `full-setup` quando necessário.
+Configure as integrações à medida que precisar delas. Para as que usam arquivos `.env`, parta dos `.env.example` e mantenha os segredos fora do Git. Use a skill de setup correspondente, como `setup-azure-mcp`, `setup-jira`, `setup-7pace` ou `setup-sonarqube-mcp`. Numa máquina nova, o `full-setup` instala ferramentas e plugins e configura só as integrações que o projeto declarou na referência do projeto. Quando nada estiver declarado, ele pergunta.
 
 Comece a trabalhar com `start-workflow` e use o Fluxo Express para mudanças pequenas.
 
@@ -70,6 +70,8 @@ Symbiote-AI/
 ├── README.md                     ← este arquivo (canônico pt-BR)
 ├── README.en.md                  ← versão em inglês do README
 ├── CHANGELOG.md                  ← histórico de versões e releases
+├── SECURITY.md                   ← versões com correção e como relatar falha de segurança em privado
+├── CONTRIBUTING.md               ← como contribuir com o kit: conversa, organização, verificação e revisão
 ├── LICENSE                       ← texto da Apache License 2.0
 ├── NOTICE                        ← aviso de copyright e licença
 ├── .gitignore                    ← deixa os .env fora do git (mantém os .env.example)
@@ -87,15 +89,14 @@ Symbiote-AI/
 │   ├── settings.json             ← permissões
 │   ├── skills/<skill>/SKILL.md
 │   └── integrations/
-│       ├── timetracking/         ← wrapper 7pace+Clockify (com .env.example, sem .env)
-│       └── clockify-mcp/         ← (opcional, não vem no kit) criada pelo git clone do MCP do Clockify
+│       └── timetracking/         ← wrapper 7pace+Clockify (com .env.example, sem .env)
 ├── .cursor/
 │   ├── settings.json             ← preferências mínimas do editor (formatação/lint ficam a cargo do projeto)
 │   └── rules/<skill>.mdc         ← wrappers Cursor (+ PROJECT-REFERENCE-md.mdc)
 ├── processes/                    ← PROCESSOS CANÔNICOS (fonte de verdade)
 ├── adapters/                     ← adaptadores opcionais (stacks/angular, stacks/react, cloud/cloudflare, cloud/aws, observability/opentelemetry)
 ├── i18n/                         ← manifesto multilíngue (i18n.json) e guias traduzidos (ex.: en/)
-├── templates/                    ← spec-template, story.template, project-reference (template)
+├── templates/                    ← spec-template, story.template, project-reference (template), convencoes-work-items.exemplo
 ├── docs/                         ← workflow, discovery (modelo a preencher), e2e, integracoes, processo-work-items, aprendizados
 ├── scripts/                      ← validador (`validate-kit.py`) e timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
 └── tests/                        ← testes automatizados do validador, adaptadores, i18n e scripts de timesync
@@ -123,9 +124,11 @@ python3 -B -m unittest discover -s tests -v
 
 ## Segurança
 
+Para relatar uma falha de segurança em privado, siga o [`SECURITY.md`](SECURITY.md). Não ponha detalhes da falha numa issue pública.
+
 - **Nenhum segredo** vai no kit. Tokens vêm de variáveis de ambiente / secret managers; os `.env` ficam fora do pacote — use os `.env.example`.
 - O kit não traz hook de segredos. Se quiser bloquear a leitura de arquivos com segredos detectados, instale o hook do CLI da SonarSource no seu projeto (ver *Componentes opcionais de terceiros*).
-- Os scripts de timesync leem o token de env vars (preferindo Keychain/1Password/Bitwarden — ver `setup-7pace`).
+- Os scripts de timesync leem o token de variáveis de ambiente, carregadas do Keychain, de um gerenciador de senhas (1Password, Bitwarden ou outro) ou de um arquivo local (ver `setup-7pace`), e não o mostram na saída. O token fica no ambiente que a ferramenta de IA herda: ver "O que este setup garante e o que não garante" no `setup-7pace`.
 
 ## Princípios
 

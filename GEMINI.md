@@ -1,4 +1,4 @@
-# Symbiote-AI — Gemini / Antigravity Entry Point
+# Gemini / Antigravity Entry Point - <PROJECT_NAME>
 
 Siga as convenções do projeto e o catálogo completo de processos em [`AGENTS.md`](AGENTS.md).
 
