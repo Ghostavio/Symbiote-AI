@@ -88,9 +88,11 @@ if $DRY_RUN; then
   exit 0
 fi
 
-RESPONSE=$(curl -s -w "\n%{http_code}" \
+# O cabeçalho com o token vai pela entrada padrão (-H @-), e não como
+# argumento: assim ele não aparece na lista de processos (ps).
+RESPONSE=$(printf 'X-Api-Key: %s\n' "$CLOCKIFY_API_TOKEN" | curl -s -w "\n%{http_code}" \
   -X POST \
-  -H "X-Api-Key: $CLOCKIFY_API_TOKEN" \
+  -H @- \
   -H "Content-Type: application/json" \
   -d "$BODY" \
   "https://api.clockify.me/api/v1/workspaces/$CLOCKIFY_WORKSPACE_ID/time-entries")

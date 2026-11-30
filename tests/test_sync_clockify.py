@@ -14,18 +14,34 @@ INTERVAL_HELPER = Path(__file__).resolve().parents[1] / "scripts/time-entry-inte
 
 
 class ClockifySyncTests(unittest.TestCase):
-    def run_sync(self, status, body, *flags, start="2026-01-14T14:00:00Z", end="2026-01-14T15:00:00Z"):
+    def run_sync(
+        self, status, body, *flags,
+        start="2026-01-14T14:00:00Z", end="2026-01-14T15:00:00Z",
+        dotenv=None, env_overrides=None,
+    ):
+        """Roda o script com um curl falso.
+
+        O curl falso grava os argumentos e a entrada padrão que recebeu em
+        result.curl_args e result.curl_stdin (None quando o curl não roda).
+        """
         with tempfile.TemporaryDirectory() as directory:
             sandbox = Path(directory)
             script_dir = sandbox / ".claude/integrations/timetracking"
             script_dir.mkdir(parents=True)
             script = shutil.copyfile(SCRIPT, script_dir / SCRIPT.name)
+            if dotenv is not None:
+                (script_dir / ".env").write_text(dotenv)
             helper_dir = sandbox / "scripts"
             helper_dir.mkdir()
             shutil.copyfile(INTERVAL_HELPER, helper_dir / INTERVAL_HELPER.name)
+            args_file = sandbox / "curl-args.txt"
+            stdin_file = sandbox / "curl-stdin.txt"
             curl = sandbox / "curl"
             curl.write_text(
-                '#!/bin/sh\nprintf "%s\\n%s\\n" "$MOCK_BODY" "$MOCK_STATUS"\n'
+                '#!/bin/sh\n'
+                'printf "%s\\n" "$@" > "$MOCK_ARGS"\n'
+                'cat > "$MOCK_STDIN"\n'
+                'printf "%s\\n%s\\n" "$MOCK_BODY" "$MOCK_STATUS"\n'
             )
             curl.chmod(0o755)
             env = {
@@ -36,8 +52,15 @@ class ClockifySyncTests(unittest.TestCase):
                 "CLOCKIFY_PROJECT_ID": "",
                 "MOCK_STATUS": str(status),
                 "MOCK_BODY": body,
+                "MOCK_ARGS": str(args_file),
+                "MOCK_STDIN": str(stdin_file),
             }
-            return subprocess.run(
+            for name, value in (env_overrides or {}).items():
+                if value is None:
+                    env.pop(name, None)
+                else:
+                    env[name] = value
+            result = subprocess.run(
                 [
                     "bash", script,
                     "--description", "Synthetic example",
@@ -46,10 +69,14 @@ class ClockifySyncTests(unittest.TestCase):
                     *flags,
                 ],
                 env=env,
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 timeout=10,
             )
+            result.curl_args = args_file.read_text() if args_file.exists() else None
+            result.curl_stdin = stdin_file.read_text() if stdin_file.exists() else None
+            return result
 
     def test_created_entry_returns_success(self):
         result = self.run_sync(201, '{"id":"synthetic-entry"}')
@@ -88,3 +115,15 @@ class ClockifySyncTests(unittest.TestCase):
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertNotIn("should-not-be-returned", result.stdout)
+
+    def test_token_header_goes_through_stdin_not_argv(self):
+        token = "token-sintetico-de-teste"
+        result = self.run_sync(
+            201, '{"id":"synthetic-entry"}',
+            env_overrides={"CLOCKIFY_API_TOKEN": token},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(token, result.curl_args)
+        self.assertIn("@-", result.curl_args.splitlines())
+        self.assertEqual(result.curl_stdin, f"X-Api-Key: {token}\n")
+        self.assertNotIn(token, result.stdout + result.stderr)

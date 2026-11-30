@@ -135,9 +135,11 @@ if $DRY_RUN; then
   echo "[7pace] DRY RUN — POST /api/rest/workLogs?api-version=3.2"
   echo "$BODY" | python3 -m json.tool
 else
-  RESPONSE=$(curl -s -w "\n%{http_code}" \
+  # O cabeçalho com o token vai pela entrada padrão (-H @-), e não como
+  # argumento: assim ele não aparece na lista de processos (ps).
+  RESPONSE=$(printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | curl -s -w "\n%{http_code}" \
     -X POST \
-    -H "Authorization: Bearer $SEVENPACE_API_TOKEN" \
+    -H @- \
     -H "Content-Type: application/json" \
     -d "$BODY" \
     "$SEVENPACE_BASE_URL/api/rest/workLogs?api-version=3.2")
