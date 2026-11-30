@@ -308,7 +308,8 @@ Quem escreveu a spec conhece a conversa e, sem perceber, preenche com ela o que 
 **Quem lê:**
 
 - Onde a ferramenta de IA tem subagentes (ver a [tabela de subagentes da matriz de ferramentas](../ai-tools-matrix.md#convenções-equivalentes--sub-agents--sub-tasks)), o leitor é um subagente. Passe a ele só o caminho da spec e o pedido abaixo, sem nada da conversa, nem um resumo dela.
-- Onde a ferramenta não tem subagentes, ou quando não fica claro que o subagente começa sem o histórico desta conversa, abra uma sessão nova da ferramenta, na pasta do projeto, e cole nela o mesmo pedido. Traga a resposta para esta sessão.
+- Onde a ferramenta não tem subagentes, ou quando não fica claro que o subagente começa sem o histórico desta conversa, mostre o pedido abaixo, pronto para copiar, e peça ao usuário que abra uma sessão nova da ferramenta, na pasta do projeto, cole nela o pedido e traga a resposta para esta sessão.
+- Não faça a leitura nesta sessão, nem quando a regra geral da ferramenta manda executar na sessão principal o que seria de um subagente: aqui o histórico da conversa já está carregado, e a leitura deixa de ser fria.
 
 **O pedido**, no idioma do projeto:
 

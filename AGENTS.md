@@ -16,7 +16,7 @@ This repository supports AI-assisted development across multiple tools (Claude C
   - For SonarQube: the SonarQube MCP (Docker `mcp/sonarqube`) — see `setup-sonarqube-mcp`
   - Mapping table in `ai-tools-matrix.md`
 
-- **Sub-agents**: when a process suggests "delegate to a sub-agent", adapt to your tool's mechanism (sub-tasks, background agents, worktree dispatching). If unavailable, execute in the main session.
+- **Sub-agents**: when a process suggests "delegate to a sub-agent", adapt to your tool's mechanism (sub-tasks, background agents, worktree dispatching). If unavailable, execute in the main session. The exception is the spec's cold review in `spec-builder`, which needs a reader without the conversation's history and never runs in the main session.
 
 ## Project context
 

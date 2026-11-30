@@ -134,6 +134,8 @@ Vários processos sugerem "delegar para subagente". Equivalência por ferramenta
 
 Quando o canonical menciona "despachar subagente", adapte para o mecanismo da sua ferramenta. Se não houver, execute na sessão principal.
 
+A exceção é a revisão fria do [`spec-builder`](processes/spec-builder.md#etapa-13-revisão-fria), que precisa de um leitor sem o histórico da conversa e nunca roda na sessão principal. Sem subagente, o usuário abre uma sessão nova da ferramenta e traz a resposta, como o processo descreve.
+
 ---
 
 ## Convenções equivalentes — memória persistente
