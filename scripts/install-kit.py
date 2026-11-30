@@ -72,6 +72,15 @@ CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 # Os substitutos que o Python usa para os bytes de um nome que não é UTF-8.
 LONE_SURROGATE_RE = re.compile(f"[{chr(0xD800)}-{chr(0xDFFF)}]")
 GIT_SHORT_NAME_RE = re.compile(r"git~[1-9][0-9]*")
+# Nomes que o Windows reserva para dispositivos, com ou sem extensão, em
+# maiúsculas ou minúsculas; os dígitos incluem o 1, o 2 e o 3 sobrescritos.
+WINDOWS_DEVICE_DIGITS = "0123456789" + chr(0xB9) + chr(0xB2) + chr(0xB3)
+WINDOWS_RESERVED_NAMES = frozenset(
+    {"con", "prn", "aux", "nul", "conin$", "conout$"}
+    | {f"{prefix}{digit}" for prefix in ("com", "lpt") for digit in WINDOWS_DEVICE_DIGITS}
+)
+# Fora a barra invertida e os dois pontos, que têm mensagem própria.
+WINDOWS_FORBIDDEN_CHARS = frozenset('<>"|?*')
 MAX_LABEL = 200
 MAX_PROBLEMS_SHOWN = 10
 READ_CHUNK = 1024 * 1024
@@ -189,6 +198,7 @@ CONFLICT_HISTORY_UNREAD = (
     "fica como está: rode o plano de novo e, se o erro continuar, confira o git do clone do kit"
 )
 LEFT_TAIL = "fica como está, e o instalador nunca apaga"
+PATH_REFUSED_TAIL = "o arquivo não é copiado: o nome precisa mudar no kit"
 LEFT_NEVER_PUBLISHED = (
     "o kit nunca publicou este caminho, que só o registro cita, como num registro mudado à mão: "
     f"o arquivo é do projeto; {LEFT_TAIL}"
@@ -314,6 +324,10 @@ Como funciona:
   os adaptadores do kit que o projeto já tem.
 
   A lista do que vai para o projeto fica em scripts/install-manifest.json.
+  Um arquivo do kit cujo caminho o registro não aceita, como um nome com
+  dois pontos ou barra invertida, com espaço ou ponto no fim, com < > " | ? *
+  ou com um nome que o Windows reserva (CON, NUL, COM1...), fica bloqueado
+  e não é copiado.
 
 Códigos de saída:
   0  sem conflito, bloqueio nem fusão pendente; no plano, pode haver arquivos novos a copiar ou atualizáveis a trocar
@@ -1030,6 +1044,10 @@ def normalize_adapters(raw_list: list[str], available: list[str]) -> list[str]:
             raise UsageError(
                 f"adaptador desconhecido: '{raw}'. Use <categoria>/<id>, um destes: {listing}"
             )
+        # O registro guarda a escolha: um nome que ele recusa nunca entra nela.
+        problem = _adapter_problem(value)
+        if problem:
+            raise UsageError(f"o adaptador '{raw}' {problem}; ele não pode ser escolhido")
         if value not in chosen:
             chosen.append(value)
     return chosen
@@ -1165,8 +1183,19 @@ def _label_problem(value: object, pattern: re.Pattern[str] | None = None) -> boo
     return pattern is not None and pattern.fullmatch(value) is None
 
 
+def _windows_reserved(segment: str) -> bool:
+    """Diz se o trecho é um nome que o Windows reserva para um dispositivo, como CON, nul.md ou COM1.txt."""
+    return segment.split(".", 1)[0].rstrip(" ").lower() in WINDOWS_RESERVED_NAMES
+
+
 def record_path_problem(rel: object) -> str | None:
-    """Devolve o problema de um caminho do registro, ou None se ele for seguro."""
+    """Devolve o problema de um caminho do registro, ou None se ele for seguro.
+
+    A mesma regra vale para os arquivos do kit que o instalador leva ao
+    projeto: um caminho que o registro recusa nunca é copiado nem gravado no
+    registro. Ela recusa também o que o Windows não grava como está, para o
+    registro ser o mesmo em Linux, macOS e Windows.
+    """
     if not isinstance(rel, str) or not rel:
         return "precisa ser um caminho não vazio"
     if CONTROL_RE.search(rel):
@@ -1176,7 +1205,8 @@ def record_path_problem(rel: object) -> str | None:
     segments = rel.split("/")
     checks = (
         (rel != rel.strip(), "tem espaço no começo ou no fim"),
-        ("\\" in rel or ":" in rel, "precisa usar barra normal (/) e não pode ter letra de unidade"),
+        ("\\" in rel, "tem barra invertida; o caminho usa a barra normal (/)"),
+        (":" in rel, "tem dois pontos, que o Windows não aceita num nome e que marcam a letra de unidade"),
         (rel.startswith("/"), "precisa ser relativo à pasta do projeto"),
         (any(s in ("", ".", "..") for s in segments), "tem trecho vazio, '.' ou '..'"),
         (any(is_git_name(s) for s in segments), "aponta para uma pasta .git"),
@@ -1184,6 +1214,16 @@ def record_path_problem(rel: object) -> str | None:
         (segments[0].lower().rstrip(". ") == RECORD_DIR, f"fica em {RECORD_DIR}/, a pasta do registro"),
         (is_env_file(segments[-1]), "é um arquivo .env, que o instalador nunca instala"),
         (is_package_manifest(segments[-1]), "é um manifesto de pacote, que o instalador nunca instala"),
+        (
+            any(char in WINDOWS_FORBIDDEN_CHARS for char in rel),
+            'tem um caractere que o Windows não aceita num nome: < > " | ? *',
+        ),
+        # O Windows tira o espaço e o ponto do fim: o nome levaria a outro arquivo.
+        (any(s != s.rstrip(". ") for s in segments), "tem um trecho com espaço ou ponto no fim"),
+        (
+            any(_windows_reserved(s) for s in segments),
+            "tem um trecho com um nome que o Windows reserva, como CON, NUL, AUX, COM1 ou LPT1",
+        ),
     )
     return next((message for failed, message in checks if failed), None)
 
@@ -1193,8 +1233,11 @@ def _adapter_problem(value: object) -> str | None:
         return "precisa ser um texto"
     if not _is_utf8(value):
         return "não é um texto UTF-8 válido"
-    if len(value.split("/")) != 2 or any(char in WILDCARD_CHARS for char in value) or record_path_problem(value):
+    if len(value.split("/")) != 2 or any(char in WILDCARD_CHARS for char in value):
         return "precisa ser <categoria>/<id>"
+    problem = record_path_problem(value)
+    if problem:
+        return f"tem um nome que o registro de instalação não aceita: o caminho {problem}"
     return None
 
 
@@ -1354,6 +1397,10 @@ def _merge_reason(rel: str, *, shipped: bool, kit_changed: bool = False, untouch
 def _plan_file(kit_root: Path, dest_root: Path, rel: str, manifest: Manifest, record: Record | None = None) -> Entry:
     if is_package_manifest(rel.rsplit("/", 1)[-1]):
         return Entry(rel, STATUS_BLOCKED, "manifesto de pacote: o instalador não mexe nesses arquivos")
+    # A mesma regra do leitor do registro: o instalador nunca grava um registro que ele mesmo recusa ler.
+    problem = record_path_problem(rel)
+    if problem:
+        return Entry(rel, STATUS_BLOCKED, f"o registro de instalação recusa este caminho, que {problem}; {PATH_REFUSED_TAIL}")
     try:
         source = (kit_root / rel).read_bytes()
     except OSError as exc:
@@ -1936,8 +1983,15 @@ def _save_record(plan: Plan) -> None:
     files = _record_files(plan)
     if plan.record is None and not files:
         return
+    payload = _record_payload(plan, files)
+    # O registro novo passa pelo mesmo leitor que o confere na próxima execução.
     try:
-        plan.record_written = _write_record(plan, _record_payload(plan, files))
+        parse_record(payload)
+    except RecordError as exc:
+        plan.record_error = f"o próprio instalador recusaria o registro novo, e o anterior ficou como estava ({exc})"
+        return
+    try:
+        plan.record_written = _write_record(plan, payload)
     except _Blocked as exc:
         plan.record_error = str(exc)
     except OSError as exc:

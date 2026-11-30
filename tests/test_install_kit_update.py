@@ -735,6 +735,14 @@ class UntrustedRecordTests(TempCase):
             ".env",
             "app/.env.local",
             "package.json",
+            # Nomes que o Windows não grava como estão.
+            "docs/visao:geral.md",
+            "docs/CON",
+            "docs/nul.md",
+            "docs/guia.md.",
+            "docs/pasta /guia.md",
+            "docs/a|b.md",
+            "docs/a?b.md",
         )
         for path in bad:
             with self.subTest(caminho=path):
@@ -814,6 +822,129 @@ class UntrustedRecordTests(TempCase):
                 code, out, _ = run_cli(str(self.dest), *extra, kit_root=self.kit.root)
                 self.assertEqual(code, installer.EXIT_PENDING, out)
                 self.assertEqual((self.dest / "docs" / "guia.md").read_bytes(), b"do projeto\n")
+
+
+class PathsTheRecordRefusesTests(TempCase):
+    """A seleção dos arquivos do kit usa a mesma validação de caminho que o leitor do registro."""
+
+    # O registro recusa cada um destes; os que o disco aceita entram no kit de teste.
+    BAD = (
+        "extras/visao:geral.md",
+        "extras/a\\b.md",
+        "extras/CON",
+        "extras/con.md",
+        "extras/Nul.txt",
+        "extras/aux .md",
+        "extras/com1.md",
+        "extras/LPT9.md",
+        f"extras/com{chr(0xB9)}.md",
+        "extras/CONOUT$",
+        "extras/guia.md.",
+        "extras/pasta./guia.md",
+        "extras/pasta /guia.md",
+        "extras/a<b.md",
+        "extras/a>b.md",
+        'extras/a"b.md',
+        "extras/a|b.md",
+        "extras/a?b.md",
+        "extras/a*b.md",
+        "extras/a\x01b.md",
+        ".Symbiote-AI/nota.md",
+    )
+    GOOD = (
+        "extras/console.md",
+        "extras/con-texto.md",
+        "extras/aux_arquivo.md",
+        "extras/com10.md",
+        "extras/lpt.md",
+        "extras/nulo.md",
+        "extras/.oculto.md",
+        "extras/com espaco.md",
+        "extras/[slug]/page.tsx",
+        "extras/v1.2.md",
+    )
+
+    def kit_with(self, names, *, history):
+        kit = MiniKit(self.tmp / f"kit-nomes-{history}", history=False)
+        manifest = dict(MINI_MANIFEST, install=MINI_MANIFEST["install"] + ["extras/**", ".Symbiote-AI/*"])
+        kit.write("scripts/install-manifest.json", json.dumps(manifest).encode("utf-8"))
+        created = []
+        for rel in names:
+            try:
+                kit.write(rel, b"conteudo\n")
+            except (OSError, ValueError):
+                continue  # o disco não aceita o nome
+            created.append(rel)
+        if history:
+            kit.history = True
+            git(kit.root, "-c", "init.defaultBranch=main", "init", "-q")
+            kit.commit("v1 com nomes")
+        return kit, created
+
+    def test_the_record_path_rule_refuses_names_windows_cannot_write(self):
+        for rel in self.BAD:
+            with self.subTest(caminho=rel):
+                self.assertIsNotNone(installer.record_path_problem(rel))
+        for rel in self.GOOD:
+            with self.subTest(caminho=rel):
+                self.assertIsNone(installer.record_path_problem(rel))
+
+    def test_a_path_the_record_refuses_is_blocked_before_any_copy(self):
+        for history in (False, True):
+            with self.subTest(historico=history):
+                dest = self.tmp / f"projeto-{history}"
+                dest.mkdir()
+                kit, created = self.kit_with(self.BAD + self.GOOD, history=history)
+                bad = [rel for rel in created if rel in self.BAD]
+                if os.name == "posix":
+                    self.assertIn("extras/visao:geral.md", bad)
+                code, data, files = run_json(str(dest), kit_root=kit.root)
+                self.assertEqual(code, installer.EXIT_PENDING)
+                for rel in bad:
+                    if rel not in files:
+                        continue  # o git não rastreia todo nome; fora da lista, ele não vai para o projeto
+                    self.assertEqual(files[rel]["situacao"], installer.STATUS_BLOCKED, rel)
+                    self.assertIn("o registro de instalação recusa este caminho", files[rel]["motivo"])
+                self.assertTrue(any(rel in files for rel in bad))
+                code, data, files = run_json(str(dest), "--aplicar", kit_root=kit.root)
+                self.assertEqual(code, installer.EXIT_PENDING)
+                record = read_record(dest)
+                for rel in bad:
+                    self.assertNotIn(rel, record["arquivos"])
+                    self.assertFalse(files.get(rel, {}).get("copiado"), rel)
+                copied = {item["caminho"] for item in data["arquivos"] if item["copiado"]}
+                self.assertTrue({rel for rel in created if rel in self.GOOD} <= copied)
+                self.assertFalse(os.path.lexists(dest / ".symbiote-ai" / "nota.md"))
+                # O plano seguinte lê o registro que o --aplicar gravou.
+                for extra in ((), ("--atualizar",)):
+                    code, _, _ = run_json(str(dest), *extra, kit_root=kit.root)
+                    self.assertNotEqual(code, installer.EXIT_ERROR)
+
+    def test_the_installer_never_writes_a_record_it_would_refuse(self):
+        self.install()
+        before = (self.dest / RECORD).read_bytes()
+        with mock.patch.dict(os.environ, ISOLATED_GIT):
+            plan = installer.build_plan(self.kit.root, self.dest, [])
+            # Um caminho recusado que escapasse da seleção não chega ao registro.
+            plan.entries.append(installer.Entry("docs/visao:geral.md", installer.STATUS_SAME, kit_hash="0" * 64))
+            installer.apply_plan(plan)
+        self.assertFalse(plan.record_written)
+        self.assertIn("recusaria", plan.record_error)
+        self.assertEqual(plan.exit_code, installer.EXIT_PENDING)
+        self.assertEqual((self.dest / RECORD).read_bytes(), before)
+
+    def test_an_adapter_whose_name_the_record_refuses_cannot_be_chosen(self):
+        kit, created = self.kit_with(("adapters/stacks/nul/adapter.json", "adapters/stacks/nul/regras.md"), history=False)
+        self.assertEqual(len(created), 2)
+        code, out, err = run_cli(str(self.dest), "--adaptador", "stacks/nul", kit_root=kit.root)
+        self.assertEqual(code, installer.EXIT_ERROR, out)
+        self.assertIn("stacks/nul", err)
+        self.assertIn("registro de instalação", err)
+
+    def test_help_says_such_a_path_is_blocked(self):
+        _, out, _ = run_cli("--help")
+        self.assertIn("cujo caminho o registro não aceita", out)
+        self.assertIn("fica bloqueado", out)
 
 
 GUIA_V2 = b"guia v2\nlinha dois\nlinha tres\n"
