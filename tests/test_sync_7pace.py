@@ -12,7 +12,7 @@ INTERVAL_HELPER = Path(__file__).resolve().parents[1] / "scripts/time-entry-inte
 
 
 class SevenPaceSyncTests(unittest.TestCase):
-    def run_sync(self, *flags, legacy_env=None, start="2026-01-14T14:00:00Z", end="2026-01-14T15:00:00Z"):
+    def run_sync(self, *flags, legacy_env=None, extra_env=None, start="2026-01-14T14:00:00Z", end="2026-01-14T15:00:00Z"):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             scripts = root / "scripts"
@@ -31,6 +31,7 @@ class SevenPaceSyncTests(unittest.TestCase):
                 if not name.startswith("SEVENPACE_")
             }
             env["PATH"] = f"{scripts}{os.pathsep}{env['PATH']}"
+            env.update(extra_env or {})
             return subprocess.run(
                 [
                     "/bin/bash", script,
@@ -73,6 +74,23 @@ class SevenPaceSyncTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("SEVENPACE_API_TOKEN não configurado", result.stderr)
         self.assertNotIn("curl chamado", result.stderr)
+
+    def test_live_run_rejects_token_with_line_break_before_curl(self):
+        for token in (
+            "token-sintetico\nInjetado: sim",
+            "token-sintetico\rInjetado: sim",
+            "token-sintetico\r",
+        ):
+            with self.subTest(token=token):
+                result = self.run_sync(extra_env={
+                    "SEVENPACE_API_TOKEN": token,
+                    "SEVENPACE_BASE_URL": "https://synthetic.invalid",
+                })
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertNotIn("curl chamado", result.stderr)
+                self.assertIn("quebra de linha", result.stderr)
+                self.assertNotIn("token-sintetico", result.stdout + result.stderr)
+                self.assertNotIn("Injetado", result.stdout + result.stderr)
 
     def test_live_run_sends_token_header_through_stdin_not_argv(self):
         token = "token-sintetico-de-teste"
