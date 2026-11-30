@@ -21,7 +21,8 @@ Checks:
 6. Optional install manifest under scripts/install-manifest.json: every tracked
    file (git ls-files, or a walk outside git) is classified in exactly one of
    install, kit_only and adapters, and every install entry still matches a file.
-   The manifest format and matching rules come from scripts/install-kit.py.
+   The manifest format, the matching rules and the file listing come from
+   scripts/install-kit.py, so the validator and the installer read the same list.
 """
 
 from __future__ import annotations
@@ -932,7 +933,6 @@ def validate_i18n(root: Path) -> list[str]:
 
 INSTALL_MANIFEST_REL = "scripts/install-manifest.json"
 INSTALLER_PATH = Path(__file__).resolve().with_name("install-kit.py")
-WALK_NOISE_FILES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})
 
 
 @functools.lru_cache(maxsize=1)
@@ -948,28 +948,6 @@ def _load_installer():
     return module
 
 
-def _tracked_files(root: Path) -> list[str]:
-    git = shutil.which("git")
-    if git and (root / ".git").exists():
-        result = subprocess.run(
-            [git, "-C", str(root), "ls-files", "-z"],
-            capture_output=True,
-            check=False,
-            timeout=60,
-        )
-        if result.returncode == 0:
-            names = result.stdout.decode("utf-8", errors="surrogateescape").split("\0")
-            return sorted(name for name in names if name)
-    files: list[str] = []
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in (".git", "__pycache__"))
-        for name in filenames:
-            if name in WALK_NOISE_FILES or name.endswith(".pyc"):
-                continue
-            files.append((Path(dirpath) / name).relative_to(root).as_posix())
-    return sorted(files)
-
-
 def validate_install_manifest(root: Path, tracked: list[str] | None = None) -> list[str]:
     manifest_path = root / INSTALL_MANIFEST_REL
     if not manifest_path.exists() and not manifest_path.is_symlink():
@@ -982,7 +960,7 @@ def validate_install_manifest(root: Path, tracked: list[str] | None = None) -> l
     except installer.ManifestError as exc:
         return [f"{INSTALL_MANIFEST_REL}: {problem}" for problem in exc.problems]
 
-    files = _tracked_files(root) if tracked is None else sorted(tracked)
+    files = installer.kit_files(root)[0] if tracked is None else sorted(tracked)
     errors: list[str] = []
     for rel in files:
         classes = installer.classes_of(rel, manifest)

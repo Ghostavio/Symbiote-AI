@@ -135,6 +135,8 @@ O `install-manifest.json` classifica cada arquivo rastreado do kit em uma, e só
 
 A lista `merge` traz os caminhos que o plano marca como fusão pendente. O `validate-kit.py` reprova um arquivo rastreado que não esteja em nenhuma lista, ou que esteja em mais de uma, e uma entrada de `install` que não corresponda a nenhum arquivo. Ao criar um arquivo no kit, classifique-o.
 
+Quando o kit é um checkout git, o instalador e o validador leem a mesma lista: os arquivos rastreados pelo git. Um arquivo local que não está no git, como um rascunho ou um `.dev.vars` dentro de um adaptador, não vai para o projeto. Fora do git, por exemplo num kit baixado em zip, a lista vem das pastas do kit, e o plano avisa. Nesse caso ficam de fora também `.dev.vars`, `.envrc`, `*.pem`, `credentials*.json` e `node_modules/`, mas um outro arquivo deixado nas pastas entra: confira os novos antes de aplicar.
+
 O validador fica no kit porque confere a montagem do próprio kit. Num projeto que seguiu o `integrar`, sem os invólucros das ferramentas que não usa ou com `node_modules`, ele daria erros que não são do projeto.
 
 ### Garantias

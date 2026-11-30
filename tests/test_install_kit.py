@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import types
@@ -78,6 +79,31 @@ def copy_kit(target):
         ignore=shutil.ignore_patterns(".git", "__pycache__", ".DS_Store"),
     )
     return target
+
+
+def write_files(root, rels, content=b"SEGREDO=1\n"):
+    for rel in rels:
+        path = Path(root, *rel.split("/"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+
+
+def git_kit(target, forced=()):
+    """Copia o kit e faz dele um checkout git; os arquivos de forced são criados e rastreados à força."""
+    git = shutil.which("git")
+    if git is None:
+        raise unittest.SkipTest("git indisponível")
+    kit = copy_kit(target)
+    write_files(kit, forced)
+    # Num gancho do git, estas variáveis apontariam o comando para outro repositório.
+    redirect = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")
+    env = {key: value for key, value in os.environ.items() if key not in redirect}
+    commands = [["init", "-q"], ["add", "-A"]]
+    if forced:
+        commands.append(["add", "-f", "--", *forced])
+    for args in commands:
+        subprocess.run([git, "-C", str(kit), *args], check=True, capture_output=True, env=env)
+    return kit
 
 
 def statuses(plan):
@@ -243,7 +269,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_each_kit_file_belongs_to_exactly_one_class(self):
         manifest = installer.load_manifest(REPO_ROOT)
-        files = validator._tracked_files(REPO_ROOT)
+        files, _ = installer.kit_files(REPO_ROOT)
         self.assertTrue(files)
         for rel in files:
             with self.subTest(rel=rel):
@@ -319,6 +345,81 @@ class AdapterTests(unittest.TestCase):
                     self.assertEqual(code, installer.EXIT_ERROR)
                     self.assertIn("stacks/react", err)
                     self.assertEqual(list(Path(tmp).iterdir()), [])
+
+
+class KitListingTests(unittest.TestCase):
+    LOCAL_FILES = (
+        "adapters/cloud/cloudflare/.dev.vars",
+        "adapters/cloud/cloudflare/.envrc",
+        "adapters/cloud/cloudflare/credentials.json",
+        "adapters/cloud/cloudflare/node_modules/pkg/index.js",
+        "processes/rascunho-local.md",
+        ".claude/skills/pessoal/SKILL.md",
+    )
+
+    def test_git_kit_installs_only_tracked_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = git_kit(Path(tmp) / "kit")
+            write_files(kit, self.LOCAL_FILES)
+            dest = Path(tmp) / "projeto"
+            dest.mkdir()
+            code, out, _ = run_cli(str(dest), "--aplicar", "--adaptador", "cloud/cloudflare", kit_root=kit)
+            self.assertEqual(code, installer.EXIT_OK, out)
+            for rel in self.LOCAL_FILES:
+                self.assertNotIn(rel, out)
+                self.assertFalse(os.path.lexists(dest / rel), rel)
+            self.assertTrue((dest / "adapters" / "cloud" / "cloudflare" / "adapter.json").is_file())
+            self.assertNotIn("Aviso", out)
+            _, out, _ = run_cli(str(dest), "--json", kit_root=kit)
+            self.assertEqual(json.loads(out)["lista_do_kit"], "git")
+
+    def test_tracked_env_file_in_a_chosen_adapter_is_not_copied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            secrets = ("adapters/cloud/aws/.env", "adapters/cloud/aws/.env.local")
+            kit = git_kit(Path(tmp) / "kit", forced=secrets)
+            dest = Path(tmp) / "projeto"
+            dest.mkdir()
+            plan = installer.apply_plan(installer.build_plan(kit, dest, ["cloud/aws"]))
+            for rel in secrets:
+                self.assertNotIn(rel, statuses(plan))
+                self.assertFalse(os.path.lexists(dest / rel), rel)
+            self.assertTrue((dest / "adapters" / "cloud" / "aws" / "review-checks.md").is_file())
+
+    def test_untracked_adapter_is_not_offered(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = git_kit(Path(tmp) / "kit")
+            write_files(kit, ["adapters/stacks/local/adapter.json"], b"{}\n")
+            dest = Path(tmp) / "projeto"
+            dest.mkdir()
+            code, _, err = run_cli(str(dest), "--adaptador", "stacks/local", kit_root=kit)
+            self.assertEqual(code, installer.EXIT_ERROR)
+            self.assertIn("adaptador desconhecido", err)
+
+    def test_kit_outside_git_uses_the_folders_with_a_warning_and_skips_secrets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = copy_kit(Path(tmp) / "kit")
+            secrets = (
+                "adapters/cloud/aws/.env",
+                "adapters/cloud/aws/.env.local",
+                "adapters/cloud/aws/.dev.vars",
+                "adapters/cloud/aws/.envrc",
+                "adapters/cloud/aws/credentials.json",
+                "adapters/cloud/aws/credentials-prod.json",
+                "adapters/cloud/aws/chave.pem",
+                "adapters/cloud/aws/node_modules/pkg/index.js",
+            )
+            write_files(kit, secrets)
+            dest = Path(tmp) / "projeto"
+            dest.mkdir()
+            code, out, _ = run_cli(str(dest), "--aplicar", "--adaptador", "cloud/aws", kit_root=kit)
+            self.assertEqual(code, installer.EXIT_OK, out)
+            self.assertIn("Aviso", out)
+            for rel in secrets:
+                self.assertNotIn(rel, out)
+                self.assertFalse(os.path.lexists(dest / rel), rel)
+            self.assertTrue((dest / "adapters" / "cloud" / "aws" / "review-checks.md").is_file())
+            _, out, _ = run_cli(str(dest), "--json", "--adaptador", "cloud/aws", kit_root=kit)
+            self.assertEqual(json.loads(out)["lista_do_kit"], "pastas")
 
 
 class SafetyTests(unittest.TestCase):

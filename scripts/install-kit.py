@@ -19,6 +19,7 @@ import json
 import os
 import shutil
 import stat
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -43,6 +44,17 @@ STATUSES = (STATUS_NEW, STATUS_SAME, STATUS_CONFLICT, STATUS_MERGE, STATUS_BLOCK
 
 SKIPPED_DIR_NAMES = frozenset({".git", "__pycache__"})
 SKIPPED_FILE_NAMES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})
+# Fora de um checkout git, a lista vem das pastas do kit. Aí ficam de fora
+# também as pastas de dependências e os nomes comuns de arquivo de segredo.
+WALK_SKIPPED_DIR_NAMES = frozenset({"node_modules"})
+WALK_SECRET_NAMES = frozenset({".dev.vars", ".envrc"})
+WALK_SECRET_PATTERNS = ("*.pem", "credentials*.json")
+# Num gancho do git, estas variáveis apontariam o git para outro repositório.
+GIT_REDIRECT_VARS = frozenset(
+    {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"}
+)
+LISTING_GIT = "git"
+LISTING_FOLDERS = "pastas"
 WILDCARD_CHARS = frozenset("*?[")
 PACKAGE_MANIFEST_NAMES = frozenset(
     {
@@ -153,6 +165,7 @@ class Plan:
     available_adapters: list[str]
     entries: list[Entry] = field(default_factory=list)
     kit_only: list[str] = field(default_factory=list)
+    listing: str = LISTING_GIT
     applied: bool = False
 
     def counts(self) -> dict[str, int]:
@@ -177,6 +190,7 @@ class _KitScan:
     files: list[str]
     file_links: list[str]
     dir_links: list[str]
+    listing: str
 
 
 def is_env_file(name: str) -> bool:
@@ -366,51 +380,121 @@ def _reason(exc: OSError) -> str:
     return exc.strerror or str(exc)
 
 
-def _scan_kit(kit_root: Path, manifest: Manifest) -> _KitScan:
-    patterns = [p for key in CLASS_KEYS for p in getattr(manifest, key)]
-    scan = _KitScan([], [], [])
-    for dirpath, dirnames, filenames in os.walk(kit_root):
+def _git_files(root: Path) -> list[str] | None:
+    """Os arquivos rastreados pelo git, ou None quando a pasta não é um checkout git."""
+    git = shutil.which("git")
+    if git is None or not os.path.lexists(root / ".git"):
+        return None
+    env = {key: value for key, value in os.environ.items() if key not in GIT_REDIRECT_VARS}
+    try:
+        result = subprocess.run(
+            [git, "-C", str(root), "ls-files", "-z"],
+            capture_output=True,
+            check=False,
+            timeout=60,
+            env=env,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    names = result.stdout.decode("utf-8", errors="surrogateescape").split("\0")
+    return sorted(name for name in names if name)
+
+
+def _walk_files(root: Path) -> list[str]:
+    """Os arquivos das pastas, sem entrar em link; uma pasta que é link entra como caminho."""
+    found: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(root):
         base = Path(dirpath)
-        rel_base = base.relative_to(kit_root).as_posix()
+        rel_base = base.relative_to(root).as_posix()
         prefix = "" if rel_base == "." else rel_base + "/"
         kept: list[str] = []
         for name in sorted(dirnames):
-            rel = prefix + name
-            if name in SKIPPED_DIR_NAMES or not any(may_match_below(p, rel) for p in patterns):
+            if name in SKIPPED_DIR_NAMES or name in WALK_SKIPPED_DIR_NAMES:
                 continue
             if _is_link(base / name):
-                scan.dir_links.append(rel)
+                found.append(prefix + name)
             else:
                 kept.append(name)
         dirnames[:] = kept
-        for name in sorted(filenames):
-            rel = prefix + name
-            if name in SKIPPED_FILE_NAMES or is_env_file(name):
-                continue
-            if not any(match(p, rel) for p in patterns):
-                continue
-            if _is_link(base / name):
-                scan.file_links.append(rel)
-            elif (base / name).is_file():
-                scan.files.append(rel)
+        found.extend(
+            prefix + name
+            for name in filenames
+            if name not in SKIPPED_FILE_NAMES and not name.endswith(".pyc")
+        )
+    return sorted(found)
+
+
+def kit_files(kit_root: Path) -> tuple[list[str], str]:
+    """Lista os arquivos do kit e diz de onde a lista veio.
+
+    Num checkout git, valem os arquivos rastreados (LISTING_GIT). Fora do git,
+    por exemplo num kit baixado em zip, a lista vem das pastas (LISTING_FOLDERS).
+    O validate-kit.py usa a mesma lista para conferir a classificação.
+    """
+    tracked = _git_files(Path(kit_root))
+    if tracked is not None:
+        return tracked, LISTING_GIT
+    return _walk_files(Path(kit_root)), LISTING_FOLDERS
+
+
+def _skipped_file(name: str, listing: str) -> bool:
+    if name in SKIPPED_FILE_NAMES or is_env_file(name):
+        return True
+    if listing == LISTING_GIT:
+        return False
+    return name in WALK_SECRET_NAMES or any(fnmatch.fnmatchcase(name, p) for p in WALK_SECRET_PATTERNS)
+
+
+def _link_prefix(root: Path, parts: list[str], cache: dict[str, bool]) -> str | None:
+    """Devolve a primeira pasta do caminho que é link, ou None."""
+    for index in range(1, len(parts) + 1):
+        rel = "/".join(parts[:index])
+        if rel not in cache:
+            cache[rel] = _is_link(root.joinpath(*parts[:index]))
+        if cache[rel]:
+            return rel
+    return None
+
+
+def _scan_kit(kit_root: Path, manifest: Manifest) -> _KitScan:
+    names, listing = kit_files(kit_root)
+    patterns = [p for key in CLASS_KEYS for p in getattr(manifest, key)]
+    scan = _KitScan([], [], [], listing)
+    links: dict[str, bool] = {}
+    skipped_dirs = SKIPPED_DIR_NAMES if listing == LISTING_GIT else SKIPPED_DIR_NAMES | WALK_SKIPPED_DIR_NAMES
+    for rel in names:
+        parts = rel.split("/")
+        if any(part in skipped_dirs for part in parts[:-1]) or _skipped_file(parts[-1], listing):
+            continue
+        exact = any(match(p, rel) for p in patterns)
+        if not exact and not any(may_match_below(p, rel) for p in patterns):
+            continue
+        prefix = _link_prefix(kit_root, parts[:-1], links)
+        if prefix is not None:
+            if prefix not in scan.dir_links:
+                scan.dir_links.append(prefix)
+            continue
+        try:
+            kind = _probe(kit_root.joinpath(*parts))
+        except OSError:
+            kind = "file"  # o plano tenta ler o arquivo e o bloqueia com o motivo
+        if kind == "link":
+            (scan.file_links if exact else scan.dir_links).append(rel)
+        elif kind == "file" and exact:
+            scan.files.append(rel)
     return scan
 
 
-def available_adapters(kit_root: Path) -> list[str]:
-    base = Path(kit_root) / ADAPTERS_DIR
-    found: list[str] = []
-    if _is_link(base) or not base.is_dir():
-        return found
-    for category in sorted(base.iterdir()):
-        if _is_link(category) or not category.is_dir():
-            continue
-        for adapter in sorted(category.iterdir()):
-            manifest = adapter / "adapter.json"
-            if _is_link(adapter) or not adapter.is_dir():
-                continue
-            if manifest.is_file() and not _is_link(manifest):
-                found.append(f"{category.name}/{adapter.name}")
-    return found
+def _adapters_in(scan: _KitScan) -> list[str]:
+    """Os adaptadores do kit: as pastas adapters/<categoria>/<id>/ com adapter.json."""
+    found = set()
+    for rel in scan.files:
+        parts = rel.split("/")
+        if len(parts) == 4 and parts[0] == ADAPTERS_DIR and parts[3] == "adapter.json":
+            found.add(f"{parts[1]}/{parts[2]}")
+    return sorted(found)
 
 
 def normalize_adapters(raw_list: list[str], available: list[str]) -> list[str]:
@@ -590,16 +674,17 @@ def build_plan(kit_root: Path, dest_root: str | Path, adapters: list[str] | tupl
     kit_root = Path(kit_root).resolve()
     manifest = load_manifest(kit_root)
     dest = check_destination(dest_root, kit_root)
-    available = available_adapters(kit_root)
-    chosen = normalize_adapters(list(adapters), available)
     scan = _scan_kit(kit_root, manifest)
+    available = _adapters_in(scan)
+    chosen = normalize_adapters(list(adapters), available)
     selected = [rel for rel in scan.files if _wanted(rel, manifest, chosen)]
     entries = [_plan_file(kit_root, dest, rel, manifest) for rel in selected]
     entries += _link_entries(scan, manifest, chosen)
     planned = {entry.path for entry in entries}
     entries += _merge_only_entries(dest, kit_root, manifest, planned)
     entries.sort(key=lambda entry: entry.path)
-    return Plan(kit_root, dest, chosen, available, entries, _kit_only_shown(scan.files, manifest))
+    kit_only = _kit_only_shown(scan.files, manifest)
+    return Plan(kit_root, dest, chosen, available, entries, kit_only, scan.listing)
 
 
 def _write_new_file(src: Path, dest_root: Path, rel: str) -> None:
@@ -676,6 +761,15 @@ def render_text(plan: Plan) -> str:
     others = [a for a in plan.available_adapters if a not in plan.adapters]
     if others:
         lines.append(f"  Outros adaptadores (--adaptador <categoria>/<id>): {', '.join(others)}")
+    if plan.listing == LISTING_FOLDERS:
+        lines.extend(
+            [
+                "",
+                "Aviso: o kit não é um checkout git, ou o git não respondeu. A lista veio das pastas do kit,",
+                "  e um arquivo deixado nelas que não é do kit também entra. Ficam de fora .env, .dev.vars,",
+                "  .envrc, *.pem, credentials*.json e node_modules/. Confira os arquivos novos antes de aplicar.",
+            ]
+        )
 
     def group(status: str) -> list[Entry]:
         return [entry for entry in plan.entries if entry.status == status]
@@ -741,6 +835,7 @@ def render_json(plan: Plan) -> dict:
         "destino": str(plan.dest_root),
         "adaptadores": list(plan.adapters),
         "adaptadores_disponiveis": list(plan.available_adapters),
+        "lista_do_kit": plan.listing,
         "arquivos": [
             {
                 "caminho": entry.path,
