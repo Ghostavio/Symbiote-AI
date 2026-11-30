@@ -1,0 +1,1 @@
+Esta página é uma cópia da pasta [`wiki/`](https://github.com/Ghostavio/Symbiote-AI/tree/main/wiki) do repositório. Para mudar, edite o arquivo lá e abra um PR. Uma edição feita direto no Wiki é sobrescrita na publicação seguinte.

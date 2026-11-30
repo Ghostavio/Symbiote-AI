@@ -51,7 +51,8 @@
     "scripts/install-kit.py",
     "scripts/install-manifest.json",
     "scripts/validate-kit.py",
-    "tests/**"
+    "tests/**",
+    "wiki/**"
   ],
   "adapters": [
     "adapters/*/*/**"
