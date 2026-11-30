@@ -3,6 +3,7 @@
 import importlib.util
 from pathlib import Path
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -224,6 +225,59 @@ KIT_SECTIONS = (
     ("## Automation policy in this repository", MODEL, MODEL_HEADING, "the agent after confirmation"),
 )
 
+# Só o repositório oficial do kit usa a seção do CONTRIBUTING.md. Um fork ou uma cópia leva esse
+# arquivo junto, e por isso a regra do destino está no aviso do modelo e nas duas metades da seção.
+OFFICIAL_REPOSITORY = "`Ghostavio/Symbiote-AI`"
+DESTINATION_PARTS = ("destino oficial", "remoto que não basta", "sem confirmar o destino, vale a tabela")
+
+DESTINATION_NOTICE = (
+    (
+        "The kit's own repository is the official one, `Ghostavio/Symbiote-AI` on GitHub.",
+        "When the destination of the operation is that repository, each row of the section \"Política de automação neste repositório\" of `CONTRIBUTING.md` (\"Automation policy in this repository\" in its English half) replaces the same row of the table below, and a change asked of the agent for work on the kit is recorded in that section, never in this file.",
+        "The destination is the repository the PR will be merged into, or the one whose main branch receives the commits.",
+        "The agent confirms the destination before using that section, by the PR's base repository or by the address of the remote that receives the operation.",
+    ),
+    (
+        "A remote that points to the official repository is not enough:",
+        "in a fork with the official repository as upstream, an operation whose destination is the fork follows the table below.",
+    ),
+    (
+        "If the agent cannot confirm the official destination, as in a copy, a fork, a repository with no remote, or a renamed or transferred repository, the table below applies, and no `CONTRIBUTING.md` loosens it.",
+    ),
+)
+
+DESTINATION_PT = (
+    (
+        "Esta seção, inclusive o ajuste gravado nela, só vale quando o destino da operação é o repositório oficial do kit, `Ghostavio/Symbiote-AI` no GitHub:",
+        "o repositório em que o PR vai ser mesclado, ou aquele cujo ramo principal recebe os commits.",
+        "Um fork ou uma cópia do kit leva este guia junto.",
+        "Por isso, antes de usar esta seção, o agente confirma o destino pelo repositório base do PR ou pelo endereço do remoto que recebe a operação.",
+    ),
+    (
+        "Um remoto que aponta para o repositório oficial não basta:",
+        "num fork com o repositório oficial como upstream, uma operação cujo destino é o fork segue a tabela do `.claude/PROJECT_REFERENCE.md`.",
+    ),
+    (
+        "Se o agente não consegue confirmar o destino oficial, como numa cópia, num fork, num repositório sem remoto ou num repositório renomeado ou transferido, vale essa tabela.",
+    ),
+)
+
+DESTINATION_EN = (
+    (
+        "This section, including a change recorded in it, applies only when the destination of the operation is the kit's official repository, `Ghostavio/Symbiote-AI` on GitHub:",
+        "the repository the pull request will be merged into, or the one whose main branch receives the commits.",
+        "A fork or a copy of the kit takes this guide along.",
+        "So, before using this section, the agent confirms the destination by the pull request's base repository or by the address of the remote that receives the operation.",
+    ),
+    (
+        "A remote that points to the official repository is not enough:",
+        "in a fork with the official repository as upstream, an operation whose destination is the fork follows the table in `.claude/PROJECT_REFERENCE.md`.",
+    ),
+    (
+        "If the agent cannot confirm the official destination, as in a copy, a fork, a repository with no remote, or a renamed or transferred repository, that table applies.",
+    ),
+)
+
 # As regras do repositório do kit, nas duas metades do CONTRIBUTING.md, como em POLICY_RULES.
 CONTRIBUTING_RULES = (
     (
@@ -273,6 +327,10 @@ CONTRIBUTING_RULES = (
         ),
     ),
     (
+        sum(DESTINATION_PT, ()),
+        sum(DESTINATION_EN, ()),
+    ),
+    (
         (
             "Mudar o padrão do kit, que vai para todos os projetos, é outro pedido.",
             "Ele muda a tabela do modelo e a do template, nas duas línguas, num PR como as outras mudanças do kit.",
@@ -296,21 +354,18 @@ CONTRIBUTING_RULES = (
     ),
 )
 
-# O aviso do topo do modelo, que leva só o repositório do kit até o CONTRIBUTING.md.
+# O aviso do topo do modelo, que leva só o destino oficial até o CONTRIBUTING.md.
 MODEL_NOTICE = (
     "In the kit's own repository only.",
     "There, this file is the model the installer copies to projects:",
     "it is never generated, and its table keeps the kit's defaults.",
-    "The kit's own repository is the one that has `scripts/install-kit.py`, a `scripts/install-manifest.json` that lists `CONTRIBUTING.md` under `kit_only`, and, in that `CONTRIBUTING.md`, the section \"Política de automação neste repositório\" (\"Automation policy in this repository\" in its English half).",
-    "A copy of the kit used as the starting point of a project is not the kit's own repository, even with those files.",
-    "In the kit's own repository, each row of that section replaces the same row of the table below, and a change asked of the agent for work on the kit is recorded in that section, never in this file.",
+    *sum(DESTINATION_NOTICE, ()),
     "Changing the kit's defaults, which reach every project, is a different request:",
     "that section says how.",
-    "The installer never copies these files to a project.",
-    "In any other repository, the table below applies, and no `CONTRIBUTING.md` loosens it.",
 )
 
-# O que identifica o repositório do kit: nada disso pode ir para um projeto.
+# Os arquivos que só o kit tem. O instalador não leva nenhum, mas um fork ou uma cópia
+# integral do kit leva todos: por isso eles não bastam para usar a seção do CONTRIBUTING.md.
 KIT_MARKERS = ("CONTRIBUTING.md", "scripts/install-kit.py", "scripts/install-manifest.json")
 
 LINK_WITH_ANCHOR = re.compile(r"\]\(([^)\s#]*)#([^)\s]+)\)")
@@ -375,9 +430,32 @@ def policy_sections():
     return template, model
 
 
-def model_notice():
-    lines = MODEL.read_text(encoding="utf-8").splitlines()
+def model_notice(root=REPO_ROOT):
+    lines = (root / MODEL.relative_to(REPO_ROOT)).read_text(encoding="utf-8").splitlines()
     return "\n".join(lines[: lines.index("---")])
+
+
+def destination_places(root=REPO_ROOT):
+    """Onde a regra do destino tem de estar: o aviso do modelo e as duas metades da seção do CONTRIBUTING.md."""
+    contributing = (root / CONTRIBUTING.relative_to(REPO_ROOT)).read_text(encoding="utf-8")
+    (pt_heading, *_), (en_heading, *_) = KIT_SECTIONS
+    return (
+        ("aviso do modelo", model_notice(root), DESTINATION_NOTICE),
+        ("CONTRIBUTING.md, metade em pt-BR", section(contributing, pt_heading), DESTINATION_PT),
+        ("CONTRIBUTING.md, metade em inglês", section(contributing, en_heading), DESTINATION_EN),
+    )
+
+
+def tracked_copy(target):
+    """Copia para `target` os arquivos rastreados do kit, como um fork ou um clone inteiro os leva."""
+    names, _ = installer.kit_files(REPO_ROOT)
+    for name in names:
+        source = REPO_ROOT / name
+        if source.is_file():
+            destination = target / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
+    return target
 
 
 def kit_markdown():
@@ -405,6 +483,14 @@ class RuleAssertions(unittest.TestCase):
         if unit not in found:
             near = [other for other in found if other and other[0][:24] == unit[0][:24]]
             self.fail(f"{where}: regra ausente ou mudada:\n{unit}\nno arquivo: {near or 'nada parecido'}")
+
+    def assert_sentences(self, sentences, text, where):
+        """As frases aparecem seguidas, nesta ordem, dentro de um mesmo parágrafo do texto."""
+        size = len(sentences)
+        for unit in units(text):
+            if any(unit[start : start + size] == sentences for start in range(len(unit) - size + 1)):
+                return
+        self.fail(f"{where}: frases ausentes ou mudadas:\n{sentences}")
 
 
 class PolicyTableTests(unittest.TestCase):
@@ -490,8 +576,47 @@ class KitRepositoryTests(RuleAssertions):
                 self.assertIn(heading, contributing)
         self.assert_unit(MODEL_NOTICE, model_notice(), "aviso do modelo")
 
+    def test_exception_needs_the_official_destination(self):
+        # O aviso e as duas metades da seção trazem as três partes da regra do destino.
+        for where, text, parts in destination_places():
+            self.assertEqual(len(parts), len(DESTINATION_PARTS))
+            self.assertIn(OFFICIAL_REPOSITORY, parts[0][0], "a regra nomeia o repositório oficial")
+            for name, sentences in zip(DESTINATION_PARTS, parts):
+                with self.subTest(onde=where, parte=name):
+                    self.assert_sentences(sentences, text, where)
+
+    def test_full_copy_keeps_the_markers_but_not_the_exception(self):
+        # Um fork ou um projeto começado de um clone inteiro do kit leva os arquivos que só o kit tem.
+        # Na cópia, o texto continua preso ao destino oficial, e não a esses arquivos.
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = tracked_copy(Path(tmp))
+            manifest = installer.load_manifest(copy)
+            contributing = (copy / "CONTRIBUTING.md").read_text(encoding="utf-8").splitlines()
+            for marker in KIT_MARKERS:
+                with self.subTest(arquivo=marker):
+                    self.assertTrue((copy / marker).is_file())
+            self.assertEqual(installer.classes_of("CONTRIBUTING.md", manifest), ["kit_only"])
+            for heading, *_ in KIT_SECTIONS:
+                self.assertIn(heading, contributing)
+            for where, text, parts in destination_places(copy):
+                for name, sentences in zip(DESTINATION_PARTS, parts):
+                    with self.subTest(onde=where, parte=name):
+                        self.assert_sentences(sentences, text, where)
+            # O aviso diz o que é o repositório do kit pelo repositório oficial, nunca por arquivo.
+            definition = [
+                sentence
+                for unit in units(model_notice(copy))
+                for sentence in unit
+                if sentence.startswith("The kit's own repository is")
+            ]
+            self.assertEqual(len(definition), 1, definition)
+            self.assertIn(OFFICIAL_REPOSITORY, definition[0])
+            for marker in KIT_MARKERS:
+                with self.subTest(definicao=marker):
+                    self.assertNotIn(marker, definition[0])
+
     def test_kit_markers_are_not_installed(self):
-        # O aviso do modelo reconhece o repositório do kit por estes arquivos; o instalador não leva nenhum.
+        # Os arquivos que só o kit tem, inclusive o CONTRIBUTING.md com a seção, não vão para um projeto.
         manifest = installer.load_manifest(REPO_ROOT)
         with tempfile.TemporaryDirectory() as tmp:
             planned = {entry.path for entry in installer.build_plan(REPO_ROOT, Path(tmp), []).entries}
