@@ -89,7 +89,7 @@ Quando o fluxo usar o tracker do projeto, invocar a skill **`create-work-item`**
 
 ## Passo 3 — Registrar start time da sessão
 
-Registrar a data e hora atual como start time da sessão no diário de implementação. O registro de horas e o board são atualizados **incrementalmente** durante as entregas, sem acumular para o fim (Princípios 12 e 13). A cada entrega: registrar start/end no diário, atualizar o item no board pelo conector configurado e, quando o projeto registrar horas, lançá-las nos provedores declarados na referência do projeto pelo [`timesync`](timesync.md). Sem provedor de horas, o diário basta.
+Registrar a data e hora atual como start time da sessão no diário de implementação. O registro de horas e o board são atualizados **incrementalmente** durante as entregas, sem acumular para o fim (Princípios 12 e 13). A cada entrega: registrar start/end no diário, atualizar o item no board pelo conector configurado e, quando o projeto registrar horas, lançá-las nos provedores declarados na referência do projeto pelo [`timesync`](timesync.md). Lançar horas é uma escrita num serviço externo: mostre o resultado do `--dry-run` e confirme com o usuário antes do envio real. Sem provedor de horas, o diário basta.
 
 ## Passo 4 — Executar fluxo selecionado
 
@@ -306,7 +306,7 @@ Identifique os comandos disponíveis na documentação, configuração ou CI do 
 
 ### G.5 — Concluir
 
-Resuma a mudança, as verificações executadas e eventuais limitações. Atualize o tracker ou registre horas quando a integração estiver configurada e a entrega pedir isso. Se a entrega incluir um PR, rode a [validação pré-PR](#validação-pré-pr).
+Resuma a mudança, as verificações executadas e eventuais limitações. Atualize o tracker ou registre horas quando a integração estiver configurada e a entrega pedir isso. Para horas, confirme o `--dry-run` com o usuário antes do envio real, como no Passo 3. Se a entrega incluir um PR, rode a [validação pré-PR](#validação-pré-pr).
 
 ---
 
@@ -359,5 +359,5 @@ Confirmar: exit codes 0; `git status` mostra só o esperado (sem órfãos como `
 Para encerrar o Express, siga o passo G.5. Nos demais fluxos, use os passos abaixo conforme as integrações da sessão.
 
 1. **Registrar end time da sessão** — `git log -1 --format=%aI` para obter ISO 8601 com offset e marcar o final no diário
-2. **Verificar entregas pendentes**: se alguma entrega não foi sincronizada com o board ou com os provedores de horas configurados, sincronizar agora
+2. **Verificar entregas pendentes**: se alguma entrega não foi sincronizada com o board ou com os provedores de horas configurados, sincronizar agora. Para horas, mostre o `--dry-run` e confirme com o usuário antes do envio real
 3. **Atualizar diário** com resumo (total de entregas, duração, observações)
