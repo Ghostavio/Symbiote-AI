@@ -28,11 +28,13 @@ Não garante:
 - No modo arquivo, o `~/.7pace` guarda o token em texto puro. A permissão 600 barra os outros usuários comuns da máquina, não os processos do seu usuário, e a ferramenta de IA roda como você.
 - No Keychain, o `~/.7pace` guarda só o comando que lê o item, mas o valor lido vai para o ambiente do mesmo jeito. O item criado pelo `security` deixa o próprio `security` lê-lo sem aviso (ver `man security`), então qualquer processo do seu usuário que rode `security find-generic-password` também lê o token.
 - Depuração com `bash -x` ou `set -x` imprime os comandos já expandidos, com o token.
+- No 1Password (opção 2), no macOS e no Linux, a autorização da CLI dada num terminal vale também para os processos abertos nele, segundo a [documentação do 1Password](https://www.1password.dev/cli/app-integration-security/). A ferramenta de IA aberta desse terminal pode rodar `op` e ler outros itens da conta sem novo pedido, até a autorização expirar (10 minutos sem uso, 12 horas no máximo) ou até você travar o app do 1Password.
 
 Para reduzir o risco:
 
 - Gere o token com o menor privilégio e a validade mais curta que o 7pace permitir. Revogue o token quando parar de usar e troque-o se ele aparecer numa conversa, num log ou num arquivo versionado.
 - Prefira o Keychain ou um gerenciador de senhas ao texto puro, e mantenha o `~/.7pace` com permissão 600.
+- No 1Password, trave o app depois que o shell carregar o token e antes de abrir a ferramenta de IA (opção 2, item 5).
 - Não rode `env`, `printenv`, `set -x` nem `bash -x` com o token carregado, e não peça à IA que abra o `~/.7pace`, o rc ou um `.env`.
 - Depois de colar o token, copie outra coisa: a área de transferência pode ser lida por qualquer processo do seu usuário.
 
@@ -112,6 +114,8 @@ Apresentar ao usuário:
 > ```
 >
 > Recarregue: `source ~/.zshrc`
+>
+> 5. Depois que o shell carregar o token e antes de abrir a ferramenta de IA, trave o app do 1Password. Pela [documentação do 1Password](https://www.1password.dev/cli/app-integration-security/), travar o app revoga as autorizações da CLI, e cada `op` novo pede autorização de novo. O token já exportado continua no ambiente. Se, com a ferramenta de IA aberta, o 1Password pedir uma autorização que você não pediu, negue.
 
 ### Opção 3: Bitwarden CLI (`bw`)
 

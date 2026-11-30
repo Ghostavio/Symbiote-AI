@@ -27,11 +27,13 @@ Não garante:
 - No comando que o gerador dá para o Claude Code, sem o ajuste descrito no Passo 5, o valor vai como argumento do `docker` (`-e SONARQUBE_TOKEN=...`) quando o servidor inicia, e o `ps` mostra os argumentos dos processos enquanto o servidor roda.
 - Na opção 4, o token fica em texto puro no rc, que qualquer processo do seu usuário lê.
 - No Keychain, o item criado pelo `security` deixa o próprio `security` lê-lo sem aviso (ver `man security`), então qualquer processo do seu usuário que rode `security find-generic-password` também lê o token.
+- No 1Password (opção 2), no macOS e no Linux, a autorização da CLI dada num terminal vale também para os processos abertos nele, segundo a [documentação do 1Password](https://www.1password.dev/cli/app-integration-security/). A ferramenta de IA aberta desse terminal pode rodar `op` e ler outros itens da conta sem novo pedido, até a autorização expirar (10 minutos sem uso, 12 horas no máximo) ou até você travar o app do 1Password.
 
 Para reduzir o risco:
 
 - Gere o token com a validade mais curta que for prática (campo **Expires in** no Passo 1) e, se der, com um usuário que só enxergue os projetos de que você precisa. Revogue o token quando parar de usar e troque-o se ele aparecer numa conversa, num log ou num arquivo versionado.
 - Prefira o Keychain ou um gerenciador de senhas ao texto puro. Se o token ficar no rc, deixe o rc com permissão 600 (`chmod 600 ~/.zshrc`).
+- No 1Password, trave o app depois que o shell carregar o token e antes de abrir a ferramenta de IA (opção 2, item 5).
 - Não rode `env`, `printenv`, `set -x` nem `bash -x` com o token carregado, e não peça à IA que abra o rc.
 
 ## Pré-requisitos
@@ -111,6 +113,8 @@ Aguardar resposta e prosseguir apenas com a opção escolhida.
 > ```
 >
 > Recarregue: `source ~/.zshrc`
+>
+> 5. Depois que o shell carregar o token e antes de abrir a ferramenta de IA, trave o app do 1Password. Pela [documentação do 1Password](https://www.1password.dev/cli/app-integration-security/), travar o app revoga as autorizações da CLI, e cada `op` novo pede autorização de novo. O token já exportado continua no ambiente. Se, com a ferramenta de IA aberta, o 1Password pedir uma autorização que você não pediu, negue.
 
 ### Opção 3: Bitwarden CLI
 
