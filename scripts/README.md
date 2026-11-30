@@ -121,7 +121,7 @@ Cada arquivo aparece pelo nome, em uma destas situações:
 | igual | existe com o mesmo conteúdo | nada muda |
 | conflito | existe com conteúdo diferente | fica como está |
 | fusão pendente | arquivo de instrução ou de configuração que o projeto já tem | fica como está; o `integrar` funde com a sua aprovação |
-| bloqueado | o caminho passa por um link simbólico, por uma pasta `.git` ou pela pasta do kit, ou o lugar já tem algo que não é arquivo | nada é gravado |
+| bloqueado | o caminho passa por um link simbólico, por uma pasta `.git` ou pela pasta do kit, o lugar já tem algo que não é arquivo, ou o instalador não conseguiu ler o lugar ou o arquivo do kit | nada é gravado |
 
 A fusão pendente vale para `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.claude/settings.json`, `.cursor/settings.json` e o `.gitignore` do projeto. Esses arquivos nunca são sobrescritos.
 
@@ -140,7 +140,7 @@ O validador fica no kit porque confere a montagem do próprio kit. Num projeto q
 ### Garantias
 
 - O destino precisa ser uma pasta existente. O próprio kit, uma pasta dentro dele e uma pasta `.git` são recusados.
-- Nada é gravado fora do destino, e o instalador não segue link simbólico.
+- Nada é gravado fora do destino, e o instalador não segue link simbólico nem, no Windows, junction.
 - Nunca sobrescreve e nunca apaga. Não existe opção de forçar.
 - Não toca na pasta `.git`, não copia arquivo `.env` e não mexe em manifesto de pacote do projeto (`package.json`, `pyproject.toml` e afins).
 - Rodar de novo dá o mesmo resultado: o que foi copiado aparece como igual.

@@ -337,11 +337,33 @@ def _stat_is_link(st: os.stat_result) -> bool:
     return tag is None or bool(tag & REPARSE_TAG_NAME_SURROGATE)
 
 
+def _probe(path: Path) -> str:
+    """Olha o caminho sem seguir links: absent, link, dir, file ou other.
+
+    Um erro de leitura que não seja "não existe" sobe como OSError.
+    """
+    try:
+        st = os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return "absent"
+    if _stat_is_link(st):
+        return "link"
+    if stat.S_ISDIR(st.st_mode):
+        return "dir"
+    if stat.S_ISREG(st.st_mode):
+        return "file"
+    return "other"
+
+
 def _is_link(path: Path) -> bool:
     try:
-        return _stat_is_link(os.lstat(path))
+        return _probe(path) == "link"
     except OSError:
         return False
+
+
+def _reason(exc: OSError) -> str:
+    return exc.strerror or str(exc)
 
 
 def _scan_kit(kit_root: Path, manifest: Manifest) -> _KitScan:
@@ -420,9 +442,13 @@ def _same_or_inside(path: Path, base: Path) -> bool:
 
 def check_destination(raw: str | Path, kit_root: Path) -> Path:
     path = Path(raw).expanduser()
-    if not path.exists():
-        raise UsageError(f"o destino não existe: {raw}")
-    if not path.is_dir():
+    try:
+        info = os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        raise UsageError(f"o destino não existe: {raw}") from None
+    except OSError as exc:
+        raise UsageError(f"não foi possível ler o destino {raw}: {_reason(exc)}") from None
+    if not stat.S_ISDIR(info.st_mode):
         raise UsageError(f"o destino não é uma pasta: {raw}")
     dest = path.resolve()
     if _same_or_inside(dest, kit_root):
@@ -446,25 +472,23 @@ def _inspect(dest_root: Path, rel: str, kit_root: Path) -> tuple[str, str]:
         current = current / part
         shown = "/".join(parts[: index + 1])
         last = index == len(parts) - 1
-        if _is_link(current):
+        try:
+            kind = _probe(current)
+        except OSError as exc:
+            return "blocked", f"não foi possível ler {shown}: {_reason(exc)}"
+        if kind == "absent":
+            return "absent", ""
+        if kind == "link":
             if last:
                 return "link", "é um link simbólico"
             return "blocked", f"o caminho passa pelo link simbólico {shown}"
-        if not os.path.lexists(current):
-            return "absent", ""
         if last:
-            if current.is_file():
+            if kind == "file":
                 return "file", ""
             return "blocked", "já existe com esse nome algo que não é um arquivo"
-        if not current.is_dir():
+        if kind != "dir":
             return "blocked", f"{shown} existe e não é uma pasta"
     return "absent", ""
-
-
-def _same_bytes(first: Path, second: Path) -> bool:
-    if first.stat().st_size != second.stat().st_size:
-        return False
-    return first.read_bytes() == second.read_bytes()
 
 
 def _merge_reason(rel: str, *, shipped: bool) -> str:
@@ -478,6 +502,10 @@ def _merge_reason(rel: str, *, shipped: bool) -> str:
 def _plan_file(kit_root: Path, dest_root: Path, rel: str, manifest: Manifest) -> Entry:
     if is_package_manifest(rel.rsplit("/", 1)[-1]):
         return Entry(rel, STATUS_BLOCKED, "manifesto de pacote: o instalador não mexe nesses arquivos")
+    try:
+        source = (kit_root / rel).read_bytes()
+    except OSError as exc:
+        return Entry(rel, STATUS_BLOCKED, f"não foi possível ler o arquivo do kit: {_reason(exc)}")
     kind, reason = _inspect(dest_root, rel, kit_root)
     is_merge = rel in manifest.merge
     if kind == "absent":
@@ -493,9 +521,10 @@ def _plan_file(kit_root: Path, dest_root: Path, rel: str, manifest: Manifest) ->
             )
         return Entry(rel, STATUS_BLOCKED, "o projeto tem um link simbólico aqui; o instalador não segue links")
     try:
-        same = _same_bytes(kit_root / rel, dest_root / rel)
+        target = dest_root / rel
+        same = target.stat().st_size == len(source) and target.read_bytes() == source
     except OSError as exc:
-        return Entry(rel, STATUS_BLOCKED, f"não foi possível comparar: {exc.strerror or exc}")
+        return Entry(rel, STATUS_BLOCKED, f"não foi possível ler o arquivo do projeto: {_reason(exc)}")
     if same:
         return Entry(rel, STATUS_SAME)
     if is_merge:
@@ -537,9 +566,11 @@ def _merge_only_entries(dest: Path, kit_root: Path, manifest: Manifest, planned:
     for rel in manifest.merge:
         if rel in planned:
             continue
-        kind, _ = _inspect(dest, rel, kit_root)
+        kind, reason = _inspect(dest, rel, kit_root)
         if kind in ("file", "link"):
             entries.append(Entry(rel, STATUS_MERGE, _merge_reason(rel, shipped=False), shipped=False))
+        elif kind == "blocked":
+            entries.append(Entry(rel, STATUS_BLOCKED, reason, shipped=False))
     return entries
 
 
@@ -783,6 +814,9 @@ def main(argv: list[str] | None = None, *, kit_root: Path | None = None) -> int:
         return _fail(str(exc), args.json)
     except ManifestError as exc:
         return _fail(f"o manifesto {MANIFEST_REL} do kit é inválido: {exc}", args.json)
+    except OSError as exc:
+        where = f" {exc.filename}" if exc.filename else ""
+        return _fail(f"não foi possível ler{where}: {_reason(exc)}", args.json)
     if args.aplicar:
         apply_plan(plan)
     if args.json:

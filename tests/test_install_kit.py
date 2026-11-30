@@ -467,6 +467,69 @@ class SafetyTests(unittest.TestCase):
             self.assertFalse(os.path.lexists(dest / "docs" / "e2e.md"))
 
 
+@unittest.skipUnless(
+    os.name == "posix" and hasattr(os, "geteuid") and os.geteuid() != 0,
+    "precisa de permissões POSIX e de um usuário que não seja root",
+)
+class UnreadablePathTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dest = Path(self.tmp.name) / "projeto"
+        (self.dest / "docs").mkdir(parents=True)
+
+    def lock(self, path, mode):
+        path.chmod(mode)
+        self.addCleanup(path.chmod, 0o755)
+
+    def plan_json(self, *args):
+        code, out, err = run_cli(str(self.dest), "--json", *args)
+        self.assertNotIn("Traceback", err)
+        data = json.loads(out)
+        return code, {item["caminho"]: item for item in data["arquivos"]}
+
+    def test_existing_file_in_a_folder_without_search_permission_is_blocked(self):
+        (self.dest / "docs" / "workflow.md").write_bytes(b"do projeto\n")
+        self.lock(self.dest / "docs", 0o600)
+        code, planned = self.plan_json()
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(planned["docs/workflow.md"]["situacao"], installer.STATUS_BLOCKED)
+        self.assertIn("não foi possível ler", planned["docs/workflow.md"]["motivo"])
+        applied_code, applied = self.plan_json("--aplicar")
+        self.assertEqual(applied_code, code)
+        self.assertEqual(
+            {rel: item["situacao"] for rel, item in applied.items()},
+            {rel: item["situacao"] for rel, item in planned.items()},
+        )
+        (self.dest / "docs").chmod(0o755)
+        self.assertEqual((self.dest / "docs" / "workflow.md").read_bytes(), b"do projeto\n")
+
+    def test_folder_without_any_permission_is_blocked_without_traceback(self):
+        self.lock(self.dest / "docs", 0o000)
+        code, planned = self.plan_json()
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(planned["docs/aprendizados.md"]["situacao"], installer.STATUS_BLOCKED)
+        self.assertEqual(planned["processes/simbiose.md"]["situacao"], installer.STATUS_NEW)
+
+    def test_destination_that_cannot_be_read_is_a_clean_error(self):
+        closed = Path(self.tmp.name) / "fechada"
+        (closed / "projeto").mkdir(parents=True)
+        self.lock(closed, 0o000)
+        code, out, err = run_cli(str(closed / "projeto"), "--json")
+        self.assertEqual(code, installer.EXIT_ERROR)
+        self.assertNotIn("Traceback", err)
+        self.assertIn("não foi possível ler", json.loads(out)["erro"])
+
+    def test_unreadable_kit_file_is_blocked_in_the_plan(self):
+        kit = copy_kit(Path(self.tmp.name) / "kit")
+        self.lock(kit / "docs" / "e2e.md", 0o000)
+        code, out, _ = run_cli(str(self.dest), "--json", kit_root=kit)
+        found = {item["caminho"]: item for item in json.loads(out)["arquivos"]}
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(found["docs/e2e.md"]["situacao"], installer.STATUS_BLOCKED)
+        self.assertIn("arquivo do kit", found["docs/e2e.md"]["motivo"])
+
+
 class ExitCodeAndOutputTests(unittest.TestCase):
     def test_exit_codes(self):
         with tempfile.TemporaryDirectory() as tmp:
