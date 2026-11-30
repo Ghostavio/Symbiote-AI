@@ -36,7 +36,7 @@ Antes de iniciar a revisão, reúna:
 
 ### Step 2: Executar a revisão
 
-Use o roteiro abaixo na sessão atual ou compartilhe-o com um reviewer autorizado. Se usar um reviewer, informe os arquivos protegidos, o modo de revisão e a autorização disponível para editar ou executar verificações.
+Use o roteiro abaixo na sessão atual ou compartilhe-o com um reviewer autorizado. Se usar um reviewer, informe os arquivos protegidos, o modo de revisão e a autorização disponível para editar ou executar verificações. Quando a medição de tokens estiver ativada, inclua no pedido a [solicitação de consumo](../docs/workflow.md#74-registro-de-tokens).
 
 Use the following prompt structure:
 

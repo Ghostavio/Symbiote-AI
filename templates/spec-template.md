@@ -716,7 +716,7 @@ Ao final da implementação, gerar um **documento de relatório final** na pasta
 - Descobertas relevantes sobre o codebase
 - Dificuldades encontradas e soluções adotadas
 - Lições aprendidas para futuras implementações com AI
-- Métricas: número de componentes criados, cobertura de testes, etc.
+- Métricas: número de componentes criados, cobertura de testes e, quando habilitado, [total de tokens da tarefa](../docs/workflow.md#74-registro-de-tokens).
 
 ## Framework de follow-up pós-entrega:
 Ao final, gerar também uma seção de follow-up no relatório contendo:

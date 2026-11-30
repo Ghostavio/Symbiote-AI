@@ -27,6 +27,9 @@ class TokenUsageDocsTests(unittest.TestCase):
                 "README.md",
                 "README.en.md",
                 "GUIA-DE-EXPANSAO.md",
+                "i18n/en/expansion-guide.md",
+                "processes/phase-code-review.md",
+                "templates/spec-template.md",
                 "processes/integrar.md",
                 "processes/start-workflow.md",
             )
@@ -49,6 +52,23 @@ class TokenUsageDocsTests(unittest.TestCase):
         self.assertIn("A ausência desta seção equivale a desativado", reference)
         self.assertIn("Não estime.", workflow)
         self.assertIn("`não medido (subtotal conhecido: N)`", workflow)
+
+    def test_codex_baseline_covers_resumed_and_forked_threads(self):
+        matrix = MATRIX.read_text(encoding="utf-8")
+        row = next(line for line in matrix.splitlines() if line.startswith("| Codex | No `codex exec --json`"))
+        for concept in ("`resume`", "`fork`", "acumulado", "base", "`não medido`"):
+            with self.subTest(concept=concept):
+                self.assertIn(concept, row)
+
+    def test_report_example_counts_the_known_delta_once(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        rows = [line for line in workflow.splitlines() if line.startswith("| ABC-12 |")]
+        deltas = []
+        for row in rows:
+            first, last = re.search(r"([0-9.]+) → ([0-9.]+)", row).groups()
+            deltas.append(int(last.replace(".", "")) - int(first.replace(".", "")))
+        subtotal = sum(deltas)
+        self.assertIn(f"subtotal conhecido: {subtotal:,}".replace(",", "."), workflow.split("Nesse exemplo,", 1)[1])
 
 
 if __name__ == "__main__":
