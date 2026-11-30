@@ -2577,6 +2577,42 @@ class UpdateDocsTests(unittest.TestCase):
         self.assertIn("permissão", equal)
         self.assertIn("Num igual", self.section_in(installer_part, "### O modo de atualizar"))
 
+    def test_the_texts_say_the_rules_for_an_older_kit_removed_files_and_refused_paths(self):
+        installer_part = self.text("scripts/README.md").split("## Instalador do kit", 1)[1].split("\n## ", 1)[0]
+        record = self.section_in(installer_part, "### O registro de instalação")
+        self.assertNotIn("Um arquivo que saiu do kit e que o projeto também tirou sai do registro", record)
+        for word in (
+            "mesmo quando o caminho também sai do kit",
+            "enquanto o adaptador está no registro",
+            "`kit_nao_conferido`",
+            "nunca grava um registro que ele mesmo recusa ler",
+            "`CON`",
+        ):
+            with self.subTest(secao="registro", palavra=word):
+                self.assertIn(word, record)
+        kit = self.section_in(installer_part, "### O kit diante do registro")
+        for word in ("com ou sem `--atualizar`", "não grava nenhum arquivo nem o registro", "`kit_nao_conferido`", "só avança"):
+            with self.subTest(secao="kit diante do registro", palavra=word):
+                self.assertIn(word, kit)
+        self.assertIn("mais antigo ou de outro ramo", self.section_in(installer_part, "### Códigos de saída"))
+        self.assertIn("`removidos_que_saem_do_registro`", installer_part.split("### Códigos de saída", 1)[1])
+        self.assertIn("recusa", self.section_in(installer_part, "### A lista de instalação"))
+        for path, heading, words in (
+            ("README.md", "### Atualizar um projeto que já tem o kit", ("não volta", "mais antigo ou de outro ramo")),
+            ("README.en.md", "### Update a project that already has the kit", ("does not come back", "another branch")),
+        ):
+            for word in words:
+                with self.subTest(path=path, palavra=word):
+                    self.assertIn(word, self.section(path, heading))
+        integrar = self.section("processes/integrar.md", "## Atualizar um projeto que já tem o kit")
+        for word in ("o `--aplicar` não grava nada", "**bloqueados:**", "`--trocar-adaptadores` e escolhê-lo de novo"):
+            with self.subTest(path="processes/integrar.md", palavra=word):
+                self.assertIn(word, integrar)
+        self.assertIn("mais antigo ou de outro ramo", self.section("processes/simbiose.md", "## Passo 3 — Instalar o kit no projeto novo"))
+        portuguese, english = self.text("CONTRIBUTING.md").split("\n# Contributing", 1)
+        self.assertIn("`CON`", self.section_in(portuguese, "### Lista de instalação"))
+        self.assertIn("`CON`", self.section_in(english, "### Install list"))
+
     def test_contributing_reserves_the_record_folder_in_both_halves(self):
         portuguese, english = self.text("CONTRIBUTING.md").split("\n# Contributing", 1)
         self.assertIn("`.symbiote-ai/`", self.section_in(portuguese, "### Lista de instalação"))
