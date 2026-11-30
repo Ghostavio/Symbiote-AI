@@ -18,6 +18,7 @@ import fnmatch
 import json
 import os
 import shutil
+import stat
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -85,6 +86,9 @@ PACKAGE_MANIFEST_NAMES = frozenset(
     }
 )
 PACKAGE_MANIFEST_SUFFIXES = (".csproj", ".fsproj", ".vbproj", ".sln")
+# No Windows, junction e link simbólico são pontos de reanálise cuja etiqueta
+# tem este bit: eles apontam para outro caminho.
+REPARSE_TAG_NAME_SURROGATE = 0x20000000
 
 EPILOG = """\
 Como funciona:
@@ -268,7 +272,7 @@ def _list_problems(key: str, entries: list[object], owner: dict[str, str]) -> li
 
 def load_manifest(kit_root: Path) -> Manifest:
     path = Path(kit_root) / MANIFEST_REL
-    if path.is_symlink() or not path.is_file():
+    if _is_link(path) or not path.is_file():
         raise ManifestError([f"{MANIFEST_REL} não encontrado em {kit_root}"])
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -317,11 +321,27 @@ def adapter_of(rel: str) -> str | None:
     return None
 
 
-def _is_link(path: Path) -> bool:
-    if path.is_symlink():
+def _stat_is_link(st: os.stat_result) -> bool:
+    """Diz se o lstat é de um link simbólico ou, no Windows, de uma junction.
+
+    No Windows, a junction não aparece como link no st_mode, e o Path.is_junction
+    só existe a partir do Python 3.12. O lstat marca as duas como ponto de
+    reanálise, e a etiqueta diz se ele aponta para outro caminho. Sem a etiqueta,
+    o ponto de reanálise conta como link.
+    """
+    if stat.S_ISLNK(st.st_mode):
         return True
-    is_junction = getattr(path, "is_junction", None)
-    return bool(is_junction and is_junction())
+    if not getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        return False
+    tag = getattr(st, "st_reparse_tag", None)
+    return tag is None or bool(tag & REPARSE_TAG_NAME_SURROGATE)
+
+
+def _is_link(path: Path) -> bool:
+    try:
+        return _stat_is_link(os.lstat(path))
+    except OSError:
+        return False
 
 
 def _scan_kit(kit_root: Path, manifest: Manifest) -> _KitScan:

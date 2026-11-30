@@ -9,7 +9,9 @@ import shutil
 import stat
 import sys
 import tempfile
+import types
 import unittest
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INSTALLER_PATH = REPO_ROOT / "scripts" / "install-kit.py"
@@ -87,6 +89,38 @@ def try_symlink(link, target, *, is_dir=False):
         os.symlink(target, link, target_is_directory=is_dir)
     except (OSError, NotImplementedError) as exc:  # Windows sem permissão de criar links
         raise unittest.SkipTest(f"symlinks indisponíveis: {exc}") from exc
+
+
+# Etiquetas de ponto de reanálise do Windows usadas nos testes.
+IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003  # junction
+IO_REPARSE_TAG_SYMLINK = 0xA000000C
+IO_REPARSE_TAG_DEDUP = 0x80000013  # não aponta para outro caminho
+
+
+def fake_stat(mode, attributes=0, tag=None):
+    values = {"st_mode": mode, "st_file_attributes": attributes}
+    if tag is not None:
+        values["st_reparse_tag"] = tag
+    return types.SimpleNamespace(**values)
+
+
+@contextlib.contextmanager
+def windows_junction(path):
+    """Faz o lstat ver a pasta como junction, como no Windows, onde ela não é S_ISLNK."""
+    real_lstat = os.lstat
+    junction = os.fspath(path)
+
+    def lstat(target, *args, **kwargs):
+        if os.fspath(target) == junction:
+            return fake_stat(
+                stat.S_IFDIR | 0o755,
+                stat.FILE_ATTRIBUTE_REPARSE_POINT | stat.FILE_ATTRIBUTE_DIRECTORY,
+                IO_REPARSE_TAG_MOUNT_POINT,
+            )
+        return real_lstat(target, *args, **kwargs)
+
+    with mock.patch("os.lstat", lstat):
+        yield
 
 
 class PlanTests(unittest.TestCase):
@@ -345,6 +379,30 @@ class SafetyTests(unittest.TestCase):
             self.assertEqual(list(outside.iterdir()), [])
             plan = installer.build_plan(REPO_ROOT, dest, [])
             self.assertEqual(statuses(plan)["docs/workflow.md"], installer.STATUS_BLOCKED)
+
+    def test_windows_junction_in_destination_is_not_followed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp).resolve()
+            junction = dest / "docs"
+            junction.mkdir()
+            with windows_junction(junction):
+                plan = installer.build_plan(REPO_ROOT, dest, [])
+                found = statuses(plan)
+                for rel in ("docs/workflow.md", "docs/e2e.md"):
+                    self.assertEqual(found[rel], installer.STATUS_BLOCKED, rel)
+                installer.apply_plan(plan)
+            self.assertEqual(list(junction.iterdir()), [])
+            self.assertTrue((dest / "processes" / "simbiose.md").is_file())
+
+    def test_reparse_points_that_point_elsewhere_count_as_links(self):
+        reparse = stat.FILE_ATTRIBUTE_REPARSE_POINT
+        self.assertTrue(installer._stat_is_link(fake_stat(stat.S_IFLNK | 0o777)))
+        self.assertTrue(installer._stat_is_link(fake_stat(stat.S_IFDIR, reparse, IO_REPARSE_TAG_MOUNT_POINT)))
+        self.assertTrue(installer._stat_is_link(fake_stat(stat.S_IFREG, reparse, IO_REPARSE_TAG_SYMLINK)))
+        self.assertTrue(installer._stat_is_link(fake_stat(stat.S_IFDIR, reparse)))
+        self.assertFalse(installer._stat_is_link(fake_stat(stat.S_IFREG, reparse, IO_REPARSE_TAG_DEDUP)))
+        self.assertFalse(installer._stat_is_link(fake_stat(stat.S_IFDIR)))
+        self.assertFalse(installer._stat_is_link(fake_stat(stat.S_IFREG, stat.FILE_ATTRIBUTE_ARCHIVE)))
 
     def test_symlinked_file_in_destination_is_not_followed(self):
         with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside_tmp:
