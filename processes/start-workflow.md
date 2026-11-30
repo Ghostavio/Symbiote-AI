@@ -9,6 +9,8 @@ Ponto de entrada para sessões de desenvolvimento assistido por IA. Escolha o fl
 
 > **Adaptação ao projeto.** Os marcadores (`<TEST_CMD>`, `<LINT_CMD>`, `<src>`, …) e exemplos de tracker (Azure DevOps, Jira, GitHub Issues…) são especializados para o SEU projeto pela skill **`simbiose`**. Onde lê-se "o tracker", entenda a ferramenta configurada no projeto.
 
+> **Ações que não se desfazem.** Commit, push, abrir PR ou MR, mesclar, publicar ou fazer deploy, apagar, mudar o estado de um item no board e registrar horas seguem a [política de automação](../templates/project-reference.template.md#política-de-automação) da referência do projeto. Antes de cada uma, leia a linha da ação e pare onde ela manda. Sem política registrada, vale o padrão do kit: commit, push, PR ou MR e horas, o agente faz depois da confirmação do usuário; mesclar, publicar, apagar e mudar estado, só o usuário faz. Um plano aprovado pelo usuário que liste a ação conta como confirmação.
+
 ---
 
 ## Princípios — lições de desenvolvimento assistido por IA
@@ -27,7 +29,7 @@ Estes princípios moldam todos os fluxos abaixo. Detalhe e contexto em [`docs/ap
 10. **Lint + typecheck ANTES da suíte de testes**: costumam apontar erros antes de uma suíte longa terminar. Meça os tempos no seu projeto.
 11. **Dimensione modelo e esforço conforme a tarefa.** Respeite as preferências do usuário e use os critérios do Passo 1.5 para sugerir ajustes quando houver ganho claro.
 12. **Diário de implementação incremental, não retroativo** — atualize a cada entrega, não no fim.
-13. **Sincronize o tracker proativamente, não retroativamente** — crie/atualize work items durante a implementação.
+13. **Sincronize o tracker proativamente, não retroativamente** — crie/atualize work items durante a implementação. Mudar o estado de um item segue a política de automação.
 
 ---
 
@@ -89,7 +91,7 @@ Quando o fluxo usar o tracker do projeto, invocar a skill **`create-work-item`**
 
 ## Passo 3 — Registrar start time da sessão
 
-Registrar a data e hora atual como start time da sessão no diário de implementação. O registro de horas e o board são atualizados **incrementalmente** durante as entregas, sem acumular para o fim (Princípios 12 e 13). A cada entrega: registrar start/end no diário, atualizar o item no board pelo conector configurado e, quando o projeto registrar horas, lançá-las nos provedores declarados na referência do projeto pelo [`timesync`](timesync.md). Lançar horas é uma escrita num serviço externo: mostre o resultado do `--dry-run` e confirme com o usuário antes do envio real. Sem provedor de horas, o diário basta.
+Registrar a data e hora atual como start time da sessão no diário de implementação. O registro de horas e o board são atualizados **incrementalmente** durante as entregas, sem acumular para o fim (Princípios 12 e 13). A cada entrega: registrar start/end no diário, atualizar o item no board pelo conector configurado e, quando o projeto registrar horas, lançá-las nos provedores declarados na referência do projeto pelo [`timesync`](timesync.md). Mudar o estado do item e lançar horas seguem a política de automação. No padrão do kit, mostre o resultado do `--dry-run` e confirme com o usuário antes do envio real das horas, e deixe a mudança de estado com ele. Sem provedor de horas, o diário basta.
 
 ## Passo 4 — Executar fluxo selecionado
 
@@ -120,7 +122,7 @@ Seguir as etapas do `docs/workflow.md`:
 4. **Plano de implementação** via subagente → `docs/plano-implementacao.md` — **marque explicitamente quais tasks são "integração" e quais são "implementação pura"** (Princípio 8). Para cada task, use [`templates/story.template.md`](../templates/story.template.md) (contexto embutido — Princípio 7)
 5. **Implementação** em fases com subagentes — agrupe tasks relacionadas num subagente grande e **cole o texto da task no prompt** (Princípios 6 e 7)
 6. **Code review** ao concluir cada fase (skill `phase-code-review`), com profundidade e correções conforme risco e escopo (Princípio 4)
-7. **Horas** incrementais no diário e, quando houver provedor configurado, pelo `timesync`; **board** sincronizado pelo conector configurado a cada fase (Princípios 12 e 13)
+7. **Horas** incrementais no diário e, quando houver provedor configurado, pelo `timesync`; **board** sincronizado pelo conector configurado a cada fase (Princípios 12 e 13), dentro do que a política de automação permite
 
 ### A.4 — Conclusão
 
@@ -185,7 +187,7 @@ Criar/atualizar `docs/post-mortem/[work-item-id]-[nome-curto].md`:
 
 ### B.6 — Criar PR
 
-Antes, rode a [validação pré-PR](#validação-pré-pr). Abra o PR ou MR pelo serviço Git configurado. Após confirmar a abertura, vincule o item e siga o mapeamento de revisão definido na referência do projeto, respeitando automações e transições manuais. Veja as [convenções do board](../docs/processo-work-items.md#35-ciclo-de-vida-e-transições-de-estadocoluna).
+Antes, rode a [validação pré-PR](#validação-pré-pr). Abra o PR ou MR pelo serviço Git configurado, conforme a política de automação. Após confirmar a abertura, vincule o item e siga o mapeamento de revisão definido na referência do projeto, respeitando automações, transições manuais e a linha de mudar estado da política de automação. Veja as [convenções do board](../docs/processo-work-items.md#35-ciclo-de-vida-e-transições-de-estadocoluna).
 
 Use o template de PR/MR do projeto, quando houver (ex.: `.github/PULL_REQUEST_TEMPLATE/`), e o formato de referência ao item registrado na referência do projeto (campo **Link do item em PR/MR**). Exemplo de criação no GitHub com `gh`, para um projeto sem template próprio:
 
@@ -242,7 +244,7 @@ Se a cobertura for insuficiente, **criar testes ANTES da refatoração** (caract
 
 ### D.3 — Implementar incrementalmente
 
-Para cada módulo/componente: validar estado atual (Playwright MCP) → aplicar mudança → rodar testes → validar visualmente → code review (`phase-code-review`) → se gerou correções, re-rodar testes e revalidar → commitar (um commit por módulo, só após review limpo).
+Para cada módulo/componente: validar estado atual (Playwright MCP) → aplicar mudança → rodar testes → validar visualmente → code review (`phase-code-review`) → se gerou correções, re-rodar testes e revalidar → commitar conforme a política de automação (um commit por módulo, só após review limpo).
 
 ### D.4 — Documentar
 
@@ -306,7 +308,7 @@ Identifique os comandos disponíveis na documentação, configuração ou CI do 
 
 ### G.5 — Concluir
 
-Resuma a mudança, as verificações executadas e eventuais limitações. Atualize o tracker ou registre horas quando a integração estiver configurada e a entrega pedir isso. Para horas, confirme o `--dry-run` com o usuário antes do envio real, como no Passo 3. Se a entrega incluir um PR, rode a [validação pré-PR](#validação-pré-pr).
+Resuma a mudança, as verificações executadas e eventuais limitações. Atualize o tracker ou registre horas quando a integração estiver configurada e a entrega pedir isso, dentro da política de automação. Para horas, confirme o `--dry-run` com o usuário antes do envio real, como no Passo 3. Se a entrega incluir um PR, rode a [validação pré-PR](#validação-pré-pr).
 
 ---
 
@@ -331,6 +333,8 @@ O orquestrador oferece, conforme o contexto: code review com análise estática 
 
 > **(a)** Criar PR **(b)** Apenas commitar e pushar **(c)** Encerrar sem ação
 
+A escolha do usuário vale como a confirmação que a política de automação pede para commit, push e PR. Uma ação que a política deixa só com o usuário continua com ele.
+
 Se (a), rode a [validação pré-PR](#validação-pré-pr), abra o PR ou MR e vincule os itens. Siga o mapeamento de revisão do projeto, conforme o fluxo B.6.
 
 ---
@@ -350,6 +354,8 @@ git diff --stat origin/<main>...HEAD   # ou compare com a branch base local se n
 
 Confirmar: exit codes 0; `git status` mostra só o esperado (sem órfãos como `.env`, PNGs de debug, `.DS_Store`); `git diff --stat` bate com o escopo do work item.
 
+Depois da validação, push e abertura do PR ou MR seguem a política de automação. No padrão do kit, o agente faz os dois depois da confirmação do usuário, e o merge fica com o usuário.
+
 > **Saída comprimida (opcional).** Se a ferramenta de IA comprime a saída dos comandos (por exemplo, com o hook opcional do RTK descrito no [`full-setup`](full-setup.md)), a compressão pode esconder um aviso. Rode esta suíte uma vez sem compressão antes do PR (no RTK, `rtk bypass <cmd>`; em versões antigas, `rtk proxy <cmd>`). Sem compressão, pule este passo.
 
 ---
@@ -359,5 +365,5 @@ Confirmar: exit codes 0; `git status` mostra só o esperado (sem órfãos como `
 Para encerrar o Express, siga o passo G.5. Nos demais fluxos, use os passos abaixo conforme as integrações da sessão.
 
 1. **Registrar end time da sessão** — `git log -1 --format=%aI` para obter ISO 8601 com offset e marcar o final no diário
-2. **Verificar entregas pendentes**: se alguma entrega não foi sincronizada com o board ou com os provedores de horas configurados, sincronizar agora. Para horas, mostre o `--dry-run` e confirme com o usuário antes do envio real
+2. **Verificar entregas pendentes**: se alguma entrega não foi sincronizada com o board ou com os provedores de horas configurados, sincronizar agora, dentro da política de automação. Para horas, mostre o `--dry-run` e confirme com o usuário antes do envio real
 3. **Atualizar diário** com resumo (total de entregas, duração, observações)

@@ -11,6 +11,7 @@ Compare a mudança com a intenção e as convenções do projeto. Use a profundi
 
 - **Avaliação:** quando o usuário pede uma revisão, auditoria ou parecer, inspecione o diff, rode verificações relevantes e reporte achados. Preserve os arquivos, commits e registros externos.
 - **Revisão de implementação:** quando o pedido já autoriza implementar ou corrigir, aplique correções focadas dentro desse escopo. Reporte decisões de produto ou mudanças de comportamento fora do escopo para avaliação.
+- **Ações que não se desfazem:** commit, push, PR ou MR, merge, apagar e mudar o estado de um item seguem a [política de automação](../templates/project-reference.template.md#política-de-automação) da referência do projeto. A revisão não faz nenhuma delas além do que a política e o pedido permitem.
 - **Profundidade:** revise mudanças pequenas, reversíveis e verificáveis na própria sessão. Para mudanças de alto impacto ou complexidade, busque revisão independente se disponível e autorizada. Siga a [estratégia de esforço e modelo](start-workflow.md#passo-15--esforço-e-seleção-de-modelo) e sugira ajustes conforme o risco da revisão. Se a revisão independente não estiver disponível, faça as verificações possíveis e sinalize a limitação.
 
 ## Process
@@ -188,7 +189,7 @@ Exemplos comuns:
 
 ### 9. Registrar correções
 
-Se a entrega já inclui commit, siga as convenções do projeto e inclua apenas as correções autorizadas. Na avaliação, entregue os achados sem alterar a branch.
+Se a entrega já inclui commit, siga as convenções do projeto e a linha de commit da política de automação, e inclua apenas as correções autorizadas. Na avaliação, entregue os achados sem alterar a branch.
 
 ### 10. Reportar
 

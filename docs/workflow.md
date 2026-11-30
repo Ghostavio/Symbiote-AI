@@ -44,7 +44,7 @@ Documento detalhado delegado a um subagente que lê spec + discovery + brainstor
 
 ### 3.4 Plano de Implementação (subagente)
 
-Tasks granulares organizadas em fases com dependências explícitas e notas de paralelismo. Cada task lista arquivos exatos, código completo, comandos de teste e mensagem de commit.
+Tasks granulares organizadas em fases com dependências explícitas e notas de paralelismo. Cada task lista arquivos exatos, código completo, comandos de teste e mensagem de commit. A lista de arquivos usa o campo **Arquivos a criar/editar** do [modelo de story](../templates/story.template.md), que a checagem de escopo do `phase-code-review` lê. Quando o usuário aprova um plano que lista os commits, a aprovação conta como a confirmação que a [política de automação](../templates/project-reference.template.md#política-de-automação) pede para eles.
 
 ### 3.5 Implementação (subagentes em paralelo)
 
@@ -77,7 +77,7 @@ Em outras ferramentas, usar o mecanismo equivalente (Cursor Background Agents, s
 
 - Cada worktree é uma cópia isolada do repositório
 - Sem conflitos de git entre sub-agentes
-- Após conclusão, cherry-pick dos commits para o branch principal
+- Após conclusão, traga os commits para o ramo da feature (ex.: com cherry-pick), conforme a linha de commit da política de automação. Levar o trabalho ao ramo principal é mesclar e segue a linha de mesclar, que no padrão do kit fica com o usuário
 
 **Regras:**
 
@@ -93,7 +93,7 @@ Cada subagente recebe:
 2. **Contexto:** quais arquivos já existem, dependências disponíveis
 3. **Referências:** paths para `docs/discovery.md`, design técnico, `.claude/PROJECT_REFERENCE.md` e adaptadores ativos em `adapters/`
 4. **Regras:** convenções da stack documentadas em `.claude/PROJECT_REFERENCE.md` (e adaptadores acoplados), idioma do projeto (padrão pt-BR) e a política de atribuição de autoria em commits. Essa política vem do campo **Commits** da referência do projeto, que prevalece sobre o `AGENTS.md` quando os dois divergem. Sem o campo preenchido, siga o `AGENTS.md`
-5. **Commit:** mensagem no idioma configurado para o projeto (português brasileiro `pt-BR` por padrão na ausência de escolha)
+5. **Commit:** mensagem no idioma configurado para o projeto (português brasileiro `pt-BR` por padrão na ausência de escolha). O subagente só commita quando a política de automação permite e a confirmação já foi dada, por exemplo pelo plano aprovado
 
 ### 4.3 Agrupamento de Tasks
 
@@ -137,7 +137,7 @@ O orquestrador deve registrar **start time** e **end time** de cada fase diretam
 
 Ao concluir uma fase de implementação, use [`phase-code-review`](../processes/phase-code-review.md) para comparar a entrega com os requisitos e verificar o diff com os comandos do projeto. Ajuste a profundidade ao risco e use revisão independente para mudanças de alto impacto quando disponível e autorizada.
 
-Pedidos de avaliação recebem achados e evidências. Durante uma implementação, aplique as correções dentro do escopo autorizado. Inclua correções em commit quando a entrega já prevê commit.
+Pedidos de avaliação recebem achados e evidências. Durante uma implementação, aplique as correções dentro do escopo autorizado. Inclua correções em commit quando a entrega já prevê commit e a política de automação permite.
 
 ### 5.2 Como invocar
 
@@ -165,14 +165,14 @@ Use o campo **Item no board** da especificação, quando preenchido. Para specs 
 
 1. Atualize o item vinculado ou, quando necessário, crie um item pelo procedimento [create-work-item](../processes/create-work-item.md). Use os tipos e vínculos adotados pelo time.
 2. Registre as ações como tarefas quando o fluxo do time pedir e vincule o PR ou MR quando houver.
-3. Aplique a transição do evento ocorrido apenas quando ela estiver configurada para o agente. Para transições manuais ou automáticas, registre a situação no diário.
+3. Aplique a transição do evento ocorrido apenas quando ela estiver configurada para o agente e a política de automação deixar a mudança de estado com ele. Para transições manuais ou automáticas, registre a situação no diário.
 4. Anote o ID ou URL do item no documento da fase.
 
 Se o vínculo estiver indefinido e houver um board configurado, confirme se o time quer criar ou vincular um item. Para registrar horas, siga a configuração do provedor escolhido.
 
 ### 5.5 Registrar horas
 
-Após atualizar o diário e o board, registre as horas pelo [`timesync`](../processes/timesync.md), nos provedores declarados na referência do projeto. Os timestamps vêm do diário (seção 4.4: start time registrado antes de despachar, end time via `git log`). O `timesync` traz o comando de cada provedor, o link para o setup das credenciais e as regras de jornada, rituais e tipos de atividade configuradas no projeto. Antes do envio real, mostre o resultado do `--dry-run` e confirme com o usuário. Sem provedor de horas, o registro fica só no diário.
+Após atualizar o diário e o board, registre as horas pelo [`timesync`](../processes/timesync.md), nos provedores declarados na referência do projeto. Os timestamps vêm do diário (seção 4.4: start time registrado antes de despachar, end time via `git log`). O `timesync` traz o comando de cada provedor, o link para o setup das credenciais e as regras de jornada, rituais e tipos de atividade configuradas no projeto. Antes do envio real, siga a linha de registrar horas da política de automação: no padrão do kit, mostre o resultado do `--dry-run` e confirme com o usuário. Sem provedor de horas, o registro fica só no diário.
 
 Exemplo de lançamento de uma fase:
 
@@ -192,6 +192,7 @@ Exemplo de lançamento de uma fase:
 ### 5.6 Regras Críticas
 
 - **Revise cada fase com profundidade proporcional ao risco.**
+- **Siga a política de automação** da referência do projeto para commit, push, PR ou MR, merge, deploy, apagar, mudar o estado de itens no board e registrar horas.
 - **Nunca despachar reviewer em background** enquanto faz alterações nos mesmos arquivos — o reviewer pode reverter seu trabalho
 - **Nunca rodar testes concorrentemente** com outro agente — causa timeouts e falhas espúrias
 - **Aplique correções somente no escopo autorizado.**
@@ -308,7 +309,7 @@ Trocar de sessão quando o contexto atingir ~80% de uso:
 
 Antes de prosseguir para a próxima fase, verificar:
 
-- [ ] Subagente implementador concluiu e commitou
+- [ ] Subagente implementador concluiu e, quando a política de automação permite, commitou
 - [ ] Revisão proporcional executada, com as verificações aplicáveis da stack e registro dos achados e das correções autorizadas
 - [ ] Issues que precisam de decisão do usuário resolvidos
 - [ ] Diário de implementação atualizado (com start time, end time e duração)
@@ -316,7 +317,7 @@ Antes de prosseguir para a próxima fase, verificar:
 - [ ] Horas registradas nos provedores configurados (`timesync`), quando o projeto registrar horas
 - [ ] Testes unitários passando (todos, não só os novos)
 - [ ] Testes E2E passando (quando aplicável)
-- [ ] Push para o remote
+- [ ] Push para o remoto, conforme a política de automação (no padrão do kit, com a confirmação do usuário)
 
 ---
 

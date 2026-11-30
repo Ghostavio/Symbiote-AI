@@ -338,7 +338,7 @@ Se uma parte não tiver nada, escreva "nada".
 
 ### Etapa 14: Commitar e Encerrar
 
-1. Commitar com mensagem no idioma configurado para o projeto (padrão `pt-BR`, ex.: `docs: adicionar especificação da feature [nome]`)
+1. Commitar conforme a [política de automação](../templates/project-reference.template.md#política-de-automação) da referência do projeto (no padrão do kit, depois da confirmação do usuário), com mensagem no idioma configurado para o projeto (padrão `pt-BR`, ex.: `docs: adicionar especificação da feature [nome]`)
 
 > Spec salvo em `[caminho]`. Revise o documento e me avise se quiser fazer ajustes.
 > Quando estiver satisfeito, você pode usar o workflow de desenvolvimento (`/brainstorming` ou prompt direto) para iniciar a implementação.
