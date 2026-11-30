@@ -37,6 +37,8 @@ KIT_OWN_FILES = (
     "LICENSE",
     "NOTICE",
     "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
     ".gitignore",
     ".github/workflows/ci.yml",
     "adapters/README.md",
