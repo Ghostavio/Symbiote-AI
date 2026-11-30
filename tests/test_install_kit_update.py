@@ -622,6 +622,53 @@ class RemovedMarkTests(TempCase):
         for rel in files_of_demo:
             self.assertEqual((self.dest / rel).read_bytes(), MINI_FILES[rel])
 
+    def test_an_adapter_chosen_again_brings_back_the_files_it_had_when_it_left(self):
+        # O adaptador sai com os arquivos ainda no projeto, que ficam como saiu do kit. A pessoa apaga a
+        # pasta à mão, porque o instalador nunca apaga, e escolhe o adaptador de novo: tudo volta como novo.
+        files_of_demo = ["adapters/stacks/demo/adapter.json", self.DEMO]
+        back = ("--adaptador", "stacks/demo", "--trocar-adaptadores")
+        for removed_before in ((), (self.DEMO,)):
+            for extra in (("--aplicar",), ("--atualizar", "--aplicar")):
+                with self.subTest(apagado_antes=removed_before, modo=extra):
+                    dest = self.tmp / f"projeto-{len(removed_before)}-{len(extra)}"
+                    dest.mkdir()
+                    code, out, _ = run_cli(str(dest), "--aplicar", "--adaptador", "stacks/demo", kit_root=self.kit.root)
+                    self.assertEqual(code, installer.EXIT_OK, out)
+                    for rel in removed_before:
+                        (dest / rel).unlink()
+                    code, out, _ = run_cli(str(dest), *extra, "--trocar-adaptadores", kit_root=self.kit.root)
+                    self.assertEqual(code, installer.EXIT_OK, out)
+                    self.assertEqual(read_record(dest)["adaptadores"], [])
+                    shutil.rmtree(dest / "adapters")
+                    code, data, files = run_json(str(dest), *extra[:-1], *back, kit_root=self.kit.root)
+                    self.assertEqual(code, installer.EXIT_OK)
+                    for rel in files_of_demo:
+                        self.assertEqual(files[rel]["situacao"], installer.STATUS_NEW, rel)
+                    _, out, _ = run_cli(str(dest), *extra[:-1], *back, kit_root=self.kit.root)
+                    self.assertNotIn("Removidos pelo projeto", out)
+                    code, data, files = run_json(str(dest), *extra, *back, kit_root=self.kit.root)
+                    self.assertEqual(code, installer.EXIT_OK)
+                    record = read_record(dest)
+                    self.assertEqual(record["adaptadores"], ["stacks/demo"])
+                    for rel in files_of_demo:
+                        self.assertTrue(files[rel]["copiado"], rel)
+                        self.assertEqual((dest / rel).read_bytes(), MINI_FILES[rel])
+                        self.assertEqual(record["arquivos"][rel], lf_hash(MINI_FILES[rel]))
+
+    def test_a_kept_adapter_file_is_still_compared_with_the_record_when_the_adapter_comes_back(self):
+        # O adaptador sai, a pessoa muda um arquivo dele que ficou no projeto e o escolhe de novo:
+        # o arquivo é do projeto e fica como está.
+        self.install("--trocar-adaptadores")
+        write(self.dest, self.DEMO, b"regras do projeto\n")
+        back = ("--adaptador", "stacks/demo", "--trocar-adaptadores")
+        for extra in ((), ("--atualizar",)):
+            with self.subTest(modo=extra):
+                code, _, files = run_json(str(self.dest), *extra, *back, kit_root=self.kit.root)
+                self.assertEqual(files[self.DEMO]["situacao"], installer.STATUS_CUSTOMIZED)
+                self.assertEqual(files["adapters/stacks/demo/adapter.json"]["situacao"], installer.STATUS_SAME)
+        self.install(*back)
+        self.assertEqual((self.dest / self.DEMO).read_bytes(), b"regras do projeto\n")
+
     def test_a_core_mark_stays_when_the_adapters_change(self):
         (self.dest / "docs" / "extra.md").unlink()
         self.kit.remove("docs/extra.md")

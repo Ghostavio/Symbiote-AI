@@ -1411,7 +1411,9 @@ def _plan_file(kit_root: Path, dest_root: Path, rel: str, manifest: Manifest, re
     kind, reason = _inspect(dest_root, rel, kit_root)
     is_merge = rel in manifest.merge
     if kind == "absent":
-        if recorded is not None:
+        # A marca vale enquanto o registro acompanha o caminho: o adaptador que já tinha saído do
+        # registro e é escolhido de novo traz todos os arquivos dele como novos.
+        if recorded is not None and record is not None and _keeps_mark(rel, record.adapters):
             reason = REMOVED_REASON if adapter_of(rel) is None else REMOVED_ADAPTER_REASON
             return Entry(rel, STATUS_REMOVED, reason, kit_hash=kit_hash)
         return Entry(rel, STATUS_NEW, kit_hash=kit_hash)
