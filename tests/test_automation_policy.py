@@ -237,12 +237,12 @@ CONTRIBUTING_RULES = (
         (
             "O [`.claude/PROJECT_REFERENCE.md`](.claude/PROJECT_REFERENCE.md) deste repositório é o modelo que o instalador leva para os projetos.",
             "Por isso, a tabela da política de automação dele traz o padrão do kit e não muda por causa deste repositório.",
-            "O trabalho no próprio kit segue esse padrão, com uma linha diferente:",
+            "O trabalho no próprio kit segue esse padrão, com uma linha diferente, que aqui substitui a mesma linha da tabela do modelo:",
         ),
         (
             "This repository's [`.claude/PROJECT_REFERENCE.md`](.claude/PROJECT_REFERENCE.md) is the model the installer takes to projects.",
             "So its automation policy table holds the kit's defaults and does not change because of this repository.",
-            "Work on the kit itself follows those defaults, with one row that differs:",
+            "Work on the kit itself follows those defaults, with one row that differs, which here replaces the same row of the model's table:",
         ),
     ),
     (
@@ -262,13 +262,31 @@ CONTRIBUTING_RULES = (
             "As demais linhas seguem o padrão do kit.",
             "Um ajuste pedido ao agente neste repositório segue as regras de [Como ajustar um valor](templates/project-reference.template.md#como-ajustar-um-valor) e é gravado nesta seção, nas duas metades deste guia, nunca no modelo nem no template.",
             "O parágrafo sobre a referência não gerada não vale aqui, porque o modelo deste repositório nunca é gerado.",
-            "Esta seção não vai para os projetos:",
-            "o `CONTRIBUTING.md` fica na lista `kit_only` do [`scripts/install-manifest.json`](scripts/install-manifest.json).",
         ),
         (
             "The other rows follow the kit's defaults.",
             "A change asked of the agent in this repository follows the rules in [How to change a value](.claude/PROJECT_REFERENCE.md#how-to-change-a-value) and is recorded in this section, in both halves of this guide, never in the model or the template.",
             "The paragraph about a reference that has not been generated does not apply here, because this repository's model is never generated.",
+        ),
+    ),
+    (
+        (
+            "Mudar o padrão do kit, que vai para todos os projetos, é outro pedido.",
+            "Ele muda a tabela do modelo e a do template, nas duas línguas, num PR como as outras mudanças do kit.",
+            "Se o pedido não deixar claro qual dos dois a pessoa quer, o agente pergunta.",
+        ),
+        (
+            "Changing the kit's defaults, which reach every project, is a different request.",
+            "It changes the table in the model and the one in the template, in both languages, in a pull request like any other change to the kit.",
+            "If the request does not make clear which of the two the person wants, the agent asks.",
+        ),
+    ),
+    (
+        (
+            "Esta seção não vai para os projetos:",
+            "o `CONTRIBUTING.md` fica na lista `kit_only` do [`scripts/install-manifest.json`](scripts/install-manifest.json).",
+        ),
+        (
             "This section does not reach projects:",
             "`CONTRIBUTING.md` is in the `kit_only` list of [`scripts/install-manifest.json`](scripts/install-manifest.json).",
         ),
@@ -281,7 +299,10 @@ MODEL_NOTICE = (
     "There, this file is the model the installer copies to projects:",
     "it is never generated, and its table keeps the kit's defaults.",
     "The kit's own repository is the one that has `scripts/install-kit.py`, a `scripts/install-manifest.json` that lists `CONTRIBUTING.md` under `kit_only`, and, in that `CONTRIBUTING.md`, the section \"Política de automação neste repositório\" (\"Automation policy in this repository\" in its English half).",
-    "In that repository, the section sets the rows that differ for work on the kit, and a change asked of the agent is recorded there, never in this file.",
+    "A copy of the kit used as the starting point of a project is not the kit's own repository, even with those files.",
+    "In the kit's own repository, each row of that section replaces the same row of the table below, and a change asked of the agent for work on the kit is recorded in that section, never in this file.",
+    "Changing the kit's defaults, which reach every project, is a different request:",
+    "that section says how.",
     "The installer never copies these files to a project.",
     "In any other repository, the table below applies, and no `CONTRIBUTING.md` loosens it.",
 )
