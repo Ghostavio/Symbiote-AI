@@ -129,6 +129,23 @@ class ClockifySyncTests(unittest.TestCase):
         self.assertEqual(result.curl_stdin, f"X-Api-Key: {token}\n")
         self.assertNotIn(token, result.stdout + result.stderr)
 
+    def test_token_with_line_break_is_rejected_before_curl(self):
+        for token in (
+            "token-sintetico\nInjetado: sim",
+            "token-sintetico\rInjetado: sim",
+            "token-sintetico\r",
+        ):
+            with self.subTest(token=token):
+                result = self.run_sync(
+                    201, '{"id":"synthetic-entry"}',
+                    env_overrides={"CLOCKIFY_API_TOKEN": token},
+                )
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIsNone(result.curl_args)
+                self.assertIn("quebra de linha", result.stderr)
+                self.assertNotIn("token-sintetico", result.stdout + result.stderr)
+                self.assertNotIn("Injetado", result.stdout + result.stderr)
+
     def test_exported_values_win_over_dotenv(self):
         result = self.run_sync(
             201, '{"id":"synthetic-entry"}',

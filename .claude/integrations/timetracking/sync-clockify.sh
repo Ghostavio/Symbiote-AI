@@ -138,6 +138,14 @@ if $DRY_RUN; then
   exit 0
 fi
 
+# Com -H @-, cada linha da entrada vira um cabeçalho: um CR ou LF no
+# token criaria outro. O script recusa o token em vez de limpá-lo.
+if [[ "$CLOCKIFY_API_TOKEN" == *$'\r'* || "$CLOCKIFY_API_TOKEN" == *$'\n'* ]]; then
+  echo "[Clockify] ERRO: CLOCKIFY_API_TOKEN tem quebra de linha (CR ou LF)." >&2
+  echo "  Corrija o valor no shell ou no .env. Nada foi enviado." >&2
+  exit 1
+fi
+
 # O cabeçalho com o token vai pela entrada padrão (-H @-), e não como
 # argumento: assim ele não aparece nos argumentos do curl, que são o que
 # o ps lista. O token continua no ambiente do processo.
