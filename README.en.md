@@ -23,20 +23,25 @@ You only call `start-workflow` (`/start-workflow` in Claude Code); it brings in 
 
 ```mermaid
 flowchart TD
-    request["Your request"] --> kind{"What kind of work?"}
-    kind -->|"small change"| express["Express Flow<br/>implement and verify<br/>in the same session"]
-    kind -->|"new feature"| spec["Spec built from your answers<br/>and reviewed by a fresh reader"]
-    kind -->|"bug"| bug["Reproduce, fix with a test,<br/>review, and write a post-mortem"]
-    kind -->|"refactor or tests"| impl["Implement the phase"]
-    spec --> plan["Discovery, brainstorm,<br/>technical design, and plan"]
-    plan --> impl
-    impl --> review["Review, fix, and test<br/>unit and E2E<br/>browser on web projects"]
-    review --> journal["Journal, board, and hours<br/>kept up to date"]
-    journal --> more{"Any phases left?"}
-    more -->|"yes"| impl
-    more -->|"no"| polishq{"Polish before the PR?"}
-    polishq -->|"yes, in a new session"| polish["Polish<br/>items left in the final report"]
-    polishq -->|"no"| pr["Pull request and board item<br/>per team policy"]
+    request["Your request"]
+    kind{"What kind of work?"}
+    express["Express Flow<br/>implemented and verified in the same session"]
+    bug["Reproduce, fix with a test<br/>and write a post-mortem"]
+    spec["Spec, technical design and plan<br/>built from your answers"]
+    subgraph phases["For each phase of the plan"]
+        direction LR
+        impl["Implement"] --> review["Review and test"] --> journal["Journal, board and hours"]
+    end
+    polish["Polish<br/>in a new session"]
+    pr["Pull request and board item<br/>per team policy"]
+    request --> kind
+    kind -->|"small change"| express
+    kind -->|"bug"| bug
+    kind -->|"new feature"| spec
+    kind -->|"refactor or tests"| phases
+    spec --> phases
+    phases --> pr
+    phases -.->|"optional"| polish
     polish --> pr
     bug --> pr
     express -.->|"if there is a PR"| pr

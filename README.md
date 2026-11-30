@@ -23,20 +23,25 @@ Você chama só a skill `start-workflow` (`/start-workflow` no Claude Code), e e
 
 ```mermaid
 flowchart TD
-    pedido["Seu pedido"] --> tipo{"Que tipo de trabalho?"}
-    tipo -->|"mudança pequena"| express["Fluxo Express<br/>feito e verificado<br/>na própria sessão"]
-    tipo -->|"feature nova"| spec["Spec feita com as suas respostas<br/>e revisada por um leitor de fora"]
-    tipo -->|"bug"| bug["Reproduzir, corrigir com teste,<br/>revisar e escrever post-mortem"]
-    tipo -->|"refatoração ou testes"| impl["Implementar a fase"]
-    spec --> plano["Discovery, brainstorm,<br/>design técnico e plano"]
-    plano --> impl
-    impl --> revisar["Revisar, corrigir e testar<br/>unitários e E2E<br/>navegador em projeto web"]
-    revisar --> registro["Diário, board e horas<br/>em dia"]
-    registro --> mais{"Falta alguma fase?"}
-    mais -->|"sim"| impl
-    mais -->|"não"| polirq{"Polir antes do PR?"}
-    polirq -->|"sim, em nova sessão"| polir["Polimento<br/>pendências do relatório final"]
-    polirq -->|"não"| pr["PR e item no board<br/>pela política da equipe"]
+    pedido["Seu pedido"]
+    tipo{"Que tipo de trabalho?"}
+    express["Fluxo Express<br/>feito e verificado na própria sessão"]
+    bug["Reproduzir, corrigir com teste<br/>e escrever post-mortem"]
+    spec["Spec, design técnico e plano<br/>feitos com as suas respostas"]
+    subgraph fases["Para cada fase do plano"]
+        direction LR
+        impl["Implementar"] --> revisar["Revisar e testar"] --> registro["Diário, board e horas"]
+    end
+    polir["Polimento<br/>em nova sessão"]
+    pr["PR e item no board<br/>pela política da equipe"]
+    pedido --> tipo
+    tipo -->|"mudança pequena"| express
+    tipo -->|"bug"| bug
+    tipo -->|"feature nova"| spec
+    tipo -->|"refatoração ou testes"| fases
+    spec --> fases
+    fases --> pr
+    fases -.->|"opcional"| polir
     polir --> pr
     bug --> pr
     express -.->|"se houver PR"| pr
