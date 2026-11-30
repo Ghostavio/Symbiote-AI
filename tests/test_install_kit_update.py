@@ -934,6 +934,57 @@ class UpdateTests(TempCase):
         self.assertEqual(self.guia(), MINI_FILES["docs/guia.md"])
         self.assertIn("--confiar-no-registro não vale", out)
 
+    def test_a_kit_with_git_that_the_git_cannot_list_is_not_a_kit_without_history(self):
+        # O kit tem a pasta .git, mas o git não lista os arquivos, e a lista vem das pastas. O histórico pode
+        # existir: a opção não vale, e um registro mudado à mão não troca o arquivo que o projeto mexeu.
+        mine = b"guia do projeto\n"
+        write(self.dest, "docs/guia.md", mine)
+        record = read_record(self.dest)
+        record["arquivos"]["docs/guia.md"] = lf_hash(mine)
+        write(self.dest, RECORD, json.dumps(record).encode("utf-8"))
+        index = self.kit.root / ".git" / "index"
+        good_index = index.read_bytes()
+        cases = [("git fora do PATH", {"PATH": str(self.tmp / "sem-git")}, None), ("índice corrompido", {}, b"lixo")]
+        owner = {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}
+        probe = subprocess.run([GIT, "-C", str(self.kit.root), "ls-files"], capture_output=True, env=git_env(owner))
+        if probe.returncode != 0:  # um git que confere o dono do clone
+            cases.append(("clone de outro dono", owner, None))
+        for name, env, broken_index in cases:
+            with self.subTest(caso=name):
+                if broken_index is not None:
+                    index.write_bytes(broken_index)
+                try:
+                    for extra in (("--confiar-no-registro",), ()):
+                        code, data, files = self.update("--aplicar", *extra, env=env)
+                        self.assertEqual(code, installer.EXIT_PENDING)
+                        self.assertEqual(data["lista_do_kit"], "pastas")
+                        self.assertEqual(data["historico_do_kit"], "falhou")
+                        self.assertEqual(data["contagem"]["so_pelo_registro"], 0)
+                        self.assertEqual(data["contagem"]["trocado"], 0)
+                        item = files["docs/guia.md"]
+                        self.assertEqual(item["situacao"], installer.STATUS_CONFLICT)
+                        self.assertIn("não conseguiu ler o histórico", item["motivo"])
+                        self.assertFalse(item["copiado"])
+                        self.assertEqual(self.guia(), mine)
+                        self.assertEqual(read_record(self.dest)["arquivos"]["docs/guia.md"], lf_hash(mine))
+                    _, out, _ = run_cli(
+                        str(self.dest), "--atualizar", "--confiar-no-registro", kit_root=self.kit.root, env=env
+                    )
+                    self.assertIn("--confiar-no-registro não vale", out)
+                    self.assertIn("a pasta .git", out)
+                    self.assertNotIn("(o kit não é um checkout git)", out)
+                finally:
+                    index.write_bytes(good_index)
+
+    def test_only_a_kit_without_the_git_folder_is_a_kit_without_git(self):
+        self.assertEqual(installer.history_state(self.kit.root, installer.LISTING_FOLDERS), installer.HISTORY_FAILED)
+        kit = copy_without_git(self.kit.root, self.tmp / "kit-em-zip")
+        self.assertEqual(installer.history_state(kit, installer.LISTING_FOLDERS), installer.HISTORY_NO_GIT)
+        # O arquivo .git de uma worktree também diz que o histórico pode existir.
+        write(kit, ".git", b"gitdir: ../nenhum\n")
+        self.assertEqual(installer.history_state(kit, installer.LISTING_FOLDERS), installer.HISTORY_FAILED)
+        self.assertNotIn("git não respondeu", installer.HISTORY_TEXT[installer.HISTORY_NO_GIT])
+
     def test_the_option_without_update_is_a_usage_error(self):
         before = snapshot(self.dest)
         for extra in ((), ("--aplicar",)):
@@ -2051,6 +2102,28 @@ class UpdateDocsTests(unittest.TestCase):
         portuguese, english = self.text("SECURITY.md").split("\n# Security policy", 1)
         for half in (portuguese, english):
             self.assertIn(option, half)
+
+    def test_the_texts_say_the_option_never_covers_a_kit_with_git_that_fails(self):
+        # Com a pasta .git e o git falhando, o histórico pode existir, e a opção não vale.
+        portuguese, english = self.text("SECURITY.md").split("\n# Security policy", 1)
+        for path, text, words in (
+            ("SECURITY.md", portuguese, ("clone raso ou parcial", "pasta `.git`")),
+            ("SECURITY.md (en)", english, ("shallow or partial clone", "`.git` folder")),
+            (
+                "processes/integrar.md",
+                self.section("processes/integrar.md", "## Atualizar um projeto que já tem o kit"),
+                ("clone raso ou parcial", "pasta `.git` que o git não conseguiu ler"),
+            ),
+        ):
+            for word in words:
+                with self.subTest(path=path, word=word):
+                    self.assertIn(word, text)
+        installer_part = self.text("scripts/README.md").split("## Instalador do kit", 1)[1].split("\n## ", 1)[0]
+        update = self.section_in(installer_part, "### O modo de atualizar")
+        for word in ("pasta `.git`", "fora do PATH", "outro dono", "índice"):
+            with self.subTest(path="scripts/README.md", word=word):
+                self.assertIn(word, update)
+        self.assertNotIn("Se o git falha ao ler o histórico, a opção também não vale", update)
 
     def test_scripts_readme_says_an_equal_file_keeps_its_permission(self):
         text = self.text("scripts/README.md")

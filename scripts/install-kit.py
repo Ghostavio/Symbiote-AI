@@ -115,14 +115,15 @@ HISTORY_PARTIAL = "parcial"
 HISTORY_EMPTY = "sem_commit"
 HISTORY_FAILED = "falhou"
 HISTORY_TEXT = {
-    HISTORY_NO_GIT: "o kit não é um checkout git, como um kit baixado em zip, ou o git não respondeu",
+    HISTORY_NO_GIT: "o kit não é um checkout git, como um kit baixado em zip",
     HISTORY_SHALLOW: "o clone do kit é raso, com o histórico cortado",
     HISTORY_PARTIAL: "o clone do kit é parcial, sem todos os arquivos das versões antigas",
     HISTORY_EMPTY: "o kit ainda não tem commit",
     HISTORY_FAILED: "o git não conseguiu ler o histórico do kit",
 }
 # O kit não tem histórico. "falhou" fica de fora: ali o histórico pode existir,
-# e a opção que aceita o registro sozinho não vale.
+# e a opção que aceita o registro sozinho não vale. Um kit com a pasta .git
+# que o git não consegue ler também é "falhou", nunca "sem_git".
 HISTORY_ABSENT = frozenset({HISTORY_NO_GIT, HISTORY_SHALLOW, HISTORY_PARTIAL, HISTORY_EMPTY})
 TRUST_OPTION = "--confiar-no-registro"
 
@@ -695,7 +696,7 @@ def _git_env() -> dict[str, str]:
 def _run_git(root: Path, *args: str, data: bytes | None = None) -> subprocess.CompletedProcess[bytes] | None:
     """Roda um comando de leitura do git no kit, ou devolve None se o git não rodou."""
     git = shutil.which("git")
-    if git is None or not os.path.lexists(root / ".git"):
+    if git is None or not _has_git_folder(root):
         return None
     try:
         return subprocess.run(
@@ -747,10 +748,20 @@ def kit_version(kit_root: Path, listing: str) -> KitVersion:
     return KitVersion(described or None, commit)
 
 
+def _has_git_folder(kit_root: Path) -> bool:
+    """Diz se o kit tem a pasta .git, ou o arquivo .git de uma worktree, mesmo que o git não consiga lê-la."""
+    return os.path.lexists(kit_root / ".git")
+
+
 def history_state(kit_root: Path, listing: str) -> str:
-    """Diz se o histórico do git do kit está inteiro e pode provar uma versão publicada."""
+    """Diz se o histórico do git do kit está inteiro e pode provar uma versão publicada.
+
+    Sem a lista do git, o kit só é "sem_git" quando não tem a pasta .git. Com
+    ela, o git falhou, por exemplo fora do PATH, num clone de outro dono ou com
+    o índice corrompido, e o histórico pode existir: é "falhou".
+    """
     if listing != LISTING_GIT:
-        return HISTORY_NO_GIT
+        return HISTORY_FAILED if _has_git_folder(kit_root) else HISTORY_NO_GIT
     shallow = _git_text(kit_root, "rev-parse", "--is-shallow-repository")
     if shallow == "true":
         return HISTORY_SHALLOW
@@ -1972,6 +1983,8 @@ def _section(lines: list[str], title: str, mark: str, entries: list[Entry], *, r
 def _version_line(plan: Plan) -> str:
     if plan.kit_version.commit is not None:
         return f"  Versão do kit: {plan.kit_version.label()}"
+    if plan.listing == LISTING_FOLDERS and _has_git_folder(plan.kit_root):
+        return "  Versão do kit: desconhecida (o kit tem a pasta .git, mas o git não conseguiu lê-la)"
     if plan.listing == LISTING_FOLDERS:
         return "  Versão do kit: desconhecida (o kit não é um checkout git)"
     return "  Versão do kit: desconhecida (o kit ainda não tem commit, ou o git não respondeu)"
@@ -2021,7 +2034,8 @@ def _record_proof_lines(plan: Plan) -> list[str]:
         ]
     lines = ["    Sem o histórico, o registro não pode ser conferido e, sozinho, não troca nenhum arquivo."]
     if plan.trust_record:
-        lines.append(f"    {TRUST_OPTION} não vale: o kit tem histórico, e o git não conseguiu lê-lo. Rode o plano de novo.")
+        lines.append(f"    {TRUST_OPTION} não vale: o kit tem a pasta .git, e o histórico pode existir. Confira o git")
+        lines.append("    do clone do kit e rode o plano de novo.")
     return lines
 
 
