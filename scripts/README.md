@@ -173,7 +173,7 @@ Num kit sem histórico, baixado em zip ou num clone raso ou parcial, só vale a 
 
 O instalador também compara o kit com o commit do kit que gravou o registro. Com o histórico, se esse commit não está no histórico do kit, o kit é mais antigo ou de outro ramo: o registro não prova nada com ele, o que difere fica como conflito e o plano avisa. Sem o histórico, não há como saber se o kit é mais novo: o plano avisa, e cada atualizável diz que o registro não pôde ser conferido. Confira a versão do kit antes de aplicar, porque um kit mais antigo voltaria os atualizáveis para a versão dele.
 
-Sem registro, o instalador também não sabe se o projeto apagou um arquivo de propósito: ele aparece como novo e volta com `--aplicar`. Confira a lista antes. Um arquivo renomeado no kit aparece como um que saiu do kit e um novo.
+Sem registro, o instalador também não sabe se o projeto apagou um arquivo de propósito: ele aparece como novo e volta com `--aplicar`. Confira a lista antes. Um arquivo renomeado no kit aparece como um que saiu do kit e um novo. Com o histórico do kit, um caminho do registro que o kit nunca publicou, como num registro mudado à mão, aparece como saiu do kit com esse motivo: o arquivo é do projeto, e o plano não o trata como do kit.
 
 A consulta ao histórico só lê: roda `git log`, `git cat-file` e `git merge-base --is-ancestor` no clone do kit, sem as travas opcionais, sem buscar objeto na rede e sem as variáveis de gancho do git que apontariam para outro repositório. Ela não muda o clone do kit nem regrava o índice dele.
 

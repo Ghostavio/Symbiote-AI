@@ -124,7 +124,7 @@ Para trazer uma versão nova do kit a um projeto que já o tem, não repita a in
    - **conflitos:** o projeto mexeu, ou não há como provar que não mexeu. Para cada um, proponha manter o arquivo do projeto ou trazer para ele, trecho a trecho, as mudanças da versão nova do kit;
    - **fusões pendentes:** instruções e configurações que o projeto personaliza (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.claude/settings.json`, `.cursor/settings.json` e `.gitignore`). Nunca são trocadas. Quando o motivo diz que o kit mudou o arquivo, proponha a fusão da versão nova;
    - **personalizados e removidos pelo projeto:** ficam como estão;
-   - **saíram do kit:** o kit não traz mais esses arquivos, e o instalador não os apaga. Proponha manter ou tirar cada um.
+   - **saíram do kit:** o registro diz que o kit os instalou, o kit não os traz mais, e o instalador não os apaga. Proponha tirar só os que o motivo diz que o projeto não mexeu e que você reconhece como arquivos do kit, como um processo ou um invólucro; mantenha os demais. Quando o motivo diz que o kit nunca publicou o caminho, o arquivo é do projeto e fica. Sem o histórico do kit, o plano não confere isso: na dúvida, mantenha.
 4. **Aplicar, depois da aprovação.** Rode o mesmo comando com `--aplicar`. Ele copia os novos, troca os atualizáveis e grava o registro. Depois, faça só o que foi aprovado: as fusões, trecho a trecho, como no item 1 do Passo 4; os placeholders dos arquivos novos, como no item 2; e a retirada dos arquivos que o plano mandou tirar, que segue a Política de automação da referência do projeto.
 5. **Verificar e resumir** como no Passo 5. O commit, com o registro de instalação e os arquivos trocados, segue a linha de commit da Política de automação.
 

@@ -636,6 +636,10 @@ class UntrustedRecordTests(TempCase):
             "docs/guia\n.md",
             RECORD,
             ".symbiote-ai/outro.json",
+            # Num disco sem diferença de maiúsculas, como o padrão do macOS e do Windows, é a mesma pasta.
+            ".SYMBIOTE-AI/instalacao.json",
+            ".Symbiote-AI/outro.json",
+            ".symbiote-ai./instalacao.json",
             ".env",
             "app/.env.local",
             "package.json",
@@ -906,6 +910,26 @@ class UpdateTests(TempCase):
         self.assertEqual(code, installer.EXIT_OK)
         self.assertEqual(files["docs/extra.md"]["situacao"], installer.STATUS_LEFT)
         self.assertTrue((self.dest / "docs" / "extra.md").is_file())
+
+    def test_a_path_the_kit_never_published_is_not_offered_for_removal(self):
+        # O registro cita um arquivo do projeto que o kit nunca publicou, como num registro mudado à mão.
+        write(self.dest, "app.py", b"print('projeto')\n")
+        record = read_record(self.dest)
+        record["arquivos"]["app.py"] = lf_hash(b"print('projeto')\n")
+        write(self.dest, RECORD, json.dumps(record).encode("utf-8"))
+        self.kit.remove("docs/extra.md")
+        self.kit.commit("tira o extra")
+        code, _, files = self.update("--aplicar")
+        self.assertEqual(code, installer.EXIT_OK)
+        app = files["app.py"]
+        self.assertEqual(app["situacao"], installer.STATUS_LEFT)
+        self.assertIn("nunca publicou", app["motivo"])
+        self.assertNotIn("não mexeu", app["motivo"])
+        self.assertNotIn("não traz mais", app["motivo"])
+        # O arquivo que o kit publicou e tirou continua com o motivo de antes.
+        self.assertIn("não traz mais", files["docs/extra.md"]["motivo"])
+        self.assertNotIn("nunca publicou", files["docs/extra.md"]["motivo"])
+        self.assertEqual((self.dest / "app.py").read_bytes(), b"print('projeto')\n")
 
     def test_the_update_uses_the_record_adapters(self):
         dest = self.tmp / "com-adaptador"

@@ -157,6 +157,11 @@ CONFLICT_NO_PROOF = (
     "sem registro e sem o histórico do git do kit, não há como provar que o projeto não mexeu; "
     f"fica como está: {MERGE_BY_HAND}"
 )
+LEFT_TAIL = "fica como está, e o instalador nunca apaga"
+LEFT_NEVER_PUBLISHED = (
+    "o kit nunca publicou este caminho, que só o registro cita, como num registro mudado à mão: "
+    f"o arquivo é do projeto; {LEFT_TAIL}"
+)
 
 SKIPPED_DIR_NAMES = frozenset({".git", "__pycache__"})
 SKIPPED_FILE_NAMES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})
@@ -1052,7 +1057,8 @@ def record_path_problem(rel: object) -> str | None:
         (rel.startswith("/"), "precisa ser relativo à pasta do projeto"),
         (any(s in ("", ".", "..") for s in segments), "tem trecho vazio, '.' ou '..'"),
         (any(is_git_name(s) for s in segments), "aponta para uma pasta .git"),
-        (segments[0] == RECORD_DIR, f"fica em {RECORD_DIR}/, a pasta do registro"),
+        # Em maiúsculas ou com ponto no fim, é a mesma pasta num disco sem diferença de maiúsculas.
+        (segments[0].lower().rstrip(". ") == RECORD_DIR, f"fica em {RECORD_DIR}/, a pasta do registro"),
         (is_env_file(segments[-1]), "é um arquivo .env, que o instalador nunca instala"),
         (is_package_manifest(segments[-1]), "é um manifesto de pacote, que o instalador nunca instala"),
     )
@@ -1354,9 +1360,7 @@ def _left_entries(plan: Plan, manifest: Manifest) -> list[Entry]:
             continue
         cause = _left_cause(rel, plan, manifest)
         state = _left_state(plan, rel, kind, reason, recorded)
-        entries.append(
-            Entry(rel, STATUS_LEFT, f"{cause}; {state}; fica como está, e o instalador nunca apaga", shipped=False)
-        )
+        entries.append(Entry(rel, STATUS_LEFT, f"{cause}; {state}; {LEFT_TAIL}", shipped=False))
     return entries
 
 
@@ -1428,9 +1432,10 @@ def _plan_update(plan: Plan) -> None:
             if entry.status == STATUS_NEW:
                 entry.reason = NO_RECORD_NEW_REASON
     pending = [entry for entry in plan.entries if entry.status == STATUS_CONFLICT and entry.found_hash]
+    left = [entry for entry in plan.entries if entry.status == STATUS_LEFT]
     versions: dict[str, set[str]] | None = None
-    if pending and plan.history == HISTORY_OK:
-        versions = kit_versions(plan.kit_root, {entry.path for entry in pending})
+    if (pending or left) and plan.history == HISTORY_OK:
+        versions = kit_versions(plan.kit_root, {entry.path for entry in pending + left})
         if versions is None:
             plan.history = HISTORY_FAILED
     if plan.record is not None:
@@ -1439,6 +1444,10 @@ def _plan_update(plan: Plan) -> None:
     for entry in pending:
         published = versions.get(entry.path, set()) if versions is not None else None
         _prove_untouched(plan, entry, recorded.get(entry.path), published)
+    # Um caminho do registro que o kit nunca publicou é do projeto: o plano não o trata como do kit.
+    for entry in left:
+        if versions is not None and not versions.get(entry.path):
+            entry.reason = LEFT_NEVER_PUBLISHED
 
 
 def build_plan(
