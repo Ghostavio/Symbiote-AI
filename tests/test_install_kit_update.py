@@ -1,4 +1,4 @@
-"""Testes do registro de instalação do scripts/install-kit.py.
+"""Testes do registro de instalação e do modo de atualizar do scripts/install-kit.py.
 
 Os testes usam um kit pequeno, montado numa pasta temporária com a própria
 lista de instalação e, quando pedem histórico, com um repositório git de
@@ -6,6 +6,7 @@ mentira. Os repositórios não leem a configuração global nem a do sistema.
 """
 
 import contextlib
+import errno
 import hashlib
 import io
 import json
@@ -16,8 +17,10 @@ import stat
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
+import zipfile
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INSTALLER_PATH = REPO_ROOT / "scripts" / "install-kit.py"
@@ -219,7 +222,7 @@ def opened_paths():
 
 
 # Os modos em que um registro do projeto é lido.
-RECORD_MODES = ((), ("--aplicar",))
+RECORD_MODES = ((), ("--aplicar",), ("--atualizar",), ("--atualizar", "--aplicar"))
 
 
 class TempCase(unittest.TestCase):
@@ -673,12 +676,594 @@ class UntrustedRecordTests(TempCase):
         self.assert_refused(None, says="não foi possível ler")
 
     def test_a_record_that_disagrees_with_the_project_never_replaces_the_file(self):
-        # O registro diz que o kit instalou o conteúdo que o projeto tem; o kit não tem esse conteúdo.
+        # O registro diz que o kit instalou o conteúdo que o projeto tem; o kit nunca publicou esse conteúdo.
         write(self.dest, "docs/guia.md", b"do projeto\n")
         write(self.dest, RECORD, valid_record(arquivos={"docs/guia.md": lf_hash(b"do projeto\n")}))
-        code, out, _ = run_cli(str(self.dest), "--aplicar", kit_root=self.kit.root)
+        for extra in (("--aplicar",), ("--atualizar", "--aplicar")):
+            with self.subTest(modo=extra):
+                code, out, _ = run_cli(str(self.dest), *extra, kit_root=self.kit.root)
+                self.assertEqual(code, installer.EXIT_PENDING, out)
+                self.assertEqual((self.dest / "docs" / "guia.md").read_bytes(), b"do projeto\n")
+
+
+GUIA_V2 = b"guia v2\nlinha dois\nlinha tres\n"
+IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003  # junction
+
+
+@contextlib.contextmanager
+def windows_junction(path):
+    """Faz o lstat ver a pasta como junction, como no Windows, onde ela não é S_ISLNK."""
+    real_lstat = os.lstat
+    junction = os.fspath(path)
+
+    def lstat(target, *args, **kwargs):
+        if os.fspath(target) == junction:
+            return types.SimpleNamespace(
+                st_mode=stat.S_IFDIR | 0o755,
+                st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT | stat.FILE_ATTRIBUTE_DIRECTORY,
+                st_reparse_tag=IO_REPARSE_TAG_MOUNT_POINT,
+            )
+        return real_lstat(target, *args, **kwargs)
+
+    with mock.patch("os.lstat", lstat):
+        yield
+
+
+def copy_without_git(source, target):
+    """Uma cópia do kit sem a pasta .git, como a de um kit baixado em zip."""
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns(".git"))
+    return target
+
+
+class UpdateTests(TempCase):
+    """O kit instalou a versão 1; depois, o kit mudou o docs/guia.md."""
+
+    def setUp(self):
+        super().setUp()
+        self.install()
+        self.kit.write("docs/guia.md", GUIA_V2)
+        self.kit.commit("v2 do guia")
+
+    def update(self, *args, kit_root=None, env=None):
+        return run_json(str(self.dest), "--atualizar", *args, kit_root=kit_root or self.kit.root, env=env)
+
+    def guia(self):
+        return (self.dest / "docs" / "guia.md").read_bytes()
+
+    def forget_record(self):
+        (self.dest / RECORD).unlink()
+
+    def test_the_update_plan_writes_nothing(self):
+        before = snapshot(self.dest)
+        code, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_OK, out)
+        self.assertIn("Plano de atualização do Symbiote-AI", out)
+        self.assertIn("Atualizáveis (1)", out)
+        self.assertIn("--atualizar --aplicar", out)
+        self.update()
+        self.assertEqual(snapshot(self.dest), before)
+        self.forget_record()
+        before = snapshot(self.dest)
+        self.update()
+        self.assertEqual(snapshot(self.dest), before)
+
+    def test_an_untouched_file_changed_in_the_kit_is_replaced_with_the_record_as_proof(self):
+        code, data, files = self.update()
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(data["operacao"], "atualizar")
+        self.assertEqual(data["modo"], "plano")
+        item = files["docs/guia.md"]
+        self.assertEqual(item["situacao"], installer.STATUS_UPDATABLE)
+        self.assertEqual(item["situacao"], "atualizavel")
+        self.assertIn("registro", item["motivo"])
+        self.assertFalse(item["copiado"])
+        self.assertEqual(self.guia(), MINI_FILES["docs/guia.md"])
+
+        code, data, files = self.update("--aplicar")
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertTrue(files["docs/guia.md"]["copiado"])
+        self.assertEqual(data["contagem"]["trocado"], 1)
+        self.assertEqual(data["contagem"]["copiado"], 0)
+        self.assertEqual(self.guia(), GUIA_V2)
+        record = read_record(self.dest)
+        self.assertEqual(record["arquivos"]["docs/guia.md"], lf_hash(GUIA_V2))
+        self.assertEqual(record["kit"]["commit"], self.kit.head())
+        self.assertEqual(list(self.dest.rglob(".install-kit-*")), [])
+
+        code, out, _ = run_cli(str(self.dest), "--atualizar", "--aplicar", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_OK, out)
+        self.assertIn("Resumo: copiados 0, trocados 0,", out)
+
+    def test_the_replaced_file_takes_the_mode_of_the_kit_file(self):
+        if os.name != "posix":
+            self.skipTest("permissões POSIX")
+        self.kit.write("scripts/tarefa.sh", b"#!/bin/sh\necho v2\n")
+        self.kit.commit("v2 da tarefa")
+        code, _, files = self.update("--aplicar")
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertTrue(files["scripts/tarefa.sh"]["copiado"])
+        self.assertTrue(os.access(self.dest / "scripts" / "tarefa.sh", os.X_OK))
+
+    def test_the_update_copies_new_kit_files(self):
+        self.kit.write("docs/novo.md", b"novo\n")
+        self.kit.commit("novo")
+        code, _, files = self.update("--aplicar")
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertTrue(files["docs/novo.md"]["copiado"])
+        self.assertIn("docs/novo.md", read_record(self.dest)["arquivos"])
+
+    def test_a_file_the_project_changed_is_a_conflict_and_the_plan_says_the_kit_has_a_new_version(self):
+        write(self.dest, "docs/guia.md", b"guia do projeto\n")
+        code, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=self.kit.root)
         self.assertEqual(code, installer.EXIT_PENDING, out)
-        self.assertEqual((self.dest / "docs" / "guia.md").read_bytes(), b"do projeto\n")
+        self.assertIn("Conflitos (1)", out)
+        self.assertIn("versão nova", out)
+        code, _, files = self.update("--aplicar")
+        self.assertEqual(code, installer.EXIT_PENDING)
+        item = files["docs/guia.md"]
+        self.assertEqual(item["situacao"], installer.STATUS_CONFLICT)
+        self.assertIn("o projeto mexeu", item["motivo"])
+        self.assertIn("versão nova", item["motivo"])
+        self.assertFalse(item["copiado"])
+        self.assertEqual(self.guia(), b"guia do projeto\n")
+        self.assertEqual(read_record(self.dest)["arquivos"]["docs/guia.md"], lf_hash(MINI_FILES["docs/guia.md"]))
+
+    def test_without_the_record_the_kit_history_proves_an_untouched_file(self):
+        self.forget_record()
+        code, data, files = self.update()
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(data["historico_do_kit"], "disponivel")
+        self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_UPDATABLE)
+        self.assertIn("histórico", files["docs/guia.md"]["motivo"])
+        self.update("--aplicar")
+        self.assertEqual(self.guia(), GUIA_V2)
+        self.assertEqual(read_record(self.dest)["arquivos"]["docs/guia.md"], lf_hash(GUIA_V2))
+
+    def test_without_the_record_a_content_the_kit_never_published_is_a_conflict(self):
+        self.forget_record()
+        write(self.dest, "docs/guia.md", b"guia do projeto\n")
+        code, _, files = self.update("--aplicar")
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_CONFLICT)
+        self.assertIn("nenhuma versão", files["docs/guia.md"]["motivo"])
+        self.assertEqual(self.guia(), b"guia do projeto\n")
+
+    def test_without_the_record_a_removed_file_comes_back_and_the_plan_explains(self):
+        self.forget_record()
+        (self.dest / "docs" / "extra.md").unlink()
+        code, data, files = self.update()
+        self.assertEqual(files["docs/extra.md"]["situacao"], installer.STATUS_NEW)
+        self.assertIn("sem registro", files["docs/extra.md"]["motivo"])
+        _, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertIn("apagou de propósito", out)
+
+    def test_a_record_hash_the_kit_never_published_proves_nothing(self):
+        # O projeto mexeu no arquivo, e o registro foi mudado para o hash do conteúdo mexido.
+        write(self.dest, "docs/guia.md", b"guia do projeto\n")
+        record = read_record(self.dest)
+        record["arquivos"]["docs/guia.md"] = lf_hash(b"guia do projeto\n")
+        write(self.dest, RECORD, json.dumps(record).encode("utf-8"))
+        code, _, files = self.update("--aplicar")
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_CONFLICT)
+        self.assertIn("nunca publicou", files["docs/guia.md"]["motivo"])
+        self.assertEqual(self.guia(), b"guia do projeto\n")
+
+    def test_merge_files_are_never_replaced(self):
+        self.kit.write("AGENTS.md", b"# instrucoes do kit v2\n")
+        self.kit.commit("v2 do AGENTS")
+        for forget in (False, True):
+            with self.subTest(sem_registro=forget):
+                if forget:
+                    self.forget_record()
+                code, _, files = self.update("--aplicar")
+                self.assertEqual(files["AGENTS.md"]["situacao"], installer.STATUS_MERGE)
+                self.assertFalse(files["AGENTS.md"]["copiado"])
+                self.assertEqual((self.dest / "AGENTS.md").read_bytes(), MINI_FILES["AGENTS.md"])
+        self.assertEqual(code, installer.EXIT_MERGE)
+
+    def test_the_merge_warning_says_the_kit_changed(self):
+        self.kit.write("AGENTS.md", b"# instrucoes do kit v2\n")
+        self.kit.commit("v2 do AGENTS")
+        _, _, files = self.update()
+        self.assertIn("o kit mudou", files["AGENTS.md"]["motivo"])
+        self.assertIn("nunca é trocado", files["AGENTS.md"]["motivo"])
+
+    def test_a_removed_file_is_not_brought_back_by_the_update(self):
+        (self.dest / "docs" / "extra.md").unlink()
+        self.kit.write("docs/extra.md", b"extra v2\n")
+        self.kit.commit("v2 do extra")
+        code, _, files = self.update("--aplicar")
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(files["docs/extra.md"]["situacao"], installer.STATUS_REMOVED)
+        self.assertFalse(os.path.lexists(self.dest / "docs" / "extra.md"))
+
+    def test_a_file_that_left_the_kit_is_never_deleted_by_the_update(self):
+        self.kit.remove("docs/extra.md")
+        self.kit.commit("tira o extra")
+        code, _, files = self.update("--aplicar")
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(files["docs/extra.md"]["situacao"], installer.STATUS_LEFT)
+        self.assertTrue((self.dest / "docs" / "extra.md").is_file())
+
+    def test_the_update_uses_the_record_adapters(self):
+        dest = self.tmp / "com-adaptador"
+        dest.mkdir()
+        run_cli(str(dest), "--aplicar", "--adaptador", "stacks/demo", kit_root=self.kit.root)
+        self.kit.write("adapters/stacks/demo/regras.md", b"regras v2\n")
+        self.kit.commit("v2 das regras")
+        code, data, files = run_json(str(dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(data["adaptadores"], ["stacks/demo"])
+        self.assertEqual(files["adapters/stacks/demo/regras.md"]["situacao"], installer.STATUS_UPDATABLE)
+        code, _, err = run_cli(str(dest), "--atualizar", "--adaptador", "cloud/nuvem", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_ERROR)
+        self.assertIn("--trocar-adaptadores", err)
+
+    def test_line_endings_do_not_hide_an_untouched_file(self):
+        write(self.dest, "docs/guia.md", MINI_FILES["docs/guia.md"].replace(b"\n", b"\r\n"))
+        for forget in (False, True):
+            with self.subTest(sem_registro=forget):
+                if forget:
+                    self.forget_record()
+                _, _, files = self.update()
+                self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_UPDATABLE)
+        self.update("--aplicar")
+        self.assertEqual(self.guia(), GUIA_V2)
+
+    def test_a_change_beyond_line_endings_is_never_replaced(self):
+        changed = MINI_FILES["docs/guia.md"].replace(b"dois", b"2").replace(b"\n", b"\r\n")
+        write(self.dest, "docs/guia.md", changed)
+        for forget in (False, True):
+            with self.subTest(sem_registro=forget):
+                if forget:
+                    self.forget_record()
+                code, _, files = self.update("--aplicar")
+                self.assertEqual(code, installer.EXIT_PENDING)
+                self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_CONFLICT)
+                self.assertEqual(self.guia(), changed)
+
+    def test_the_new_version_with_other_line_endings_is_equal(self):
+        crlf = GUIA_V2.replace(b"\n", b"\r\n")
+        write(self.dest, "docs/guia.md", crlf)
+        _, _, files = self.update("--aplicar")
+        self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_SAME)
+        self.assertEqual(self.guia(), crlf)
+
+    def test_a_customized_file_without_a_new_kit_version_is_kept(self):
+        write(self.dest, "processes/fluxo.md", b"fluxo do projeto\n")
+        code, _, files = self.update("--aplicar")
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(files["processes/fluxo.md"]["situacao"], installer.STATUS_CUSTOMIZED)
+        self.assertEqual((self.dest / "processes" / "fluxo.md").read_bytes(), b"fluxo do projeto\n")
+
+    def test_a_file_changed_after_the_plan_is_not_replaced(self):
+        with mock.patch.dict(os.environ, ISOLATED_GIT):
+            plan = installer.build_plan(self.kit.root, self.dest, [], update=True)
+            write(self.dest, "docs/guia.md", b"mexido depois do plano\n")
+            installer.apply_plan(plan)
+        entry = {e.path: e for e in plan.entries}["docs/guia.md"]
+        self.assertEqual(entry.status, installer.STATUS_BLOCKED)
+        self.assertIn("depois do plano", entry.reason)
+        self.assertFalse(entry.copied)
+        self.assertEqual(self.guia(), b"mexido depois do plano\n")
+        self.assertEqual(plan.exit_code, installer.EXIT_PENDING)
+
+    def test_a_kit_file_changed_after_the_plan_is_not_used(self):
+        with mock.patch.dict(os.environ, ISOLATED_GIT):
+            plan = installer.build_plan(self.kit.root, self.dest, [], update=True)
+            self.kit.write("docs/guia.md", b"guia v3\n")
+            installer.apply_plan(plan)
+        entry = {e.path: e for e in plan.entries}["docs/guia.md"]
+        self.assertEqual(entry.status, installer.STATUS_BLOCKED)
+        self.assertEqual(self.guia(), MINI_FILES["docs/guia.md"])
+
+    def test_a_link_in_place_of_an_updatable_file_is_not_followed(self):
+        outside = write(self.tmp, "fora/guia.md", MINI_FILES["docs/guia.md"])
+        (self.dest / "docs" / "guia.md").unlink()
+        try_symlink(self.dest / "docs" / "guia.md", outside)
+        code, _, files = self.update("--aplicar")
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_BLOCKED)
+        self.assertEqual(outside.read_bytes(), MINI_FILES["docs/guia.md"])
+        self.assertTrue((self.dest / "docs" / "guia.md").is_symlink())
+
+    def test_a_link_put_in_place_after_the_plan_is_not_followed(self):
+        outside = write(self.tmp, "fora/guia.md", MINI_FILES["docs/guia.md"])
+        with mock.patch.dict(os.environ, ISOLATED_GIT):
+            plan = installer.build_plan(self.kit.root, self.dest, [], update=True)
+            (self.dest / "docs" / "guia.md").unlink()
+            try_symlink(self.dest / "docs" / "guia.md", outside)
+            installer.apply_plan(plan)
+        self.assertEqual({e.path: e.status for e in plan.entries}["docs/guia.md"], installer.STATUS_BLOCKED)
+        self.assertEqual(outside.read_bytes(), MINI_FILES["docs/guia.md"])
+        self.assertTrue((self.dest / "docs" / "guia.md").is_symlink())
+
+    def test_a_folder_replaced_by_a_link_after_the_plan_is_not_followed(self):
+        outside = self.tmp / "fora"
+        with mock.patch.dict(os.environ, ISOLATED_GIT):
+            plan = installer.build_plan(self.kit.root, self.dest, [], update=True)
+            (self.dest / "docs").rename(outside)
+            try_symlink(self.dest / "docs", outside, is_dir=True)
+            before = snapshot(outside)
+            installer.apply_plan(plan)
+        self.assertEqual({e.path: e.status for e in plan.entries}["docs/guia.md"], installer.STATUS_BLOCKED)
+        self.assertEqual(snapshot(outside), before)
+
+    def test_a_windows_junction_is_not_followed(self):
+        junction = self.dest / "docs"
+        with mock.patch.dict(os.environ, ISOLATED_GIT), windows_junction(junction):
+            plan = installer.build_plan(self.kit.root, self.dest, [], update=True)
+            installer.apply_plan(plan)
+        self.assertEqual({e.path: e.status for e in plan.entries}["docs/guia.md"], installer.STATUS_BLOCKED)
+        self.assertEqual(self.guia(), MINI_FILES["docs/guia.md"])
+
+    def test_a_failed_replacement_keeps_the_original_whole(self):
+        def failing_replace(*args, **kwargs):
+            raise OSError(errno.EIO, "falha simulada")
+
+        with mock.patch("os.replace", failing_replace):
+            code, _, files = self.update("--aplicar")
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_BLOCKED)
+        self.assertIn("falha simulada", files["docs/guia.md"]["motivo"])
+        self.assertEqual(self.guia(), MINI_FILES["docs/guia.md"])
+        self.assertEqual(list(self.dest.rglob(".install-kit-*")), [])
+
+    def test_the_update_never_deletes_and_twice_gives_the_same_result(self):
+        self.kit.write("docs/extra.md", b"extra v2\n")
+        self.kit.remove("processes/fluxo.md")
+        self.kit.commit("v2 do extra, sem o fluxo")
+        write(self.dest, "docs/extra.md", b"extra do projeto\n")
+        write(self.dest, "local.md", b"do projeto\n")
+        before = project_files(self.dest)
+        first_code, _, _ = self.update("--aplicar")
+        first = snapshot(self.dest)
+        self.assertTrue(before <= project_files(self.dest))
+        second_code, data, _ = self.update("--aplicar")
+        self.assertEqual(snapshot(self.dest), first)
+        self.assertEqual(first_code, second_code)
+        self.assertEqual(first_code, installer.EXIT_PENDING)
+        self.assertEqual(data["contagem"]["trocado"], 0)
+        self.assertEqual(data["contagem"]["copiado"], 0)
+
+    def test_the_project_git_folder_is_untouched(self):
+        write(self.dest, ".git/HEAD", b"ref: refs/heads/main\n")
+        before = snapshot(self.dest / ".git")
+        self.update("--aplicar")
+        self.assertEqual(snapshot(self.dest / ".git"), before)
+
+    def test_an_interrupted_update_keeps_each_file_whole_and_records_what_was_done(self):
+        self.kit.write("processes/fluxo.md", b"fluxo v2\n")
+        self.kit.commit("v2 do fluxo")
+        real = installer._replace_kit_file
+        done = []
+
+        def replace_then_stop(*args, **kwargs):
+            if len(done) == 1:
+                raise KeyboardInterrupt
+            real(*args, **kwargs)
+            done.append(args)
+
+        with mock.patch.object(installer, "_replace_kit_file", replace_then_stop):
+            code, data, files = self.update("--aplicar")
+        self.assertEqual(code, installer.EXIT_INTERRUPTED)
+        self.assertTrue(data["interrompido"])
+        self.assertEqual(data["contagem"]["trocado"], 1)
+        self.assertEqual(self.guia(), GUIA_V2)
+        self.assertEqual((self.dest / "processes" / "fluxo.md").read_bytes(), MINI_FILES["processes/fluxo.md"])
+        record = read_record(self.dest)["arquivos"]
+        self.assertEqual(record["docs/guia.md"], lf_hash(GUIA_V2))
+        self.assertEqual(record["processes/fluxo.md"], lf_hash(MINI_FILES["processes/fluxo.md"]))
+        code, _, files = self.update("--aplicar")
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual((self.dest / "processes" / "fluxo.md").read_bytes(), b"fluxo v2\n")
+
+    def test_exit_codes_in_update_mode(self):
+        self.assertEqual(self.update()[0], installer.EXIT_OK)
+        self.kit.write("AGENTS.md", b"# instrucoes do kit v2\n")
+        self.kit.commit("v2 do AGENTS")
+        self.assertEqual(self.update()[0], installer.EXIT_MERGE)
+        write(self.dest, "docs/guia.md", b"guia do projeto\n")
+        self.assertEqual(self.update()[0], installer.EXIT_PENDING)
+
+    def test_the_json_output_of_the_update(self):
+        code, data, _ = self.update()
+        self.assertEqual(data["codigo_saida"], code)
+        self.assertEqual(data["historico_do_kit"], "disponivel")
+        self.assertTrue(data["registro"]["encontrado"])
+        self.assertEqual(data["registro"]["arquivos"], len(INSTALLED_BY_DEFAULT))
+        self.assertEqual(data["kit_versao"]["commit"], self.kit.head())
+        for key in ("atualizavel", "trocado", "removido_pelo_projeto", "saiu_do_kit", "personalizado"):
+            self.assertIn(key, data["contagem"])
+        for item in data["arquivos"]:
+            self.assertEqual(set(item), {"caminho", "situacao", "copiado", "kit_traz", "motivo"})
+        _, install_data, _ = run_json(str(self.dest), kit_root=self.kit.root)
+        self.assertEqual(install_data["operacao"], "instalar")
+        self.assertEqual(install_data["historico_do_kit"], "nao_consultado")
+
+    def test_the_install_plan_points_to_the_update_mode(self):
+        code, out, _ = run_cli(str(self.dest), kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_PENDING, out)
+        self.assertIn("--atualizar", out)
+
+    def test_help_documents_the_update_mode(self):
+        code, out, _ = run_cli("--help")
+        self.assertEqual(code, 0)
+        for text in ("--atualizar", "--trocar-adaptadores", RECORD, "não atualiza um kit já instalado", "histórico"):
+            self.assertIn(text, out)
+
+
+class UpdateWithoutHistoryTests(TempCase):
+    """O kit sem histórico do git: baixado em zip ou num clone raso."""
+
+    def setUp(self):
+        super().setUp()
+        self.install()
+        self.kit.write("docs/guia.md", GUIA_V2)
+        self.kit.commit("v2 do guia")
+
+    def test_a_kit_without_git_still_updates_with_the_record(self):
+        kit = copy_without_git(self.kit.root, self.tmp / "kit-em-zip")
+        code, data, files = run_json(str(self.dest), "--atualizar", kit_root=kit)
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(data["historico_do_kit"], "sem_git")
+        self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_UPDATABLE)
+        _, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=kit)
+        self.assertIn("Histórico do kit: indisponível", out)
+        run_cli(str(self.dest), "--atualizar", "--aplicar", kit_root=kit)
+        self.assertEqual((self.dest / "docs" / "guia.md").read_bytes(), GUIA_V2)
+
+    def test_without_record_and_without_history_what_differs_is_a_conflict(self):
+        (self.dest / RECORD).unlink()
+        kit = copy_without_git(self.kit.root, self.tmp / "kit-em-zip")
+        code, data, files = run_json(str(self.dest), "--atualizar", "--aplicar", kit_root=kit)
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_CONFLICT)
+        self.assertIn("histórico", files["docs/guia.md"]["motivo"])
+        self.assertEqual((self.dest / "docs" / "guia.md").read_bytes(), MINI_FILES["docs/guia.md"])
+        _, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=kit)
+        self.assertIn("Aviso", out)
+        self.assertIn("não há como provar", out)
+
+    def test_a_shallow_clone_has_no_history(self):
+        clone = self.tmp / "clone-raso"
+        subprocess.run(
+            [GIT, "clone", "-q", "--depth", "1", self.kit.root.as_uri(), str(clone)],
+            check=True,
+            capture_output=True,
+            env=git_env(),
+        )
+        (self.dest / RECORD).unlink()
+        code, data, files = run_json(str(self.dest), "--atualizar", kit_root=clone)
+        self.assertEqual(data["historico_do_kit"], "raso")
+        self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_CONFLICT)
+        self.assertEqual(code, installer.EXIT_PENDING)
+        _, out, _ = run_cli(str(self.dest), "--atualizar", kit_root=clone)
+        self.assertIn("raso", out)
+
+
+class KitCloneIsReadOnlyTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.install()
+        self.kit.write("docs/guia.md", GUIA_V2)
+        self.kit.commit("v2 do guia")
+
+    def test_the_history_lookup_does_not_change_the_kit_clone(self):
+        # Um arquivo rastreado só com o carimbo de tempo mudado: o git status ou o
+        # git diff da árvore regravariam o índice.
+        index = self.kit.root / ".git" / "index"
+        git(self.kit.root, "status", "--porcelain")
+        later = index.stat().st_mtime + 10
+        os.utime(self.kit.root / "README.md", (later, later))
+        before = snapshot(self.kit.root)
+        index_before = index.stat()
+        (self.dest / RECORD).unlink()
+        for extra in ((), ("--aplicar",), ("--json",), ("--aplicar", "--json")):
+            run_cli(str(self.dest), "--atualizar", *extra, kit_root=self.kit.root)
+        self.assertEqual(snapshot(self.kit.root), before)
+        index_after = index.stat()
+        self.assertEqual((index_after.st_mtime_ns, index_after.st_size), (index_before.st_mtime_ns, index_before.st_size))
+
+    def test_hook_variables_and_machine_config_do_not_change_the_lookup(self):
+        other = self.tmp / "outro"
+        other.mkdir()
+        git(other, "-c", "init.defaultBranch=main", "init", "-q")
+        write(other, "docs/guia.md", b"outro\n")
+        git(other, "add", "-A")
+        git(other, *COMMITTER, "commit", "-q", "--no-verify", "-m", "outro")
+        config = write(
+            self.tmp,
+            "gitconfig",
+            b"[color]\n\tui = always\n[log]\n\tshowSignature = true\n\tdiffMerges = first-parent\n"
+            b"[diff]\n\trelative = true\n\tnoprefix = true\n[core]\n\tquotePath = true\n",
+        )
+        env = {
+            "GIT_DIR": str(other / ".git"),
+            "GIT_WORK_TREE": str(other),
+            "GIT_INDEX_FILE": str(other / ".git" / "index"),
+            "GIT_CONFIG_GLOBAL": str(config),
+        }
+        (self.dest / RECORD).unlink()
+        code, data, files = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root, env=env)
+        self.assertEqual(data["historico_do_kit"], "disponivel")
+        self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_UPDATABLE)
+        self.assertEqual(data["kit_versao"]["commit"], self.kit.head())
+
+    def test_a_version_that_only_exists_in_a_merged_branch_counts(self):
+        git(self.kit.root, "checkout", "-q", "-b", "lado")
+        self.kit.write("docs/extra.md", b"extra do ramo\n")
+        self.kit.commit("extra no ramo")
+        self.kit.write("docs/extra.md", b"extra v3\n")
+        self.kit.commit("extra v3 no ramo")
+        git(self.kit.root, "checkout", "-q", "main")
+        git(self.kit.root, *COMMITTER, "merge", "-q", "--no-ff", "--no-edit", "lado")
+        (self.dest / RECORD).unlink()
+        write(self.dest, "docs/extra.md", b"extra do ramo\n")
+        _, _, files = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(files["docs/extra.md"]["situacao"], installer.STATUS_UPDATABLE)
+
+
+class ZipOfTheRealKitTests(unittest.TestCase):
+    """O kit de verdade, baixado como o zip que o git archive gera, sem histórico."""
+
+    def setUp(self):
+        if GIT is None:
+            raise unittest.SkipTest("git indisponível")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        self.repo = self.tmp / "repositorio"
+        shutil.copytree(
+            REPO_ROOT, self.repo, ignore=shutil.ignore_patterns(".git", "__pycache__", ".DS_Store")
+        )
+        git(self.repo, "-c", "init.defaultBranch=main", "init", "-q")
+        git(self.repo, "add", "-A")
+        git(self.repo, *COMMITTER, "commit", "-q", "--no-verify", "-m", "v1")
+
+    def zip_kit(self, name):
+        archive = self.tmp / f"{name}.zip"
+        git(self.repo, "archive", "--format=zip", f"--prefix=Symbiote-AI-{name}/", "-o", str(archive), "HEAD")
+        folder = self.tmp / f"zip-{name}"
+        folder.mkdir()
+        with zipfile.ZipFile(archive) as bundle:
+            bundle.extractall(folder)
+        return folder / f"Symbiote-AI-{name}"
+
+    def test_install_and_update_from_a_zip(self):
+        dest = self.tmp / "projeto"
+        dest.mkdir()
+        kit_v1 = self.zip_kit("v1")
+        code, out, _ = run_cli(str(dest), "--aplicar", kit_root=kit_v1)
+        self.assertEqual(code, installer.EXIT_OK, out)
+        self.assertIn("Aviso", out)
+        self.assertEqual(read_record(dest)["kit"], {"versao": None, "commit": None})
+        self.assertTrue((dest / "processes" / "simbiose.md").is_file())
+        self.assertFalse((dest / "scripts" / "install-kit.py").exists())
+
+        e2e = self.repo / "docs" / "e2e.md"
+        e2e.write_bytes(e2e.read_bytes() + b"\nLinha nova da versao 2.\n")
+        git(self.repo, *COMMITTER, "commit", "-q", "--no-verify", "-am", "v2")
+        kit_v2 = self.zip_kit("v2")
+        code, data, files = run_json(str(dest), "--atualizar", kit_root=kit_v2)
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(data["historico_do_kit"], "sem_git")
+        self.assertEqual(files["docs/e2e.md"]["situacao"], installer.STATUS_UPDATABLE)
+        changed = [rel for rel, item in files.items() if item["situacao"] != installer.STATUS_SAME]
+        self.assertEqual(changed, ["docs/e2e.md"])
+        code, out, _ = run_cli(str(dest), "--atualizar", "--aplicar", kit_root=kit_v2)
+        self.assertEqual(code, installer.EXIT_OK, out)
+        self.assertEqual((dest / "docs" / "e2e.md").read_bytes(), e2e.read_bytes())
+
+        (dest / RECORD).unlink()
+        e2e.write_bytes(e2e.read_bytes() + b"\nLinha nova da versao 3.\n")
+        git(self.repo, *COMMITTER, "commit", "-q", "--no-verify", "-am", "v3")
+        kit_v3 = self.zip_kit("v3")
+        code, data, files = run_json(str(dest), "--atualizar", "--aplicar", kit_root=kit_v3)
+        self.assertEqual(code, installer.EXIT_PENDING)
+        self.assertEqual(files["docs/e2e.md"]["situacao"], installer.STATUS_CONFLICT)
+        self.assertIn("histórico", files["docs/e2e.md"]["motivo"])
 
 
 if __name__ == "__main__":

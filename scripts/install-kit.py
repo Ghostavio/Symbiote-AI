@@ -6,8 +6,13 @@ Sem --aplicar, o script só mostra o plano: o que é novo, o que já existe
 igual, o que está em conflito e o que fica para a fusão do processo
 integrar. Com --aplicar, copia só os arquivos novos e grava no projeto o
 registro de instalação (.symbiote-ai/instalacao.json), com o hash de cada
-arquivo que o kit instalou. Nunca sobrescreve, nunca apaga e não atualiza
-um kit já instalado.
+arquivo que o kit instalou. Nunca sobrescreve e nunca apaga.
+
+Com --atualizar, o plano mostra também os arquivos que o projeto não mexeu e
+que mudaram no kit, e o --aplicar os troca. O arquivo intocado se prova pelo
+registro ou, sem ele, por uma versão que o kit já publicou, lida no histórico
+do git do kit, só para leitura. Um arquivo que o projeto mexeu nunca é
+trocado.
 
 O registro vem do projeto e é lido como entrada não confiável: um registro
 ilegível, de formato mais novo ou com caminho que sai do projeto é um erro,
@@ -72,6 +77,7 @@ EXIT_INTERRUPTED = 130
 TEMP_PREFIX = ".install-kit-"
 
 STATUS_NEW = "novo"
+STATUS_UPDATABLE = "atualizavel"
 STATUS_SAME = "igual"
 STATUS_CUSTOMIZED = "personalizado"
 STATUS_CONFLICT = "conflito"
@@ -81,6 +87,7 @@ STATUS_LEFT = "saiu_do_kit"
 STATUS_BLOCKED = "bloqueado"
 STATUSES = (
     STATUS_NEW,
+    STATUS_UPDATABLE,
     STATUS_SAME,
     STATUS_CUSTOMIZED,
     STATUS_CONFLICT,
@@ -94,10 +101,50 @@ ADAPTERS_FROM_RECORD = "registro"
 ADAPTERS_FROM_OPTION = "opcao"
 ADAPTERS_DEFAULT = "padrao"
 
+# O histórico do git do kit, que prova o arquivo intocado num projeto sem registro.
+HISTORY_UNUSED = "nao_consultado"
+HISTORY_OK = "disponivel"
+HISTORY_NO_GIT = "sem_git"
+HISTORY_SHALLOW = "raso"
+HISTORY_PARTIAL = "parcial"
+HISTORY_EMPTY = "sem_commit"
+HISTORY_FAILED = "falhou"
+HISTORY_TEXT = {
+    HISTORY_NO_GIT: "o kit não é um checkout git, como um kit baixado em zip, ou o git não respondeu",
+    HISTORY_SHALLOW: "o clone do kit é raso, com o histórico cortado",
+    HISTORY_PARTIAL: "o clone do kit é parcial, sem todos os arquivos das versões antigas",
+    HISTORY_EMPTY: "o kit ainda não tem commit",
+    HISTORY_FAILED: "o git não conseguiu ler o histórico do kit",
+}
+
 REMOVED_REASON = "o registro diz que o kit já instalou este arquivo, e o projeto o tirou; o instalador não o traz de volta"
 CUSTOMIZED_REASON = "o projeto mexeu, e o kit não mudou este arquivo desde a instalação; fica como está"
 CONFLICT_REASON = (
     "existe com conteúdo diferente e fica como está; compare com o arquivo do kit e decida no plano do integrar"
+)
+NO_RECORD_NEW_REASON = (
+    "sem registro, o instalador não sabe se o projeto apagou este arquivo de propósito; confira antes de aplicar"
+)
+UPDATABLE_BY_RECORD = "o projeto não mexeu, como prova o registro de instalação, e o kit tem versão nova"
+UPDATABLE_BY_HISTORY = (
+    "o projeto não mexeu, como prova uma versão que o kit já publicou, lida no histórico do kit, "
+    "e o kit tem versão nova"
+)
+MERGE_BY_HAND = "compare com o arquivo do kit e funda à mão pelo integrar, com a aprovação da pessoa"
+CONFLICT_ALTERED = (
+    f"o projeto mexeu: o conteúdo difere do que o registro diz que o kit instalou; o kit tem versão nova: {MERGE_BY_HAND}"
+)
+CONFLICT_UNPUBLISHED = (
+    "o registro diz um conteúdo que o kit nunca publicou neste caminho; na dúvida, fica como está; "
+    f"o kit tem versão nova: {MERGE_BY_HAND}"
+)
+CONFLICT_NOT_PUBLISHED = (
+    "sem registro, e o conteúdo não bate com nenhuma versão que o kit publicou: o projeto mexeu; "
+    f"o kit tem versão nova: {MERGE_BY_HAND}"
+)
+CONFLICT_NO_PROOF = (
+    "sem registro e sem o histórico do git do kit, não há como provar que o projeto não mexeu; "
+    f"fica como está: {MERGE_BY_HAND}"
 )
 
 SKIPPED_DIR_NAMES = frozenset({".git", "__pycache__"})
@@ -177,16 +224,23 @@ REPARSE_TAG_NAME_SURROGATE = 0x20000000
 EPILOG = f"""\
 Como funciona:
   Sem --aplicar, mostra o plano e não grava nada.
-  Com --aplicar, copia só os arquivos novos e grava o registro de instalação,
+  Com --aplicar, copia os arquivos novos e grava o registro de instalação,
   {RECORD_REL}, com o hash de cada arquivo que o kit instalou.
-  Nunca sobrescreve e nunca apaga. Não existe opção de forçar.
+  Nunca apaga. Não existe opção de forçar.
 
-  O instalador não atualiza um kit já instalado: um arquivo que já existe
-  nunca é trocado. Conflitos e fusões pendentes ficam para o processo
-  integrar, com a sua aprovação. AGENTS.md, CLAUDE.md, GEMINI.md, as
-  instruções do Copilot, as configurações das ferramentas e o .gitignore
-  do projeto nunca são sobrescritos. Um arquivo que o registro diz que o
-  kit instalou e que o projeto tirou não volta.
+  Sem --atualizar, o instalador não atualiza um kit já instalado: um arquivo
+  que já existe nunca é trocado. Com --atualizar, o --aplicar troca só os
+  arquivos que o projeto não mexeu e que mudaram no kit. O arquivo intocado
+  se prova pelo registro ou, num projeto sem registro, por uma versão que o
+  kit já publicou, lida no histórico do git do kit. Num kit sem histórico
+  (baixado em zip, ou clone raso), sem registro, o que difere fica como
+  conflito.
+
+  Conflitos e fusões pendentes ficam para o processo integrar, com a sua
+  aprovação. AGENTS.md, CLAUDE.md, GEMINI.md, as instruções do Copilot, as
+  configurações das ferramentas e o .gitignore do projeto nunca são
+  trocados. Um arquivo que o registro diz que o kit instalou e que o
+  projeto tirou não volta.
 
   Com registro, os adaptadores são os dele. Para mudar, liste com
   --adaptador todos os que o projeto deve ter e acrescente
@@ -195,11 +249,11 @@ Como funciona:
   A lista do que vai para o projeto fica em scripts/install-manifest.json.
 
 Códigos de saída:
-  0  sem conflito, bloqueio nem fusão pendente; no plano, pode haver arquivos novos a copiar
+  0  sem conflito, bloqueio nem fusão pendente; no plano, pode haver arquivos novos a copiar ou atualizáveis a trocar
   1  há conflito ou arquivo bloqueado, ou o registro não pôde ser gravado
   2  erro de uso, destino recusado ou registro de instalação ilegível; nada foi gravado
   3  sem conflito, mas com fusão pendente
-  130  interrompido com Ctrl-C; o resumo mostra o que já foi copiado
+  130  interrompido com Ctrl-C; o resumo mostra o que já foi copiado ou trocado
 """
 
 
@@ -257,7 +311,7 @@ class KitVersion:
         if self.commit is None:
             return "versão desconhecida"
         short = self.commit[:12]
-        if self.versao and self.versao != short:
+        if self.versao and not self.commit.startswith(self.versao):
             return f"{self.versao} ({short})"
         return short
 
@@ -287,12 +341,15 @@ class Plan:
     missing_adapters: list[str] = field(default_factory=list)
     record_written: bool = False
     record_error: str = ""
+    update: bool = False
+    history: str = HISTORY_UNUSED
 
     def counts(self) -> dict[str, int]:
         result = {status: 0 for status in STATUSES}
         for entry in self.entries:
             result[entry.status] += 1
         result["copiado"] = sum(1 for entry in self.entries if entry.copied and entry.status == STATUS_NEW)
+        result["trocado"] = sum(1 for entry in self.entries if entry.copied and entry.status == STATUS_UPDATABLE)
         return result
 
     @property
@@ -614,6 +671,93 @@ def kit_version(kit_root: Path, listing: str) -> KitVersion:
     if described is not None and _label_problem(described):
         described = None
     return KitVersion(described or None, commit)
+
+
+def history_state(kit_root: Path, listing: str) -> str:
+    """Diz se o histórico do git do kit está inteiro e pode provar uma versão publicada."""
+    if listing != LISTING_GIT:
+        return HISTORY_NO_GIT
+    shallow = _git_text(kit_root, "rev-parse", "--is-shallow-repository")
+    if shallow == "true":
+        return HISTORY_SHALLOW
+    if shallow != "false":
+        return HISTORY_FAILED
+    if _git_text(kit_root, "config", "--get", "extensions.partialClone"):
+        return HISTORY_PARTIAL
+    promisors = _git_text(kit_root, "config", "--get-regexp", r"^remote\..*\.promisor$")
+    if promisors and any(line.split()[-1].lower() == "true" for line in promisors.splitlines() if line.split()):
+        return HISTORY_PARTIAL
+    if _git_text(kit_root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}") is None:
+        return HISTORY_EMPTY
+    return HISTORY_OK
+
+
+def _blobs_by_path(raw_log: bytes, wanted: set[str]) -> dict[str, set[str]]:
+    """Lê a saída de git log --raw -z e junta, por caminho, os objetos de cada versão do arquivo."""
+    tokens = raw_log.split(b"\0")
+    found: dict[str, set[str]] = {}
+    index = 0
+    while index < len(tokens):
+        token = tokens[index].lstrip(b"\n")
+        index += 1
+        if not token.startswith(b":") or index >= len(tokens):
+            continue
+        parents = len(token) - len(token.lstrip(b":"))
+        fields = token[parents:].split(b" ")
+        modes = fields[: parents + 1]
+        objects = fields[parents + 1 : 2 * parents + 2]
+        path = tokens[index].decode("utf-8", errors="surrogateescape")
+        index += 1
+        if path not in wanted:
+            continue
+        for mode, object_id in zip(modes, objects):
+            # Só arquivos comuns (100644 e 100755); o objeto só de zeros é a falta do arquivo.
+            if mode.startswith(b"100") and object_id.strip(b"0"):
+                found.setdefault(path, set()).add(object_id.decode("ascii", errors="replace"))
+    return found
+
+
+def _blob_hashes(kit_root: Path, object_ids: list[str]) -> dict[str, str] | None:
+    """O hash do conteúdo de cada objeto, lido com git cat-file --batch."""
+    out = _git(kit_root, "cat-file", "--batch", data=("\n".join(object_ids) + "\n").encode("ascii"))
+    if out is None:
+        return None
+    hashes: dict[str, str] = {}
+    position = 0
+    for _ in object_ids:
+        end = out.find(b"\n", position)
+        if end < 0:
+            return None
+        header = out[position:end].split(b" ")
+        position = end + 1
+        if len(header) == 2 and header[1] == b"missing":
+            continue
+        if len(header) != 3 or not header[2].isdigit():
+            return None
+        size = int(header[2])
+        if header[1] == b"blob":
+            hashes[header[0].decode("ascii", errors="replace")] = content_hash(out[position : position + size])
+        position += size + 1
+    return hashes
+
+
+def kit_versions(kit_root: Path, paths: set[str]) -> dict[str, set[str]] | None:
+    """Para cada caminho, o hash de cada versão que o kit já publicou dele, no histórico do HEAD.
+
+    Só lê: git log e git cat-file, sem as travas opcionais, não regravam o
+    índice nem mudam nada no clone do kit. Devolve None se o git falhar.
+    """
+    raw_log = _git(
+        kit_root, "log", "-m", "--root", "--no-renames", "--raw", "--no-abbrev", "--format=", "-z", "--no-color", "HEAD"
+    )
+    if raw_log is None:
+        return None
+    blobs = _blobs_by_path(raw_log, paths)
+    object_ids = sorted({object_id for found in blobs.values() for object_id in found})
+    hashes = _blob_hashes(kit_root, object_ids) if object_ids else {}
+    if hashes is None:
+        return None
+    return {path: {hashes[o] for o in blobs.get(path, ()) if o in hashes} for path in paths}
 
 
 def _walk_files(root: Path) -> list[str]:
@@ -1177,14 +1321,58 @@ def _choose_adapters(plan: Plan, raw: list[str], replace: bool) -> None:
     plan.record_adapters = recorded
 
 
+def _prove_untouched(entry: Entry, recorded: str | None, published: set[str] | None) -> None:
+    """Decide se um arquivo diferente do kit é atualizável ou conflito.
+
+    Com o arquivo no registro, vale o registro, conferido com o histórico do kit
+    quando ele existe. Sem ele, vale uma versão que o kit já publicou. Na
+    dúvida, fica como conflito.
+    """
+    if recorded is not None:
+        if entry.found_hash != recorded:
+            entry.reason = CONFLICT_ALTERED
+        elif published is not None and recorded not in published:
+            entry.reason = CONFLICT_UNPUBLISHED
+        else:
+            entry.status, entry.reason = STATUS_UPDATABLE, UPDATABLE_BY_RECORD
+    elif published is None:
+        entry.reason = CONFLICT_NO_PROOF
+    elif entry.found_hash in published:
+        entry.status, entry.reason = STATUS_UPDATABLE, UPDATABLE_BY_HISTORY
+    else:
+        entry.reason = CONFLICT_NOT_PUBLISHED
+
+
+def _plan_update(plan: Plan) -> None:
+    plan.update = True
+    plan.history = history_state(plan.kit_root, plan.listing)
+    if plan.record is None:
+        for entry in plan.entries:
+            if entry.status == STATUS_NEW:
+                entry.reason = NO_RECORD_NEW_REASON
+    pending = [entry for entry in plan.entries if entry.status == STATUS_CONFLICT and entry.found_hash]
+    if not pending:
+        return
+    versions: dict[str, set[str]] | None = None
+    if plan.history == HISTORY_OK:
+        versions = kit_versions(plan.kit_root, {entry.path for entry in pending})
+        if versions is None:
+            plan.history = HISTORY_FAILED
+    recorded = plan.record.files if plan.record is not None else {}
+    for entry in pending:
+        published = versions.get(entry.path, set()) if versions is not None else None
+        _prove_untouched(entry, recorded.get(entry.path), published)
+
+
 def build_plan(
     kit_root: Path,
     dest_root: str | Path,
     adapters: list[str] | tuple[str, ...] = (),
     *,
     replace_adapters: bool = False,
+    update: bool = False,
 ) -> Plan:
-    """Monta o plano sem gravar nada."""
+    """Monta o plano sem gravar nada. Com update, prova o que o projeto não mexeu."""
     kit_root = Path(kit_root).resolve()
     manifest = load_manifest(kit_root)
     dest = check_destination(dest_root, kit_root)
@@ -1201,6 +1389,8 @@ def build_plan(
     plan.entries += _left_entries(plan, manifest)
     plan.entries.sort(key=lambda entry: entry.path)
     plan.kit_only = _kit_only_shown(scan.files, manifest)
+    if update:
+        _plan_update(plan)
     return plan
 
 
@@ -1383,15 +1573,61 @@ def _copy_new(plan: Plan, entry: Entry) -> None:
         entry.copied = True
 
 
-def apply_plan(plan: Plan) -> Plan:
-    """Copia só os arquivos novos do plano e grava o registro. Nunca sobrescreve e nunca apaga.
+def _replace_kit_file(plan: Plan, entry: Entry) -> None:
+    """Troca um arquivo atualizável pelo do kit, depois de conferir de novo os dois lados."""
+    parts = entry.path.split("/")
+    if any(is_git_name(part) for part in parts):
+        raise _Blocked("fica dentro de uma pasta .git")
+    src = plan.kit_root.joinpath(*parts)
+    if _is_link(src):
+        raise _Blocked("o arquivo do kit é um link simbólico")
+    try:
+        data = src.read_bytes()
+        mode = stat.S_IMODE(os.stat(src).st_mode)
+    except OSError as exc:
+        raise _Blocked(f"não foi possível ler o arquivo do kit: {_reason(exc)}") from exc
+    if content_hash(data) != entry.kit_hash:
+        raise _Blocked("o arquivo do kit mudou depois do plano; rode o plano de novo")
+    kind, reason = _inspect(plan.dest_root, entry.path, plan.kit_root)
+    if kind != "file":
+        detail = reason or "não é mais um arquivo"
+        raise _Blocked(f"o caminho mudou depois do plano e ficou como está ({detail})")
+    target = plan.dest_root.joinpath(*parts)
+    try:
+        found = _hash_regular(target)
+    except OSError as exc:
+        raise _Blocked(f"não foi possível ler o arquivo do projeto: {_reason(exc)}") from exc
+    if found != entry.found_hash:
+        raise _Blocked("o projeto mudou o arquivo depois do plano, e ele ficou como está")
+    _replace_atomically(data, target, mode)
 
-    Com Ctrl-C no meio da cópia, para e grava o registro do que já copiou.
+
+def _replace(plan: Plan, entry: Entry) -> None:
+    try:
+        _replace_kit_file(plan, entry)
+    except _Blocked as exc:
+        entry.status = STATUS_BLOCKED
+        entry.reason = str(exc)
+    except OSError as exc:
+        entry.status = STATUS_BLOCKED
+        entry.reason = f"falha ao gravar: {_reason(exc)}"
+    else:
+        entry.copied = True
+
+
+def apply_plan(plan: Plan) -> Plan:
+    """Copia os arquivos novos, troca os atualizáveis (com --atualizar) e grava o registro. Nunca apaga.
+
+    Com Ctrl-C no meio, para e grava o registro do que já copiou ou trocou.
     """
     try:
         for entry in plan.entries:
-            if entry.status == STATUS_NEW and not entry.copied:
+            if entry.copied:
+                continue
+            if entry.status == STATUS_NEW:
                 _copy_new(plan, entry)
+            elif entry.status == STATUS_UPDATABLE and plan.update:
+                _replace(plan, entry)
     except KeyboardInterrupt:
         plan.interrupted = True
     plan.applied = True
@@ -1440,13 +1676,41 @@ def _adapter_lines(plan: Plan) -> list[str]:
     return lines
 
 
+def _history_lines(plan: Plan) -> list[str]:
+    if not plan.update:
+        return []
+    if plan.history == HISTORY_OK:
+        return ["  Histórico do kit: disponível"]
+    text = HISTORY_TEXT.get(plan.history, HISTORY_TEXT[HISTORY_FAILED])
+    lines = [f"  Histórico do kit: indisponível ({text})"]
+    if plan.record is not None:
+        lines.append("    O registro vale como prova, mas não pode ser conferido com as versões que o kit publicou.")
+    unproven = [
+        entry
+        for entry in plan.entries
+        if entry.status == STATUS_CONFLICT and entry.found_hash and entry.reason == CONFLICT_NO_PROOF
+    ]
+    if unproven:
+        lines.extend(
+            [
+                "",
+                "Aviso: sem o histórico do kit e sem registro, não há como provar que um arquivo diferente",
+                f"  do kit está intocado. Ele fica como conflito ({len(unproven)} neste plano). Um clone",
+                "  completo do kit tem o histórico que prova as versões que o kit já publicou.",
+            ]
+        )
+    return lines
+
+
 def _header(plan: Plan) -> list[str]:
-    lines = ["Instalação do Symbiote-AI" if plan.applied else "Plano de instalação do Symbiote-AI"]
-    lines.append(f"  Kit: {plan.kit_root}")
-    lines.append(_version_line(plan))
-    lines.append(f"  Destino: {plan.dest_root}")
+    if plan.update:
+        title = "Atualização do Symbiote-AI" if plan.applied else "Plano de atualização do Symbiote-AI"
+    else:
+        title = "Instalação do Symbiote-AI" if plan.applied else "Plano de instalação do Symbiote-AI"
+    lines = [title, f"  Kit: {plan.kit_root}", _version_line(plan), f"  Destino: {plan.dest_root}"]
     lines.append(_record_line(plan))
     lines.extend(_adapter_lines(plan))
+    lines.extend(_history_lines(plan))
     if plan.listing == LISTING_FOLDERS:
         lines.extend(
             [
@@ -1463,12 +1727,56 @@ def _copy_sections(plan: Plan, lines: list[str], group) -> None:
     if plan.applied:
         copied = [entry for entry in group(STATUS_NEW) if entry.copied]
         _section(lines, f"Copiados ({len(copied)}):", "+", copied, reasons=False)
+        replaced = [entry for entry in group(STATUS_UPDATABLE) if entry.copied]
+        if plan.update:
+            _section(lines, f"Trocados pela versão nova do kit ({len(replaced)}):", "^", replaced, reasons=False)
         if plan.interrupted:
-            left = [entry for entry in group(STATUS_NEW) if not entry.copied]
-            _section(lines, f"Não copiados, por causa da interrupção ({len(left)}):", "-", left, reasons=False)
-    else:
-        new = group(STATUS_NEW)
+            left = [entry for entry in group(STATUS_NEW) + group(STATUS_UPDATABLE) if not entry.copied]
+            _section(
+                lines, f"Não copiados nem trocados, por causa da interrupção ({len(left)}):", "-", left, reasons=False
+            )
+        return
+    new = group(STATUS_NEW)
+    if plan.update:
         _section(lines, f"Novos ({len(new)}), copiados só com --aplicar:", "+", new, reasons=False)
+        if new and plan.record is None:
+            lines.append("  Sem registro, um arquivo que o projeto apagou de propósito também aparece como novo.")
+            lines.append("  Confira a lista antes de aplicar.")
+        updatable = group(STATUS_UPDATABLE)
+        _section(
+            lines,
+            f"Atualizáveis ({len(updatable)}), o projeto não mexeu e o kit mudou; trocados só com --aplicar:",
+            "^",
+            updatable,
+            reasons=True,
+        )
+        return
+    _section(lines, f"Novos ({len(new)}), copiados só com --aplicar:", "+", new, reasons=False)
+
+
+def _conflict_section(plan: Plan, lines: list[str], conflicts: list[Entry]) -> None:
+    if plan.update:
+        _section(
+            lines,
+            f"Conflitos ({len(conflicts)}), diferentes do arquivo do kit; ficam como estão:",
+            "!",
+            conflicts,
+            reasons=True,
+        )
+        if conflicts:
+            lines.append("  Compare cada um com o arquivo do kit e funda à mão pelo integrar, com a aprovação da pessoa.")
+        return
+    _section(
+        lines,
+        f"Conflitos ({len(conflicts)}), existem com conteúdo diferente e ficam como estão:",
+        "!",
+        conflicts,
+        reasons=False,
+    )
+    if conflicts:
+        lines.append("  Compare cada um com o arquivo do kit e decida no plano do integrar.")
+        lines.append("  Sem --atualizar, o instalador não troca arquivo que já existe. Num projeto que já tem o kit,")
+        lines.append("  o plano com --atualizar mostra quais o projeto não mexeu e podem ser trocados.")
 
 
 def _body(plan: Plan) -> list[str]:
@@ -1488,17 +1796,7 @@ def _body(plan: Plan) -> list[str]:
         customized,
         reasons=False,
     )
-    conflicts = group(STATUS_CONFLICT)
-    _section(
-        lines,
-        f"Conflitos ({len(conflicts)}), existem com conteúdo diferente e ficam como estão:",
-        "!",
-        conflicts,
-        reasons=False,
-    )
-    if conflicts:
-        lines.append("  Compare cada um com o arquivo do kit e decida no plano do integrar.")
-        lines.append("  O instalador não sobrescreve e não atualiza um kit já instalado.")
+    _conflict_section(plan, lines, group(STATUS_CONFLICT))
     merges = group(STATUS_MERGE)
     _section(
         lines,
@@ -1524,9 +1822,10 @@ def _body(plan: Plan) -> list[str]:
 
 def _summary(plan: Plan) -> str:
     counts = plan.counts()
-    first = f"copiados {counts['copiado']}" if plan.applied else f"novos {counts[STATUS_NEW]}"
-    parts = [
-        first,
+    parts = [f"copiados {counts['copiado']}" if plan.applied else f"novos {counts[STATUS_NEW]}"]
+    if plan.update:
+        parts.append(f"trocados {counts['trocado']}" if plan.applied else f"atualizáveis {counts[STATUS_UPDATABLE]}")
+    parts += [
         f"iguais {counts[STATUS_SAME]}",
         f"conflitos {counts[STATUS_CONFLICT]}",
         f"fusões pendentes {counts[STATUS_MERGE]}",
@@ -1537,7 +1836,7 @@ def _summary(plan: Plan) -> str:
         ("removidos pelo projeto", STATUS_REMOVED),
         ("saíram do kit", STATUS_LEFT),
     )
-    parts += [f"{label} {counts[status]}" for label, status in extras if counts[status]]
+    parts += [f"{label} {counts[status]}" for label, status in extras if plan.update or counts[status]]
     return f"Resumo: {', '.join(parts)}."
 
 
@@ -1553,18 +1852,31 @@ def _record_result(plan: Plan) -> str:
 
 def _closing(plan: Plan) -> list[str]:
     lines: list[str] = []
-    if plan.interrupted:
+    if plan.interrupted and plan.update:
+        lines.append(
+            "Interrompido com Ctrl-C: a atualização parou no meio, e cada arquivo copiado ou trocado está inteiro. "
+            "Rode de novo com --atualizar --aplicar para terminar; o que já foi feito aparece como igual."
+        )
+    elif plan.interrupted:
         lines.append(
             "Interrompido com Ctrl-C: a cópia parou no meio, e cada arquivo copiado está inteiro. "
             "Rode de novo com --aplicar para copiar o resto; o que já foi copiado aparece como igual."
         )
+    if not plan.applied and plan.update:
+        lines.append(
+            "Nada foi gravado. Para copiar os novos, trocar os atualizáveis e gravar o registro, "
+            "rode de novo com --atualizar --aplicar."
+        )
+        return lines
     if not plan.applied:
         lines.append(
             "Nada foi gravado. Para copiar só os arquivos novos e gravar o registro, rode de novo com --aplicar."
         )
         return lines
     lines.append(_record_result(plan))
-    if plan.record_written and plan.record is not None:
+    if plan.update:
+        lines.append("Só os arquivos atualizáveis foram trocados, e nenhum arquivo foi apagado.")
+    elif plan.record_written and plan.record is not None:
         lines.append("Fora o registro de instalação, nenhum arquivo que já existia foi alterado ou apagado.")
     else:
         lines.append("Nenhum arquivo que já existia foi alterado ou apagado.")
@@ -1603,7 +1915,8 @@ def render_json(plan: Plan) -> dict:
     return {
         "versao": 1,
         "modo": "aplicar" if plan.applied else "plano",
-        "operacao": "instalar",
+        "operacao": "atualizar" if plan.update else "instalar",
+        "historico_do_kit": plan.history,
         "kit": str(plan.kit_root),
         "kit_versao": plan.kit_version.as_json(),
         "destino": str(plan.dest_root),
@@ -1656,7 +1969,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--aplicar",
         action="store_true",
-        help="copia só os arquivos novos; nunca sobrescreve e nunca apaga",
+        help=(
+            "copia os arquivos novos, troca os atualizáveis quando há --atualizar e grava o registro; "
+            "nunca apaga"
+        ),
+    )
+    parser.add_argument(
+        "--atualizar",
+        action="store_true",
+        help=(
+            "modo de atualizar: mostra também os arquivos que o projeto não mexeu e que mudaram no kit, "
+            "que o --aplicar troca"
+        ),
     )
     parser.add_argument(
         "--adaptador",
@@ -1708,7 +2032,9 @@ def main(argv: list[str] | None = None, *, kit_root: Path | None = None) -> int:
         return _fail(f"uso inválido ({exc}); veja --help", _wants_json(argv))
     kit = Path(kit_root) if kit_root is not None else Path(__file__).resolve().parents[1]
     try:
-        plan = build_plan(kit, args.destino, args.adaptador, replace_adapters=args.trocar_adaptadores)
+        plan = build_plan(
+            kit, args.destino, args.adaptador, replace_adapters=args.trocar_adaptadores, update=args.atualizar
+        )
     except UsageError as exc:
         return _fail(str(exc), args.json)
     except RecordError as exc:
