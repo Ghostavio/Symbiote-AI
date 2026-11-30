@@ -30,7 +30,7 @@ Antes de qualquer produção de documentos, o orquestrador faz uma varredura do 
 1. Explorar arquitetura, padrões e convenções existentes (ver `docs/discovery.md`, modelo a preencher pelo projeto, como referência viva do codebase)
 2. Produzir `docs/discovery.md` específico da feature contendo:
    - Lista de arquivos essenciais com caminhos completos
-   - Trechos relevantes extraídos (rotas, sidebar, guards, services, componentes de referência)
+   - Trechos relevantes extraídos (ex.: pontos de entrada, rotas, serviços e um módulo de referência)
    - Padrões e convenções que devem ser seguidos
 3. Este documento é passado como referência para todos os subagentes subsequentes
 
@@ -40,7 +40,7 @@ Perguntas de clarificação uma a uma, propostas de abordagem com trade-offs, de
 
 ### 3.3 Design Técnico (subagente)
 
-Documento detalhado delegado a um subagente que lê spec + discovery + brainstorm. Cobre: estrutura de arquivos, entities, DTOs, mappers, gateways, use cases, facades, componentes, rotas, sidebar, mock server, testes.
+Documento detalhado delegado a um subagente que lê spec + discovery + brainstorm. Cobre o que se aplica ao projeto: estrutura de arquivos, modelos e contratos, camadas da arquitetura, pontos de entrada (rotas, telas, endpoints ou comandos), dados de exemplo e testes.
 
 ### 3.4 Plano de Implementação (subagente)
 
@@ -54,7 +54,7 @@ Ver seção 4 abaixo.
 
 Ajustes visuais e de UX feitos iterativamente com feedback do usuário. Usar **Playwright MCP** para validação visual antes de commitar ajustes CSS.
 
-> **Importante:** o esforço de polimento que transforma o protótipo em interface pronta para produção deve viver em uma **User Story separada** (US de produção), conforme definido no padrão de prototipação descrito em `processes/create-work-item.md` e em `docs/processo-work-items.md`.
+> Se o time separa o protótipo da entrega de produção em itens diferentes, registre o polimento conforme a convenção da referência do projeto.
 
 ---
 
@@ -89,18 +89,18 @@ Em outras ferramentas, usar o mecanismo equivalente (Cursor Background Agents, s
 
 Cada subagente recebe:
 
-1. **Task completa** — texto colado no prompt (não path para ler)
-2. **Contexto** — quais arquivos já existem, dependências disponíveis
-3. **Referências** — paths para `docs/discovery.md`, design técnico, `.claude/PROJECT_REFERENCE.md` e adaptadores ativos em `adapters/`
-4. **Regras** — convenções da stack documentadas em `.claude/PROJECT_REFERENCE.md` (e adaptadores acoplados), idioma do projeto (padrão pt-BR), sem `Co-Authored-By`
-5. **Commit** — mensagem no idioma configurado para o projeto (português brasileiro `pt-BR` por padrão na ausência de escolha)
+1. **Task completa:** texto colado no prompt (não path para ler)
+2. **Contexto:** quais arquivos já existem, dependências disponíveis
+3. **Referências:** paths para `docs/discovery.md`, design técnico, `.claude/PROJECT_REFERENCE.md` e adaptadores ativos em `adapters/`
+4. **Regras:** convenções da stack documentadas em `.claude/PROJECT_REFERENCE.md` (e adaptadores acoplados), idioma do projeto (padrão pt-BR) e a política de atribuição de autoria em commits. Essa política vem do campo **Commits** da referência do projeto, que prevalece sobre o `AGENTS.md` quando os dois divergem. Sem o campo preenchido, siga o `AGENTS.md`
+5. **Commit:** mensagem no idioma configurado para o projeto (português brasileiro `pt-BR` por padrão na ausência de escolha)
 
 ### 4.3 Agrupamento de Tasks
 
 Agrupar tasks relacionadas em um único subagente ao invés de muitos pequenos:
 
 - Reduz re-leitura de contexto (documentos de referência lidos uma vez)
-- Ex: "FASE 1 inteira" (~85 arquivos) em um subagente é mais eficiente que 8 separados
+- Ex.: uma fase inteira num único subagente costuma gastar menos contexto do que a mesma fase dividida em vários subagentes pequenos
 
 ### 4.4 Timetracking Automático via Diário
 
@@ -125,7 +125,7 @@ O orquestrador deve registrar **start time** e **end time** de cada fase diretam
    **Duração:** 2h 00min
    ```
 
-**Por que:** Reconstruir timetracking retroativamente a partir de commits é trabalhoso e impreciso. Registrar start/end no momento da execução elimina esse problema e alimenta diretamente o timetracking consolidado e os work items do Azure DevOps.
+**Por que:** Reconstruir timetracking retroativamente a partir de commits é trabalhoso e impreciso. Registrar start/end no momento da execução elimina esse problema e alimenta o registro de horas e o board configurados no projeto.
 
 **Para fases paralelas:** Registrar start de todas as fases antes de despachar, e end de cada uma conforme concluem.
 
@@ -154,7 +154,7 @@ Use o roteiro da skill na sessão atual ou envie-o a um reviewer autorizado.
 3. **Registrar end time** — consultar `git log -1 --format=%aI` para obter ISO 8601 com offset do último commit e atualizar o diário com end time + duração (ver seção 4.4)
 4. **Atualizar o diário de implementação** (`docs/diario-implementacao.md`) com resultados do review
 5. **Sincronizar Board** (ver seção 5.4)
-6. **Registrar horas no 7pace** (ver seção 5.5)
+6. **Registrar horas** nos provedores configurados, quando houver (ver seção 5.5)
 7. Prosseguir para a próxima fase
 
 ### 5.4 Sincronizar o board do projeto
@@ -170,33 +170,24 @@ Use o campo **Item no board** da especificação, quando preenchido. Para specs 
 
 Se o vínculo estiver indefinido e houver um board configurado, confirme se o time quer criar ou vincular um item. Para registrar horas, siga a configuração do provedor escolhido.
 
-### 5.5 Registrar horas no 7pace Timetracker
+### 5.5 Registrar horas
 
-Após atualizar o diário e o Board, registrar as horas no 7pace usando o script `scripts/sync-7pace.sh` (ou o wrapper opcional `.claude/integrations/timetracking/sync.sh`, para quem também registra no Clockify). Os timestamps vêm do diário (seção 4.4: start time registrado antes de despachar, end time via `git log`).
+Após atualizar o diário e o board, registre as horas pelo [`timesync`](../processes/timesync.md), nos provedores declarados na referência do projeto. Os timestamps vêm do diário (seção 4.4: start time registrado antes de despachar, end time via `git log`). O `timesync` traz o comando de cada provedor, o link para o setup das credenciais e as regras de jornada, rituais e tipos de atividade configuradas no projeto. Antes do envio real, mostre o resultado do `--dry-run` e confirme com o usuário. Sem provedor de horas, o registro fica só no diário.
 
-**Chamada:**
+Exemplo de lançamento de uma fase:
 
-```bash
-scripts/sync-7pace.sh \
-  --description "FASE X: [nome da fase]" \
-  --start "[start time ISO 8601 do diário]" \
-  --end "[end time ISO 8601 do git log]" \
-  --work-item-id [ID do work item no Azure DevOps] \
-  --activity-type "Desenvolvimento"
-```
+| Campo | Valor |
+| --- | --- |
+| Descrição | `FASE X: [nome da fase]` |
+| Início | start time ISO 8601 do diário |
+| Fim | end time ISO 8601 do `git log` |
+| Item vinculado | ID do item no board, quando o provedor vincula horas a itens |
+| Tipo de atividade | um dos tipos registrados na referência do projeto |
 
-**Activity types comuns no workflow:**
-- `Desenvolvimento` — fases de implementação de código
-- `Operação` — documentação, configuração, evidências
-- `Reunião` — reuniões com stakeholders
-- `Rituais Scrum` — dailies, planning, review, retro
-
-**Pré-requisito:** `SEVENPACE_API_TOKEN` e `SEVENPACE_BASE_URL` exportados no shell (skill `/setup-7pace`). O `.claude/integrations/timetracking/.env` ainda funciona, mas só como fallback legado.
-
-**Se o work item ainda não existe no Azure DevOps** (ex: seção 5.4 foi pulada), perguntar ao usuário:
-- (a) Criar o work item agora via Azure MCP (`mcp__azure-devops__wit_create_work_item({ project: "<AZURE_PROJECT>", ... })`)
-- (b) Informar o ID de um work item já criado manualmente
-- (c) Pular — registrar apenas no diário de implementação, sem enviar ao 7pace
+**Se o provedor exige um item vinculado e ele ainda não existe** (ex.: a seção 5.4 foi pulada), perguntar ao usuário:
+- (a) Criar o item agora pelo [create-work-item](../processes/create-work-item.md)
+- (b) Informar o ID de um item já criado manualmente
+- (c) Pular: registrar apenas no diário de implementação, sem enviar ao provedor
 
 ### 5.6 Regras Críticas
 
@@ -309,7 +300,7 @@ Trocar de sessão quando o contexto atingir ~80% de uso:
 | **SonarQube MCP (opcional)**| Análise complementar via `mcp__sonarqube__analyze_code_snippet` (requer Docker) quando o projeto já usa     |
 | **Mock server local**       | Dados mockados para desenvolvimento local (`<DEV_CMD>`), quando aplicável                                   |
 | **Tracker MCP**             | Criação/leitura/atualização de work items (ex.: Azure DevOps `mcp__azure-devops__wit_*` ou Jira via `setup-jira`) |
-| **Time tracking**           | Sincronização de horas via `scripts/sync-7pace.sh` (ou wrapper opcional `sync.sh` com Clockify)             |
+| **Registro de horas**       | `timesync`, com os provedores declarados no projeto (7pace, Clockify ou outro adaptador), quando houver     |
 
 ---
 
@@ -322,7 +313,7 @@ Antes de prosseguir para a próxima fase, verificar:
 - [ ] Issues que precisam de decisão do usuário resolvidos
 - [ ] Diário de implementação atualizado (com start time, end time e duração)
 - [ ] Board sincronizado conforme o fluxo do time, quando aplicável
-- [ ] Horas registradas no 7pace via `sync-7pace.sh`
+- [ ] Horas registradas nos provedores configurados (`timesync`), quando o projeto registrar horas
 - [ ] Testes unitários passando (todos, não só os novos)
 - [ ] Testes E2E passando (quando aplicável)
 - [ ] Push para o remote

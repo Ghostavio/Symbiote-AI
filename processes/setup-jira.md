@@ -74,4 +74,4 @@ Use ao adaptar `create-work-item`/`start-workflow` (ver `ai-tools-matrix.md` e `
 ## Próximos passos
 
 - Atualize a `ai-tools-matrix.md` (seção de tool-calls do tracker) com os nomes reais do MCP do Jira na sua ferramenta.
-- Rode `integrar` se ainda não rodou — ele troca `setup-azure-mcp`↔`setup-jira` e ajusta os fluxos automaticamente.
+- Rode `simbiose` se ainda não rodou. Ele troca `setup-azure-mcp` por `setup-jira` e ajusta os fluxos.

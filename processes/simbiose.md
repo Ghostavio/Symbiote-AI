@@ -74,7 +74,7 @@ Aplique [o procedimento de integração](integrar.md) ao projeto recém-criado, 
 1. Convenções: confirme lint/format/test configurados (o scaffolder normalmente já traz).
 2. (Opcional) Stub de CI apontando para `<TEST_CMD>`/`<LINT_CMD>`/`<BUILD_CMD>`.
 3. (Opcional) Crie o **épico/feature inicial** no tracker (skill `create-work-item`).
-4. `git add -A && git commit` com a mensagem inicial (sem `Co-Authored-By`).
+4. Rode `git status` e confira que nenhum `.env`, arquivo com token ou clone de terceiro aparece na lista. Depois, `git add -A && git commit` com a mensagem inicial (sem `Co-Authored-By`).
 
 ## Passo 6 — Próximos passos
 

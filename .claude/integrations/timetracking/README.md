@@ -1,6 +1,6 @@
 # Integração Clockify — Wrapper para timetracking duplo
 
-Integração **opcional** para quem precisa registrar horas no **Clockify** (ex.: uma consultoria que cobra por hora) simultaneamente ao **7pace** (timetracking principal do time). O wrapper `sync.sh` chama o `scripts/sync-7pace.sh` e o `sync-clockify.sh` local numa única invocação.
+Integração **opcional** para quem registra horas no **Clockify**, sozinho ou junto com o **7pace**. O wrapper `sync.sh` chama o `scripts/sync-7pace.sh` e o `sync-clockify.sh` local numa única invocação.
 
 > **Não commite o `.env`.** Cada dev preenche o seu com as próprias credenciais. O `.env` está fora do pacote por segurança. Use o `.env.example` desta pasta (as mesmas chaves da seção 2 abaixo) como base, ou exporte as variáveis no shell.
 

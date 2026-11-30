@@ -28,4 +28,4 @@
 - [ ] lint  · [ ] typecheck  · [ ] testes  · [ ] code review (`phase-code-review`)
 
 ## Modelo sugerido para o subagente
-<Sonnet (mecânico) | Opus (complexo/crítico) — ver Passo 1.5 do start-workflow>
+<modelo mais econômico (tarefa mecânica) | modelo mais capaz (tarefa complexa ou crítica), conforme o Passo 1.5 do start-workflow>
