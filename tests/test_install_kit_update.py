@@ -1331,6 +1331,48 @@ class KitAgainstRecordTests(TempCase):
         self.assertEqual(read_record(self.dest)["kit"], {"versao": None, "commit": None})
 
 
+class KitLocalChangesTests(TempCase):
+    """O kit com mudança que não foi para commit: o que vai para o projeto não é o que o kit publicou."""
+
+    def setUp(self):
+        super().setUp()
+        self.install()
+
+    def test_a_change_that_is_not_committed_is_reported_and_marked_in_the_record(self):
+        self.kit.write("docs/guia.md", b"rascunho local\n")
+        # Um arquivo novo só no índice também não foi publicado.
+        self.kit.write("docs/novo.md", b"novo no indice\n")
+        git(self.kit.root, "add", "docs/novo.md")
+        for extra in ((), ("--atualizar",)):
+            with self.subTest(modo=extra):
+                _, data, _ = run_json(str(self.dest), *extra, kit_root=self.kit.root)
+                self.assertEqual(data["kit_mudancas_locais"], ["docs/guia.md", "docs/novo.md"])
+                self.assertEqual(data["kit_versao"]["commit"], self.kit.head())
+                self.assertIn("com mudanças locais", data["kit_versao"]["versao"])
+                _, out, _ = run_cli(str(self.dest), *extra, kit_root=self.kit.root)
+                self.assertIn("mudança local que não foi para commit", out)
+                self.assertIn("docs/novo.md", out)
+        code, out, _ = run_cli(str(self.dest), "--atualizar", "--aplicar", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_OK, out)
+        record = read_record(self.dest)["kit"]
+        self.assertEqual(record["commit"], self.kit.head())
+        self.assertIn("com mudanças locais", record["versao"])
+
+    def test_a_clean_kit_has_no_local_change(self):
+        # Só o carimbo de tempo ou só o fim de linha, como num checkout com core.autocrlf, não contam.
+        later = (self.kit.root / "docs" / "extra.md").stat().st_mtime + 10
+        os.utime(self.kit.root / "docs" / "extra.md", (later, later))
+        self.kit.write("docs/guia.md", MINI_FILES["docs/guia.md"].replace(b"\n", b"\r\n"))
+        for extra in ((), ("--atualizar",)):
+            with self.subTest(modo=extra):
+                _, data, _ = run_json(str(self.dest), *extra, kit_root=self.kit.root)
+                self.assertEqual(data["kit_mudancas_locais"], [])
+                self.assertEqual(data["kit_versao"]["versao"], "v1")
+        kit = copy_without_git(self.kit.root, self.tmp / "kit-em-zip")
+        _, data, _ = run_json(str(self.dest), kit_root=kit)
+        self.assertEqual(data["kit_mudancas_locais"], [])
+
+
 class KitCloneIsReadOnlyTests(TempCase):
     def setUp(self):
         super().setUp()

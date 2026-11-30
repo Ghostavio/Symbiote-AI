@@ -188,6 +188,7 @@ GIT_READ_CONFIG = (
     "diff.relative=false",
 )
 GIT_TIMEOUT = 60
+LOCAL_CHANGES_MARK = ", com mudanças locais"
 EXEC_BITS = 0o111
 READ_BITS = 0o444
 GAINS_EXECUTION = "ganha a permissão de execução do arquivo do kit"
@@ -334,6 +335,15 @@ class KitVersion:
             return f"{self.versao} ({short})"
         return short
 
+    def with_local_changes(self) -> KitVersion:
+        """A mesma versão, marcada como modificada: o que vai para o projeto não é o que o commit publicou."""
+        if self.commit is None:
+            return self
+        versao = f"{self.versao or self.commit[:12]}{LOCAL_CHANGES_MARK}"
+        if _label_problem(versao):
+            versao = f"{self.commit[:12]}{LOCAL_CHANGES_MARK}"
+        return KitVersion(versao, self.commit)
+
 
 @dataclass
 class Record:
@@ -364,6 +374,7 @@ class Plan:
     update: bool = False
     history: str = HISTORY_UNUSED
     kit_relation: str = RELATION_UNUSED
+    kit_local_changes: list[str] = field(default_factory=list)
 
     def counts(self) -> dict[str, int]:
         result = {status: 0 for status in STATUSES}
@@ -802,6 +813,38 @@ def kit_versions(kit_root: Path, paths: set[str]) -> dict[str, set[str]] | None:
     if hashes is None:
         return None
     return {path: {hashes[o] for o in blobs.get(path, ()) if o in hashes} for path in paths}
+
+
+def _head_blobs(kit_root: Path) -> dict[str, str] | None:
+    """O objeto de cada arquivo comum no HEAD do kit, lido com git ls-tree."""
+    out = _git(kit_root, "ls-tree", "-r", "-z", "--full-tree", "HEAD")
+    if out is None:
+        return None
+    blobs: dict[str, str] = {}
+    for item in out.split(b"\0"):
+        meta, tab, path = item.partition(b"\t")
+        fields = meta.split(b" ")
+        if tab and len(fields) == 3 and fields[0].startswith(b"100") and fields[1] == b"blob":
+            blobs[path.decode("utf-8", errors="surrogateescape")] = fields[2].decode("ascii", errors="replace")
+    return blobs
+
+
+def kit_local_changes(kit_root: Path, kit_hashes: dict[str, str]) -> list[str] | None:
+    """Os arquivos do kit que diferem do HEAD: mudança local que não foi para commit.
+
+    Compara o hash do conteúdo, que não conta o fim de linha, com o do objeto
+    no HEAD. Só lê: git ls-tree e git cat-file. Não usa git status, git diff
+    nem git describe --dirty, que podem regravar o índice. Devolve None se o
+    git falhar.
+    """
+    blobs = _head_blobs(kit_root)
+    if blobs is None:
+        return None
+    objects = sorted({blobs[rel] for rel in kit_hashes if rel in blobs})
+    hashes = _blob_hashes(kit_root, objects) if objects else {}
+    if hashes is None:
+        return None
+    return sorted(rel for rel, digest in kit_hashes.items() if hashes.get(blobs.get(rel, "")) != digest)
 
 
 def _walk_files(root: Path) -> list[str]:
@@ -1486,6 +1529,11 @@ def build_plan(
     plan.kit_version = kit_version(kit_root, scan.listing)
     selected = [rel for rel in scan.files if _wanted(rel, manifest, plan.adapters)]
     plan.entries = [_plan_file(kit_root, dest, rel, manifest, record) for rel in selected]
+    if plan.kit_version.commit is not None:
+        changed = kit_local_changes(kit_root, {entry.path: entry.kit_hash for entry in plan.entries if entry.kit_hash})
+        if changed:
+            plan.kit_local_changes = changed
+            plan.kit_version = plan.kit_version.with_local_changes()
     plan.entries += _link_entries(scan, manifest, plan.adapters)
     planned = {entry.path for entry in plan.entries}
     plan.entries += _merge_only_entries(dest, kit_root, manifest, planned)
@@ -1872,6 +1920,21 @@ def _relation_lines(plan: Plan) -> list[str]:
     return []
 
 
+def _local_change_lines(plan: Plan) -> list[str]:
+    changed = plan.kit_local_changes
+    if not changed:
+        return []
+    shown = changed[:MAX_PROBLEMS_SHOWN]
+    names = ", ".join(shown) + (f" e mais {len(changed) - len(shown)}" if len(changed) > len(shown) else "")
+    return [
+        "",
+        f"Aviso: o kit tem mudança local que não foi para commit em {len(changed)} arquivo(s): {names}.",
+        "  O --aplicar grava no projeto a versão da pasta do kit, que o kit nunca publicou, e o registro",
+        "  marca a versão do kit como modificada. Para levar só o que o kit publicou, faça o commit no",
+        "  kit ou desfaça a mudança antes de aplicar.",
+    ]
+
+
 def _header(plan: Plan) -> list[str]:
     if plan.update:
         title = "Atualização do Symbiote-AI" if plan.applied else "Plano de atualização do Symbiote-AI"
@@ -1882,6 +1945,7 @@ def _header(plan: Plan) -> list[str]:
     lines.extend(_adapter_lines(plan))
     lines.extend(_history_lines(plan))
     lines.extend(_relation_lines(plan))
+    lines.extend(_local_change_lines(plan))
     if plan.listing == LISTING_FOLDERS:
         lines.extend(
             [
@@ -2093,6 +2157,7 @@ def render_json(plan: Plan) -> dict:
         "kit_frente_ao_registro": plan.kit_relation,
         "kit": str(plan.kit_root),
         "kit_versao": plan.kit_version.as_json(),
+        "kit_mudancas_locais": list(plan.kit_local_changes),
         "destino": str(plan.dest_root),
         "registro": _record_json(plan),
         "adaptadores": list(plan.adapters),

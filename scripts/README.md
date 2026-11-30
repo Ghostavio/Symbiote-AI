@@ -150,7 +150,7 @@ Com `--aplicar`, o instalador grava no projeto o `.symbiote-ai/instalacao.json`.
 Ele traz:
 
 - `formato`: o número de versão do formato, hoje 1;
-- `kit`: a versão (`git describe`) e o commit do kit que copiou ou trocou um arquivo pela última vez, ou `null` num kit fora do git; uma execução que não grava nenhum arquivo mantém o valor anterior;
+- `kit`: a versão (`git describe`) e o commit do kit que copiou ou trocou um arquivo pela última vez, ou `null` num kit fora do git; uma execução que não grava nenhum arquivo mantém o valor anterior. Quando um arquivo do kit que vai para o projeto tem mudança local que não foi para commit, a versão termina em `, com mudanças locais`, e o plano avisa e lista esses arquivos. O instalador descobre isso com `git ls-tree` e `git cat-file`, que só leem, sem contar o fim de linha;
 - `adaptadores`: os adaptadores escolhidos;
 - `arquivos`: cada caminho com o SHA-256 do conteúdo que o kit instalou. Num arquivo de texto, o fim de linha CRLF vale como LF, porque o git do projeto pode converter um no outro; um arquivo com byte nulo vale byte a byte.
 
@@ -219,7 +219,7 @@ O validador fica no kit porque confere a montagem do próprio kit. Num projeto q
 
 Personalizado, removido pelo projeto e saiu do kit não mudam o código: não pedem nada do instalador. O código não diz quantos arquivos faltam copiar ou trocar. Com `--json`, o `contagem.novo` e o `contagem.atualizavel` do plano dizem quantos o `--aplicar` copiaria e trocaria. O código 3 continua depois da fusão, porque o instalador não sabe se ela foi feita: num projeto com `.gitignore`, ou com um `AGENTS.md` diferente do kit, ele aparece sempre.
 
-Com `--json`, a saída traz também `operacao` (`instalar` ou `atualizar`), `historico_do_kit` (`disponivel`, `sem_git`, `raso`, `parcial`, `sem_commit`, `falhou` ou, sem `--atualizar`, `nao_consultado`), `kit_frente_ao_registro` (`mesmo_commit`, `mais_novo`, `mais_antigo_ou_outro_ramo`, `desconhecido` ou, sem `--atualizar` ou sem registro, `nao_consultado`), `kit_versao`, `registro`, `adaptadores_origem`, `adaptadores_fora_do_kit` e `adaptadores_no_projeto`, os adaptadores do kit que o projeto já tem. Cada arquivo traz `caminho`, `situacao`, `copiado` (verdadeiro também no atualizável trocado), `kit_traz` e `motivo`, e a `contagem` traz cada situação, `copiado` e `trocado`. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
+Com `--json`, a saída traz também `operacao` (`instalar` ou `atualizar`), `historico_do_kit` (`disponivel`, `sem_git`, `raso`, `parcial`, `sem_commit`, `falhou` ou, sem `--atualizar`, `nao_consultado`), `kit_frente_ao_registro` (`mesmo_commit`, `mais_novo`, `mais_antigo_ou_outro_ramo`, `desconhecido` ou, sem `--atualizar` ou sem registro, `nao_consultado`), `kit_versao`, `kit_mudancas_locais`, `registro`, `adaptadores_origem`, `adaptadores_fora_do_kit` e `adaptadores_no_projeto`, os adaptadores do kit que o projeto já tem. Cada arquivo traz `caminho`, `situacao`, `copiado` (verdadeiro também no atualizável trocado), `kit_traz` e `motivo`, e a `contagem` traz cada situação, `copiado` e `trocado`. Um erro de uso com `--json` também sai em JSON, com o campo `erro`.
 
 ## Checagem de escopo (`check-scope.py`)
 
