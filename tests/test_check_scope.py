@@ -221,9 +221,13 @@ class MatchTests(unittest.TestCase):
         self.assertTrue(checker.entry_matches("src/", "src"))
         self.assertFalse(checker.entry_matches("src/", "srcx/a.py"))
 
-    def test_existing_folder_without_slash_is_a_folder(self):
-        self.assertTrue(checker.entry_matches("src", "src/a.py", folders={"src"}))
-        self.assertFalse(checker.entry_matches("src", "src/a.py"))
+    def test_item_without_wildcard_covers_what_is_below_it_without_looking_at_the_disk(self):
+        # Arquivo e pasta não dividem o mesmo nome; a pasta pode ter sido apagada no ramo.
+        self.assertTrue(checker.entry_matches("src", "src/a.py"))
+        self.assertTrue(checker.entry_matches("src/velho", "src/velho/x/y.py"))
+        self.assertFalse(checker.entry_matches("src", "srcx/a.py"))
+        # Com curinga e sem barra no fim, o item cobre só o que ele mesmo casa.
+        self.assertFalse(checker.entry_matches("src/*", "src/x/a.py"))
 
     def test_star_does_not_cross_a_slash(self):
         self.assertTrue(checker.entry_matches("docs/*.md", "docs/a.md"))
@@ -362,6 +366,26 @@ class CheckTests(unittest.TestCase):
             )
             code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root))
             self.assertEqual(code, checker.EXIT_OK, out)
+
+    def test_a_folder_deleted_in_the_branch_and_listed_without_slash_covers_its_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = FakeRepo(Path(tmp) / "projeto")
+            repo.write("README.md", "projeto\n")
+            repo.write("src/velho/x.py", "x\n")
+            repo.write("src/velho/y.py", "y\n")
+            repo.commit("base")
+            repo.git("checkout", "-q", "-b", "feature")
+            repo.git("rm", "-r", "-q", "src/velho")
+            repo.commit("apaga a pasta velha")
+            self.assertFalse((repo.root / "src" / "velho").exists())
+            story = Path(tmp) / "story.md"
+            story.write_text("- **Arquivos a criar/editar:**\n  - `src/velho`\n", encoding="utf-8")
+            code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root), "--json")
+            data = json.loads(out)
+            self.assertEqual(data["mudados"], ["src/velho/x.py", "src/velho/y.py"])
+            self.assertEqual(data["fora_da_lista"], [])
+            self.assertEqual(data["nao_tocados"], [])
+            self.assertEqual(code, checker.EXIT_OK)
 
     def test_a_path_with_brackets_matches_itself(self):
         with tempfile.TemporaryDirectory() as tmp:

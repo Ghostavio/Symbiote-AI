@@ -202,15 +202,17 @@ def _match_parts(pattern: list[str], parts: list[str]) -> bool:
     return fnmatch.fnmatchcase(parts[0], head.replace("[", "[[]")) and _match_parts(rest, parts[1:])
 
 
-def entry_matches(entry: str, path: str, folders: frozenset[str] | set[str] = frozenset()) -> bool:
+def entry_matches(entry: str, path: str) -> bool:
     """Diz se o arquivo mudado (caminho a partir da raiz) é coberto pelo item da lista.
 
     Um item que termina em / é uma pasta e cobre a própria pasta (um submódulo,
-    por exemplo) e tudo dentro dela. Um item sem barra no fim e sem curinga
-    também é pasta quando está em folders. '*' não atravessa '/'; '**' cobre
-    qualquer número de pastas e, no fim, o que vier abaixo.
+    por exemplo) e tudo dentro dela. Um item sem curinga cobre o próprio
+    caminho e o que fica abaixo dele, sem olhar o disco: arquivo e pasta não
+    dividem o mesmo nome, e a pasta pode ter sido apagada no ramo. '*' não
+    atravessa '/'; '**' cobre qualquer número de pastas e, no fim, o que vier
+    abaixo.
     """
-    is_folder = entry.endswith("/") or (not has_wildcard(entry) and entry in folders)
+    is_folder = entry.endswith("/") or not has_wildcard(entry)
     pattern = entry.rstrip("/").split("/")
     parts = path.split("/")
     if is_folder:
@@ -330,19 +332,14 @@ def check(story: str, base: str, repo: str | Path = ".", *, uncommitted: bool = 
     result = Result(story, top, base, base_commit, uncommitted, scope, changed)
     if not result.list_found:
         return result
-    folders = {
-        entry
-        for entry in scope.entries
-        if not entry.endswith("/") and not has_wildcard(entry) and top.joinpath(*entry.split("/")).is_dir()
-    }
 
     def covered(path: str) -> bool:
-        return any(entry_matches(entry, path, folders) for entry in scope.entries)
+        return any(entry_matches(entry, path) for entry in scope.entries)
 
     result.in_list = [path for path in changed if covered(path)]
     result.outside = [path for path in changed if not covered(path)]
     result.untouched = [
-        entry for entry in scope.entries if not any(entry_matches(entry, path, folders) for path in changed)
+        entry for entry in scope.entries if not any(entry_matches(entry, path) for path in changed)
     ]
     return result
 
