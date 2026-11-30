@@ -212,8 +212,8 @@ EXEC_BITS = 0o111
 READ_BITS = 0o444
 GAINS_EXECUTION = "ganha a permissão de execução do arquivo do kit"
 LACKS_EXECUTION = (
-    "o arquivo do kit é executável e este não; o instalador não muda a permissão de um arquivo que já existe: "
-    "se ele precisa rodar, use chmod +x"
+    "o arquivo do kit é executável e este não; como o conteúdo é igual, o instalador não grava nada e não muda "
+    "a permissão: se ele precisa rodar, use chmod +x"
 )
 LISTING_GIT = "git"
 LISTING_FOLDERS = "pastas"
@@ -1899,7 +1899,7 @@ def _gains_execution(kit_root: Path, dest_root: Path, rel: str) -> bool:
 def _lacks_execution(kit_root: Path, dest_root: Path, rel: str) -> bool:
     """Diz se o arquivo do kit é executável e o do projeto, igual a ele, não é.
 
-    O instalador não muda a permissão de um arquivo que já existe: o plano só avisa.
+    Num arquivo igual, o instalador não grava nada nem muda a permissão: o plano só avisa.
     """
     modes = _modes(kit_root, dest_root, rel)
     if modes is None:

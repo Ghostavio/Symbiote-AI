@@ -1399,6 +1399,22 @@ class ExecutionBitOfEqualFilesTests(TempCase):
         self.assertEqual(files[self.TASK]["situacao"], installer.STATUS_SAME)
         self.assertEqual(files[self.TASK]["motivo"], "")
 
+    def test_in_the_same_plan_the_equal_warning_does_not_contradict_the_replacement(self):
+        # O atualizável ganha a execução na troca. O aviso do igual fala só do igual, que nada grava.
+        self.install()
+        self.kit.write(self.TASK, b"#!/bin/sh\necho v2\n")
+        self.kit.commit("v2 da tarefa")
+        (self.kit.root / "docs" / "extra.md").chmod(0o755)
+        (self.dest / self.TASK).chmod(0o644)
+        (self.dest / "docs" / "extra.md").chmod(0o644)
+        _, _, files = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root)
+        self.assertEqual(files[self.TASK]["situacao"], installer.STATUS_UPDATABLE)
+        self.assertIn(installer.GAINS_EXECUTION, files[self.TASK]["motivo"])
+        equal = files["docs/extra.md"]
+        self.assertEqual(equal["situacao"], installer.STATUS_SAME)
+        self.assertIn("o conteúdo é igual", equal["motivo"])
+        self.assertNotIn("de um arquivo que já existe", equal["motivo"])
+
 
 # Roda o instalador num processo próprio, com o kit de teste no lugar do kit do repositório.
 RUN_WITH_KIT = (
