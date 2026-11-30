@@ -4,8 +4,11 @@
 #
 # Equivalente Windows do setup-7pace.sh. Mesmos princípios:
 #   - Token nunca passa pela conversa com AI
-#   - Mantido em arquivo dedicado fora do $PROFILE pra não ser
-#     lido caso o $PROFILE seja aberto em IDE com AI
+#   - Mantido em arquivo dedicado fora do $PROFILE: abrir o $PROFILE
+#     num editor não mostra o token. O arquivo dedicado guarda o token
+#     em texto puro, e o valor fica em $env: na sessão do PowerShell e
+#     nos programas abertos dela, inclusive a ferramenta de IA.
+#     Ver processes/setup-7pace.md.
 #
 # Como rodar:
 #   .\scripts\setup-7pace.ps1
@@ -39,9 +42,10 @@ Write-Host "  PowerShell:  $($PSVersionTable.PSVersion)"
 Write-Host "  `$PROFILE:    $profilePath"
 Write-Host "  Token será gravado em: $secretFile (ACL restrita ao seu usuário)"
 Write-Host ''
-Write-Host 'Por que um arquivo separado? Se você abrir o $PROFILE em uma IDE'
-Write-Host "com AI, ela passa a ler o conteúdo. Mantendo o token em .7pace.ps1"
-Write-Host '(que você nunca abre), a chave fica fora desse contexto.'
+Write-Host 'Por que um arquivo separado? Abrir o $PROFILE num editor com IA'
+Write-Host 'não mostra o token. O .7pace.ps1 guarda o token em texto puro, e o'
+Write-Host 'valor fica em $env: para os programas abertos deste PowerShell,'
+Write-Host 'inclusive a ferramenta de IA. Não peça a ela que abra o arquivo.'
 Write-Host ''
 
 # --- Pedir token (SecureString → texto, sem ficar no histórico) ---

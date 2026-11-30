@@ -72,7 +72,7 @@ Respeite como cada provedor representa vínculo com o tracker:
 
 Use os tipos de atividade registrados na referência do projeto. No 7pace, os nomes aceitos por `--activity-type` ficam no bloco de Activity Type IDs de `scripts/sync-7pace.sh` e precisam ser mapeados para os IDs do seu tenant (`<7PACE_ACTIVITY_ID_*>`). Um nome fora dessa lista cai no ID de `Desenvolvimento`, sem aviso. O adaptador do Clockify envia todos os lançamentos como faturáveis (`billable: true`). Se um tipo de atividade do projeto não estiver nessa lista, ou se o projeto não faturar essas horas, avise o usuário e não sincronize até o adaptador ser ajustado. Ajustar o adaptador muda um script: faça isso só a pedido do usuário, fora da sincronização.
 
-### 6. Segredos fora do contexto da IA
+### 6. Segredos fora da conversa com a IA
 
 Nunca peça nem cole tokens no chat. Use variáveis de ambiente carregadas via Keychain / 1Password / Bitwarden / arquivo local ignorado pelo git (ver instruções de setup de cada provedor).
 

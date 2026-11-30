@@ -303,7 +303,7 @@ Opcional: o hook que bloqueia a leitura de arquivos com segredos não vem no kit
 
 #### 5.4 Registro de horas
 
-- **7pace:** Seguir o fluxo da skill `setup-7pace` (gerar token, guardar o token fora do contexto da IA e exportar `SEVENPACE_API_TOKEN` e `SEVENPACE_BASE_URL`, testar criação/deleção de worklog).
+- **7pace:** Seguir o fluxo da skill `setup-7pace` (gerar token, guardar o token sem passar pela conversa com a IA e exportar `SEVENPACE_API_TOKEN` e `SEVENPACE_BASE_URL`, testar criação/deleção de worklog).
 - **Clockify:** siga a [integração Clockify](../.claude/integrations/timetracking/README.md).
 - **7pace e Clockify:** faça os dois itens acima. O wrapper da integração Clockify registra nos dois provedores.
 - **Outro provedor:** confira se o adaptador do projeto existe. Se não existir, registre a pendência no resumo e aponte a Receita B do [guia de expansão](../GUIA-DE-EXPANSAO.md).

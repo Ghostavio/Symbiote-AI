@@ -2,3 +2,5 @@
 .env.*
 !.env.example
 .DS_Store
+# Servidor MCP do Clockify clonado dentro do projeto (o guia manda clonar fora)
+.claude/integrations/clockify-mcp/

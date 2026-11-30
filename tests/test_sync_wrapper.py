@@ -26,6 +26,8 @@ class SyncWrapperTests(unittest.TestCase):
             curl = root / "curl"
             curl.write_text(
                 """#!/bin/bash
+# Os scripts entregam o cabeçalho com o token pela entrada padrão (-H @-)
+cat >/dev/null
 while [[ $# -gt 1 ]]; do
   if [[ "$1" == "-d" ]]; then body="$2"; shift; fi
   shift
@@ -59,6 +61,7 @@ esac
                     "SEVENPACE_API_TOKEN": "synthetic",
                     "SEVENPACE_BASE_URL": "https://synthetic.invalid",
                 },
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 timeout=10,

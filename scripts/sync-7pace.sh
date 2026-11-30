@@ -18,9 +18,12 @@
 # AUTH (em ordem de preferência):
 #   1. Variáveis de ambiente já exportadas no shell:
 #        SEVENPACE_API_TOKEN, SEVENPACE_BASE_URL (recomendado).
-#      Token NUNCA passa pelo AI/scripts intermediários.
+#      O token não passa pela conversa com a IA, e o script o entrega
+#      ao curl pela entrada padrão, fora dos argumentos do curl, que
+#      são o que o ps lista. A variável continua no ambiente da sessão,
+#      que a ferramenta de IA herda. Ver processes/setup-7pace.md.
 #      Setup via skill `setup-7pace` que oferece macOS Keychain,
-#      1Password, Bitwarden ou direto em ~/.zshrc.
+#      1Password, Bitwarden ou arquivo ~/.7pace.
 #
 #   2. (Legacy) Arquivo .claude/integrations/timetracking/.env
 #      Mantido pra retrocompat — recomendado migrar pra opção 1.
@@ -72,7 +75,7 @@ START_UTC=$(INTERVAL_JSON="$INTERVAL" python3 -c 'import json, os; print(json.lo
 
 # --- Activity Type IDs ---
 # Os IDs abaixo são específicos do SEU tenant 7pace. Obtenha-os via API:
-#   curl -s -H "Authorization: Bearer $SEVENPACE_API_TOKEN" \
+#   printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | curl -s -H @- \
 #     "$SEVENPACE_BASE_URL/api/rest/activityTypes?api-version=3.2" | python3 -m json.tool
 # Em seguida, substitua os placeholders abaixo. Os nomes são exemplos comuns —
 # ajuste à taxonomia de atividades do seu time.
@@ -109,7 +112,7 @@ if ! $DRY_RUN; then
   if [[ -z "${SEVENPACE_API_TOKEN:-}" ]]; then
     echo "[7pace] ERRO — SEVENPACE_API_TOKEN não configurado." >&2
     echo "  Recomendado: rode a skill /setup-7pace que oferece macOS Keychain," >&2
-    echo "  1Password, Bitwarden ou export direto em ~/.zshrc (token nunca passa pelo AI)." >&2
+    echo "  1Password, Bitwarden ou arquivo ~/.7pace (o token não passa pela conversa)." >&2
     echo "  Alternativa rápida (não-segura): export SEVENPACE_API_TOKEN='seu-token'." >&2
     exit 1
   fi
@@ -135,9 +138,12 @@ if $DRY_RUN; then
   echo "[7pace] DRY RUN — POST /api/rest/workLogs?api-version=3.2"
   echo "$BODY" | python3 -m json.tool
 else
-  RESPONSE=$(curl -s -w "\n%{http_code}" \
+  # O cabeçalho com o token vai pela entrada padrão (-H @-), e não como
+  # argumento: assim ele não aparece nos argumentos do curl, que são o
+  # que o ps lista. O token continua no ambiente do processo.
+  RESPONSE=$(printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | curl -s -w "\n%{http_code}" \
     -X POST \
-    -H "Authorization: Bearer $SEVENPACE_API_TOKEN" \
+    -H @- \
     -H "Content-Type: application/json" \
     -d "$BODY" \
     "$SEVENPACE_BASE_URL/api/rest/workLogs?api-version=3.2")
