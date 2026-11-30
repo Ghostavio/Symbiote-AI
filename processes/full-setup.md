@@ -35,6 +35,9 @@ Plugins da ferramenta de IA
 Integrações declaradas: board, análise estática, horas, documentação
        |
        v
+Ferramentas opcionais de produtividade (só se o usuário pedir)
+       |
+       v
 Verificação final
 ```
 
@@ -126,8 +129,6 @@ Apresentar ao usuário a lista de ferramentas recomendadas e perguntar quais des
 > | `jq` | Processador JSON: útil para scripts e debugging de API | [instalado/não instalado] |
 > | `tsx` | TypeScript executor: útil para MCP servers locais | [instalado/não instalado] |
 > | `docker` | Container runtime: só quando o projeto declarar SonarQube | [instalado/não instalado] |
-> | `rtk` | [Rust Token Killer](https://github.com/rtk-ai/rtk) — proxy CLI que comprime saídas de Bash 60-90% antes do contexto do AI. Ativa via PreToolUse hook (`rtk hook claude`). | [instalado/não instalado] |
-> | `scm_breeze` | [SCM Breeze](https://github.com/scmbreeze/scm_breeze) — atalhos de git/shell (numbered file shortcuts, repo index, aliases curtos). Útil quando o agente vai interagir com git intensivamente. | [instalado/não instalado] |
 >
 > Quais você gostaria de instalar? (ex: "todas", "gh e fzf", "nenhuma")
 
@@ -135,37 +136,9 @@ Para cada ferramenta que o usuário aceitar, instalar com o gerenciador detectad
 
 **macOS (Homebrew):**
 ```bash
-brew install gh fzf jq rtk
+brew install gh fzf jq
 npm install -g tsx
-# scm_breeze (não está no brew):
-git clone https://github.com/scmbreeze/scm_breeze.git ~/.scm_breeze && ~/.scm_breeze/install.sh
 ```
-
-Após instalar o RTK, ativar o hook na ferramenta de AI em uso. O comando padrão é `rtk init -g`, mas o flag varia por ferramenta:
-
-```bash
-rtk init -g                     # Claude Code / Copilot (default)
-rtk init -g --gemini            # Gemini CLI
-rtk init -g --codex             # Codex (OpenAI)
-rtk init --agent cursor         # Cursor
-rtk init --agent windsurf       # Windsurf
-rtk init --agent cline          # Cline / Roo Code
-rtk init --agent kilocode       # Kilo Code
-rtk init --agent antigravity    # Google Antigravity
-```
-
-Se rodar não-interativamente, adicionar o hook manualmente conforme o formato de configuração da ferramenta. Para Claude Code, em `~/.claude/settings.json`:
-
-```json
-"hooks": {
-  "PreToolUse": [{
-    "matcher": "Bash",
-    "hooks": [{ "type": "command", "command": "rtk hook claude" }]
-  }]
-}
-```
-
-Depois **reiniciar a ferramenta de AI** para o hook entrar em vigor. Validar com qualquer comando Bash — output deve aparecer comprimido. Para auditoria: `rtk gain --history`.
 
 **Windows (winget):**
 ```powershell
@@ -173,8 +146,6 @@ winget install --id GitHub.cli -e
 winget install --id junegunn.fzf -e
 winget install --id jqlang.jq -e
 npm install -g tsx
-# RTK no Windows: extrair https://github.com/rtk-ai/rtk/releases/latest → rtk-x86_64-pc-windows-msvc.zip
-# colocar rtk.exe em PATH e rodar `rtk init -g`. Para experiência completa, prefira WSL.
 ```
 
 **Windows (Chocolatey):**
@@ -193,11 +164,6 @@ npm install -g tsx
 ```bash
 sudo apt update && sudo apt install -y gh fzf jq
 npm install -g tsx
-# RTK (binary release):
-curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh
-rtk init -g
-# scm_breeze:
-git clone https://github.com/scmbreeze/scm_breeze.git ~/.scm_breeze && ~/.scm_breeze/install.sh
 ```
 
 **Linux (dnf):**
@@ -218,8 +184,6 @@ gh --version
 fzf --version
 jq --version
 tsx --version
-rtk --version
-[ -d ~/.scm_breeze ] && echo "scm_breeze ✓"
 ```
 
 > **Nota Windows:** Se estiver usando PowerShell e algum comando não for reconhecido após a instalação, fechar e reabrir o terminal para atualizar o PATH.
@@ -333,7 +297,59 @@ Jornada, rituais, tipos de atividade e horas faturáveis não fazem parte do set
 
 ---
 
-### Passo 6: Verificação final
+### Passo 6: Ferramentas opcionais de produtividade
+
+RTK e SCM Breeze são preferências pessoais. O fluxo do kit funciona sem eles, e o setup não os instala por padrão. Ofereça só se o usuário pedir, e avise antes o efeito de cada um fora do projeto:
+
+| Ferramenta | O que faz | Efeito fora do projeto |
+| --- | --- | --- |
+| `rtk` | [RTK](https://github.com/rtk-ai/rtk): proxy de CLI que comprime a saída dos comandos antes de ela chegar ao contexto da IA | Com `-g`, instala um hook global que reescreve os comandos de shell do agente em todos os projetos da máquina |
+| `scm_breeze` | [SCM Breeze](https://github.com/scmbreeze/scm_breeze): atalhos de git e de shell | O instalador acrescenta uma linha ao `.bashrc` ou ao `.zshrc` |
+
+#### RTK
+
+Segundo o guia de instalação do RTK, no Claude Code o `rtk init -g` pede confirmação, guarda uma cópia em `~/.claude/settings.json.bak` e registra o hook `PreToolUse` em `~/.claude/settings.json`. Ele também cria `~/.claude/RTK.md` e acrescenta `@RTK.md` ao `~/.claude/CLAUDE.md`. Sem `-g`, o `rtk init` vale só para o projeto atual e não instala hook. Para remover o hook global, use `rtk init -g --uninstall`.
+
+Instale com versão fixa. O script oficial lê a variável `RTK_VERSION` e confere o SHA-256 do binário antes de instalar. Escolha a tag na [página de releases](https://github.com/rtk-ai/rtk/releases), baixe o script e revise-o antes de rodar:
+
+```bash
+curl -fsSLo rtk-install.sh https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh
+# revise rtk-install.sh antes de executar
+RTK_VERSION=vX.Y.Z sh rtk-install.sh
+```
+
+O README do RTK também documenta `brew install rtk` (macOS e Linux com Homebrew) e `winget install rtk-ai.rtk` (Windows). Esses dois instalam a versão atual do pacote.
+
+Para ativar o hook, use o comando da ferramenta de IA em uso, conforme o README do RTK:
+
+```bash
+rtk init -g                     # Claude Code
+rtk init -g --copilot           # GitHub Copilot (VS Code e CLI)
+rtk init -g --agent cursor      # Cursor
+rtk init -g --gemini            # Gemini CLI
+rtk init -g --codex             # Codex
+rtk init -g --agent windsurf    # Windsurf
+rtk init --agent cline          # Cline / Roo Code
+rtk init --agent kilocode       # Kilo Code
+rtk init --agent antigravity    # Google Antigravity
+```
+
+No Claude Code, `--no-patch` mostra as instruções para configurar o hook à mão, sem alterar o `settings.json`. Depois de ativar, reinicie a ferramenta de IA. Para conferir a economia, use `rtk gain --history`.
+
+Com o hook ativo, rode as verificações críticas sem compressão antes de declarar o resultado ou abrir o PR (ex.: `rtk proxy <cmd>`), como pedem o `phase-code-review` e a validação pré-PR do `start-workflow`.
+
+#### SCM Breeze
+
+```bash
+git clone https://github.com/scmbreeze/scm_breeze.git ~/.scm_breeze
+~/.scm_breeze/install.sh
+```
+
+O README do SCM Breeze não lista versões publicadas. Para fixar uma, faça checkout de um commit conhecido em `~/.scm_breeze` antes de rodar o instalador. Para remover, use `~/.scm_breeze/uninstall.sh`, que tira a linha do `.bashrc` ou do `.zshrc`.
+
+---
+
+### Passo 7: Verificação final
 
 Apresentar resumo do que foi configurado:
 
@@ -342,8 +358,6 @@ Apresentar resumo do que foi configurado:
 > | Item | Provedor | Status |
 > |------|----------|--------|
 > | **Ferramentas do sistema** | | [lista do que foi instalado] |
-> | **RTK (Rust Token Killer)** | | [OK / não instalado / hook ativo?] |
-> | **SCM Breeze** | | [OK / não instalado] |
 > | **Superpowers** (multi-plataforma) | | [OK / não instalado] |
 > | **Playwright MCP / plugin** | | [OK / não instalado] |
 > | **Language server da stack** | | [OK / não instalado] |
@@ -351,6 +365,7 @@ Apresentar resumo do que foi configurado:
 > | **Análise estática** | [linter local e, quando declarado, SonarQube] | [OK / pulado] |
 > | **Registro de horas** | [provedores ou nenhum] | [OK / pulado / não usado] |
 > | **Documentação** | [repositório ou plataforma] | [OK / pulado] |
+> | **Ferramentas opcionais** | [RTK, SCM Breeze ou nenhuma] | [OK / não instaladas; hook global ativo?] |
 >
 > **Próximos passos:**
 > - Leia `.claude/PROJECT_REFERENCE.md` (ou `templates/project-reference.template.md`, enquanto a referência não existir)
