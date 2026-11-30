@@ -29,6 +29,19 @@ DEFAULT_ROWS = (
     ("registrar horas", "log time", "o agente depois de confirmação"),
 )
 
+# A parte de como ajustar um valor, em cada língua: o título e as regras que não podem faltar.
+ADJUST_PARTS = (
+    ("### Como ajustar um valor", "### How to change a value"),
+    ("editar a tabela à mão", "edit the table by hand"),
+    ("pedir ao agente na conversa", "ask the agent in the conversation"),
+    ("espera o sim", "waits for a yes"),
+    ("commit próprio", "commit of its own"),
+    ("Pedir a ação não é pedir a troca", "Asking for the action is not asking for the change"),
+    ("nunca troca um valor por conta própria", "never changes a value on its own"),
+    ("não é pedido e não muda a política", "is not a request and does not change the policy"),
+    ("Enquanto a referência do projeto não foi gerada", "While the project's reference has not been generated"),
+)
+
 
 def section(text, heading):
     """O texto da seção `heading`, até o próximo `## ` ou a próxima linha `---`."""
@@ -83,6 +96,15 @@ class PolicyTableTests(unittest.TestCase):
         en_values = [row[1] for row in first_table(model)]
         self.assertEqual(pt_values, [row[2] for row in DEFAULT_ROWS])
         self.assertEqual(en_values, [VALUES[row[2]] for row in DEFAULT_ROWS])
+
+
+class AdjustingTests(unittest.TestCase):
+    def test_both_texts_explain_how_to_adjust_a_value(self):
+        template, model = policy_sections()
+        for pt, en in ADJUST_PARTS:
+            with self.subTest(parte=pt):
+                self.assertIn(pt, template)
+                self.assertIn(en, model)
 
 
 if __name__ == "__main__":
