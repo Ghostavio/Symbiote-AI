@@ -1,4 +1,4 @@
-# GitHub Copilot Instructions — o projeto
+# GitHub Copilot Instructions - <PROJECT_NAME>
 
 This repository supports AI-assisted development across multiple tools. The processes below are **tool-neutral** and live as canonical markdown in `processes/`. See `ai-tools-matrix.md` for cross-tool conventions.
 
@@ -7,7 +7,7 @@ This repository supports AI-assisted development across multiple tools. The proc
 - **Project:** `<PROJECT_NAME>` — stack, arquitetura e comandos definidos pela skill `simbiose` e documentados em `.claude/PROJECT_REFERENCE.md`
 - **Repository:** `<ORG>/<PROJECT_KEY>`
 - **Tracker:** Azure DevOps nos exemplos; para Jira use `setup-jira`
-- **Architecture overview:** `templates/project-reference.template.md`
+- **Architecture overview:** `.claude/PROJECT_REFERENCE.md` (preenchido pela skill `simbiose` a partir de `templates/project-reference.template.md`)
 - **Codebase snapshot for discovery:** `docs/discovery.md` (template to fill in)
 - **Workflow with AI:** `docs/workflow.md`
 - **E2E testing conventions:** `docs/e2e.md`

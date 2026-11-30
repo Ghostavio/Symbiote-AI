@@ -1,4 +1,4 @@
-# AI Agent Instructions — o projeto
+# AI Agent Instructions - <PROJECT_NAME>
 
 This repository supports AI-assisted development across multiple tools (Claude Code, Cursor, Codex, Antigravity, VSCode + Copilot). The processes below are **tool-neutral** and live as canonical markdown in `processes/`. Each AI tool has thin wrappers that point to these canonicals — see `ai-tools-matrix.md` for how each tool discovers and invokes them.
 
@@ -23,7 +23,7 @@ This repository supports AI-assisted development across multiple tools (Claude C
 - **Project:** `<PROJECT_NAME>` — stack, arquitetura e comandos definidos pela skill `simbiose` e documentados em `.claude/PROJECT_REFERENCE.md`
 - **Repository:** `<ORG>/<PROJECT_KEY>`
 - **Tracker:** Azure DevOps por padrão nos exemplos; para Jira use `setup-jira` (os exemplos `mcp__azure-devops__*` viram chamadas do MCP Atlassian/Jira)
-- **Architecture overview:** `templates/project-reference.template.md`
+- **Architecture overview:** `.claude/PROJECT_REFERENCE.md` (preenchido pela skill `simbiose` a partir de `templates/project-reference.template.md`)
 - **Codebase snapshot for discovery:** `docs/discovery.md` (template to fill in)
 - **Workflow with AI:** `docs/workflow.md`
 - **E2E testing conventions:** `docs/e2e.md`
@@ -63,7 +63,8 @@ When the user requests one of these by name (e.g., "rode o `phase-code-review`")
 
 Quando os canonicais em `processes/` mudam, esta `AGENTS.md` continua atual automaticamente — só os links são fixos, o conteúdo dos processos é lido em tempo real.
 
-Quando um novo processo é adicionado, atualizar:
+Quando um novo processo é adicionado, atualizar (Receita F do `GUIA-DE-EXPANSAO.md`):
 1. Criar canonical em `processes/<name>.md`
-2. Adicionar wrappers correspondentes em `.claude/skills/<name>/SKILL.md` e `.cursor/rules/<name>.mdc`
+2. Adicionar wrappers correspondentes em `.agents/skills/<name>/SKILL.md`, `.claude/skills/<name>/SKILL.md` e `.cursor/rules/<name>.mdc`
 3. Adicionar nova linha à tabela acima neste arquivo e em `.github/copilot-instructions.md`
+4. Se o processo usa um MCP, documentar os tool-calls em `ai-tools-matrix.md`
