@@ -12,7 +12,7 @@ Esta skill **especializa o kit genérico** para o projeto onde ele foi solto. O 
 ## Modo de operação: interativo (detectar → plano → aplicar)
 
 <HARD-GATE>
-NUNCA reescreva arquivos sem antes apresentar o PLANO e obter confirmação explícita do usuário. Trabalhe em um repositório com git limpo (ou faça um commit antes, com a confirmação do usuário) — o git é a rede de segurança para revisar/reverter o diff.
+NUNCA reescreva arquivos sem antes apresentar o PLANO e obter confirmação explícita do usuário. Trabalhe em um repositório com git limpo (ou faça um commit antes, conforme a política de automação; no padrão do kit, com a confirmação do usuário) — o git é a rede de segurança para revisar/reverter o diff.
 </HARD-GATE>
 
 ## Passo 1 — Detectar o contexto do projeto

@@ -308,7 +308,7 @@ Identifique os comandos disponíveis na documentação, configuração ou CI do 
 
 ### G.5 — Concluir
 
-Resuma a mudança, as verificações executadas e eventuais limitações. Atualize o tracker ou registre horas quando a integração estiver configurada e a entrega pedir isso, dentro da política de automação. Para horas, confirme o `--dry-run` com o usuário antes do envio real, como no Passo 3. Se a entrega incluir um PR, rode a [validação pré-PR](#validação-pré-pr).
+Resuma a mudança, as verificações executadas e eventuais limitações. Atualize o tracker ou registre horas quando a integração estiver configurada e a entrega pedir isso, dentro da política de automação. Para horas, siga a política como no Passo 3. Se a entrega incluir um PR, rode a [validação pré-PR](#validação-pré-pr).
 
 ---
 
@@ -365,5 +365,5 @@ Depois da validação, push e abertura do PR ou MR seguem a política de automa�
 Para encerrar o Express, siga o passo G.5. Nos demais fluxos, use os passos abaixo conforme as integrações da sessão.
 
 1. **Registrar end time da sessão** — `git log -1 --format=%aI` para obter ISO 8601 com offset e marcar o final no diário
-2. **Verificar entregas pendentes**: se alguma entrega não foi sincronizada com o board ou com os provedores de horas configurados, sincronizar agora, dentro da política de automação. Para horas, mostre o `--dry-run` e confirme com o usuário antes do envio real
+2. **Verificar entregas pendentes**: se alguma entrega não foi sincronizada com o board ou com os provedores de horas configurados, sincronizar agora, dentro da política de automação. Para horas, siga a política como no Passo 3
 3. **Atualizar diário** com resumo (total de entregas, duração, observações)

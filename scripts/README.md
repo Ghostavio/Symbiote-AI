@@ -91,7 +91,7 @@ O orquestrador chama este script durante o workflow de implementação (seções
 
 1. Antes de despachar subagente → registra start time no diário
 2. Após entrega + code review → consulta `git log -1 --format=%aI` para end time ISO 8601 com offset
-3. Mostra o `--dry-run` ao usuário e, com a confirmação, chama `sync-7pace.sh` com os timestamps para registrar no 7pace
+3. Roda o `--dry-run`, espera a confirmação quando a política a exige e chama `sync-7pace.sh` com os timestamps para registrar no 7pace
 
 ## Instalador do kit (`install-kit.py`)
 
