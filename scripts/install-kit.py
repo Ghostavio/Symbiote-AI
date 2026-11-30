@@ -2406,9 +2406,10 @@ def _local_change_lines(plan: Plan) -> list[str]:
     changed = plan.kit_local_changes
     if not changed:
         return []
+    names = _name_list(changed)
     return [
         "",
-        f"Aviso: o kit tem mudança local que não foi para commit em {len(changed)} arquivo(s): {_name_list(changed)}.",
+        f"Aviso: o kit tem mudança local que não foi para commit em {len(changed)} arquivo(s): {names}.",
         "  O --aplicar grava no projeto a versão da pasta do kit, que o kit nunca publicou, e o registro",
         "  marca a versão do kit como modificada. Para levar só o que o kit publicou, faça o commit no",
         "  kit ou desfaça a mudança antes de aplicar.",
