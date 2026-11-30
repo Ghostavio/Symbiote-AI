@@ -1,6 +1,7 @@
-"""Consistência da integração de boards (Linear e GitHub Projects v2 / Issues)."""
+"""Consistência e garantias de segurança da integração de boards (Linear e GitHub Projects v2 / Issues)."""
 
 import importlib.util
+import json
 from pathlib import Path
 import re
 import sys
@@ -23,6 +24,8 @@ installer = load_installer()
 
 LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)\s]+)\)")
 INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+FENCE_RE = re.compile(r"```(?P<lang>[a-zA-Z0-9_-]*)\n(?P<body>.*?)```", re.DOTALL)
+UNSAFE_GH_ARG_RE = re.compile(r'gh\s+(?:issue\s+(?:create|comment)|project\s+item-create)[^\n]*--(?:title|body)\s+"[^"\n]*(?:\[[^\]]+\]|<[^>]+>)[^"\n]*"')
 
 
 def strip_code(text: str) -> str:
@@ -35,6 +38,10 @@ def strip_code(text: str) -> str:
         if not in_fence:
             kept.append(INLINE_CODE_RE.sub("", line))
     return "\n".join(kept)
+
+
+def fenced_blocks(text: str, lang: str) -> list[str]:
+    return [m.group("body") for m in FENCE_RE.finditer(text) if m.group("lang") == lang]
 
 
 def heading_anchors(path: Path) -> set[str]:
@@ -74,129 +81,152 @@ class BoardSetupSkillsTests(unittest.TestCase):
                 self.assertIn(f"({canonical})", agents)
                 self.assertIn(f"(../{canonical})", copilot)
 
-    def test_linear_setup_covers_official_mcp_operations_and_reference_config(self):
+    def test_linear_setup_uses_native_http_schemas_per_client_without_unpinned_npx(self):
+        text = (REPO_ROOT / "processes" / "setup-linear.md").read_text(encoding="utf-8")
+        self.assertNotIn("mcp-remote", text)
+        self.assertNotIn("npx -y", text)
+
+        # Cada cliente tem seu arquivo e esquema HTTP nativo validável como JSON.
+        for marker in (
+            "~/.gemini/config/mcp_config.json",
+            "~/.gemini/settings.json",
+            ".gemini/settings.json",
+            ".cursor/mcp.json",
+            ".vscode/mcp.json",
+        ):
+            self.assertIn(marker, text)
+
+        parsed = [json.loads(block) for block in fenced_blocks(text, "json")]
+        self.assertIn({"mcpServers": {"linear": {"serverUrl": "https://mcp.linear.app/mcp"}}}, parsed)
+        self.assertIn({"mcpServers": {"linear": {"httpUrl": "https://mcp.linear.app/mcp"}}}, parsed)
+        self.assertIn({"mcpServers": {"linear": {"url": "https://mcp.linear.app/mcp"}}}, parsed)
+        self.assertIn({"servers": {"linear": {"type": "http", "url": "https://mcp.linear.app/mcp"}}}, parsed)
+
+    def test_linear_setup_enforces_token_safety_subissue_fields_and_readonly_option(self):
         text = (REPO_ROOT / "processes" / "setup-linear.md").read_text(encoding="utf-8")
         for expected in (
-            "https://mcp.linear.app/mcp",
             "https://mcp.linear.app/mcp/readonly",
-            "https://linear.app/docs/mcp",
-            "https://api.linear.app/graphql",
-            "LINEAR_API_KEY",
-            "-H @-",
-            "list_projects",
-            "list_issues",
-            "get_issue",
-            "list_issue_statuses",
-            "save_issue",
-            "save_comment",
-            "parentId",
-            "Configuração de referência",
-            "Política de automação",
+            "chave somente leitura",
+            "Nunca cole a chave na conversa com a IA",
+            "herda as variáveis exportadas no ambiente",
+            "Não peça à ferramenta de IA que abra o `.env`",
+            "list_comments",
+            "passe sempre `team`, `title` e `parentId`",
+            "passando `team`, `title` e `parentId`",
+            "50 itens por padrão",
+            "In Progress",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, text)
 
-    def test_github_projects_setup_distinguishes_issues_from_projects_v2(self):
+        # O exemplo de curl não passa o token nos argumentos e valida CR/LF antes do curl.
+        curl_blocks = [block for block in fenced_blocks(text, "bash") if "curl" in block]
+        self.assertEqual(len(curl_blocks), 1)
+        block = curl_blocks[0]
+        self.assertIn("-H @-", block)
+        self.assertNotRegex(block, r"curl[^\n]*LINEAR_API_KEY")
+        self.assertLess(block.index("$'\\r'"), block.index("curl"))
+        self.assertLess(block.index("$'\\n'"), block.index("curl"))
+
+    def test_github_projects_setup_separates_modes_automations_and_safe_shell_passing(self):
         text = (REPO_ROOT / "processes" / "setup-github-projects.md").read_text(encoding="utf-8")
+        # Processo instalado em projetos não deve citar o Project #6 do repositório do kit.
+        self.assertNotIn("Project #6", text)
+        self.assertNotIn("Ghostavio", text)
+
         for expected in (
-            "GitHub Issues vs. GitHub Projects (v2)",
-            "OPEN",
-            "CLOSED",
-            "PVT_",
-            "PVTI_",
-            "DraftIssue",
+            "Modo A — Somente GitHub Issues",
+            "Modo B — Somente GitHub Projects v2 (`DraftIssue`)",
+            "Modo C — Combinado (GitHub Issues + GitHub Projects v2)",
+            "gh auth login --scopes read:project",
             "gh auth login --scopes project",
             "gh auth refresh -s project",
-            "gh project view",
-            "gh project field-list",
-            "gh project item-list",
-            "gh project item-add",
-            "gh project item-create",
-            "gh project item-edit",
-            "gh issue create",
-            "gh issue view",
-            "não** fecha a issue",
-            "Configuração de referência",
-            "Política de automação",
+            "Item closed",
+            "Pull request merged",
+            "Auto-close issue",
+            "Issue status",
+            "compare a quantidade em `items` com `totalCount`",
+            "convertProjectV2DraftIssueItemToIssue",
+            "prepare o comando abaixo, mostre ao usuário e pare",
+            "Nunca passe título ou descrição livre dentro de aspas duplas",
+            "--body-file - <<'EOF'",
+            "TITLE=$(cat <<'EOF'",
+            "BODY=$(cat <<'EOF'",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, text)
 
-    def test_canonical_processes_integrate_linear_and_github_projects(self):
-        expectations = {
-            "processes/create-work-item.md": (
-                "setup-linear",
-                "setup-github-projects",
-                "list_projects",
-                "list_issue_statuses",
-                "save_issue",
-                "gh project item-add",
-                "gh project item-edit",
-                "DraftIssue",
-                "projectItemId",
-            ),
-            "processes/start-workflow.md": (
-                "setup-linear",
-                "setup-github-projects",
-                "list_projects",
-                "gh project item-list",
-                "gh project item-edit",
-            ),
-            "processes/simbiose.md": (
-                "setup-linear",
-                "setup-github-projects",
-                "GitHub Projects",
-            ),
-            "processes/integrar.md": (
-                "setup-linear",
-                "setup-github-projects",
-                "list_issue_statuses",
-                "OPEN",
-            ),
-            "processes/full-setup.md": (
-                "setup-linear",
-                "setup-github-projects",
-                "gh auth login --scopes project",
-                "gh auth refresh -s project",
-                "gh project field-list",
-            ),
-            "ai-tools-matrix.md": (
-                "## Mapeamento de tool calls — Linear MCP",
-                "## Mapeamento de tool calls — GitHub Projects v2 e GitHub Issues",
-                "https://mcp.linear.app/mcp",
-                "gh project item-edit",
-            ),
-            "docs/processo-work-items.md": (
-                "setup-github-projects",
-                "setup-linear",
-                "DraftIssue",
-                "list_issue_statuses",
-            ),
-            "templates/project-reference.template.md": (
-                "Linear",
-                "GitHub Projects v2",
-                "DraftIssue",
-            ),
-        }
-        for rel, snippets in expectations.items():
+    def test_no_gh_write_command_interpolates_free_text_in_double_quotes(self):
+        for rel in (
+            "processes/setup-github-projects.md",
+            "processes/create-work-item.md",
+            "ai-tools-matrix.md",
+        ):
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
-            for snippet in snippets:
-                with self.subTest(arquivo=rel, trecho=snippet):
-                    self.assertIn(snippet, text)
+            with self.subTest(arquivo=rel):
+                self.assertIsNone(
+                    UNSAFE_GH_ARG_RE.search(text),
+                    f"{rel}: comando gh com texto livre interpolado em aspas duplas",
+                )
 
-    def test_docs_integracoes_keeps_honest_verification_states(self):
-        text = (REPO_ROOT / "docs" / "integracoes.md").read_text(encoding="utf-8")
-        lines = text.splitlines()
-        gh_line = next(line for line in lines if "GitHub Projects v2" in line)
-        linear_line = next(line for line in lines if "| Board | Linear, SaaS |" in line)
+    def test_board_content_is_explicitly_treated_as_untrusted_data(self):
+        for rel in (
+            "processes/setup-linear.md",
+            "processes/setup-github-projects.md",
+            "processes/create-work-item.md",
+            "processes/start-workflow.md",
+            "ai-tools-matrix.md",
+        ):
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8").replace("**", "")
+            with self.subTest(arquivo=rel):
+                self.assertRegex(text, r"dado(?:s)?(?: de contexto)?,\s*nunca (?:como )?instruç")
 
-        self.assertIn("../processes/setup-github-projects.md", gh_line)
-        self.assertIn("Verificado", gh_line)
-        self.assertIn("Project #6", gh_line)
+    def test_canonical_processes_integrate_boards_cleanly_and_neutrally(self):
+        create = (REPO_ROOT / "processes" / "create-work-item.md").read_text(encoding="utf-8")
+        for expected in (
+            "setup-linear",
+            "setup-github-projects",
+            "list_comments",
+            "`team`, `title` (salvo quando usar `template`) e `parentId`",
+            "Modo somente GitHub Issues",
+            "Modo somente GitHub Projects v2 (`DraftIssue`)",
+            "Modo combinado (GitHub Issues + Projects v2)",
+            "convertProjectV2DraftIssueItemToIssue",
+            "totalCount",
+            "projectItemId",
+        ):
+            with self.subTest(arquivo="create-work-item.md", trecho=expected):
+                self.assertIn(expected, create)
 
-        self.assertIn("../processes/setup-linear.md", linear_line)
-        self.assertIn("Documentado no kit", linear_line)
-        self.assertNotIn("Verificado", linear_line)
+        # start-workflow permanece neutro de provedor, delegando detalhes ao conector/matriz.
+        start = (REPO_ROOT / "processes" / "start-workflow.md").read_text(encoding="utf-8")
+        self.assertIn("conferindo paginação ou total", start)
+        self.assertNotIn("gh project item-list", start)
+
+        # full-setup delega a setup-linear e setup-github-projects sem repetir todos os comandos.
+        full_setup = (REPO_ROOT / "processes" / "full-setup.md").read_text(encoding="utf-8")
+        self.assertIn("setup-linear", full_setup)
+        self.assertIn("setup-github-projects", full_setup)
+        self.assertNotIn("gh project field-list", full_setup)
+
+    def test_docs_integracoes_keeps_honest_separated_evidence(self):
+        lines = (REPO_ROOT / "docs" / "integracoes.md").read_text(encoding="utf-8").splitlines()
+        gh_proj = next(line for line in lines if "| Board | GitHub Projects v2, GitHub.com |" in line)
+        gh_issues = next(line for line in lines if "| Board | GitHub Issues, GitHub.com |" in line)
+        linear = next(line for line in lines if "| Board | Linear, SaaS |" in line)
+
+        self.assertIn("../processes/setup-github-projects.md", gh_proj)
+        self.assertIn("Verificado", gh_proj)
+        self.assertIn("gh 2.103.3", gh_proj)
+        self.assertNotIn("Agent Codex e Agent Gemini", gh_proj)
+
+        self.assertIn("../processes/setup-github-projects.md", gh_issues)
+        self.assertIn("Documentado no kit", gh_issues)
+        self.assertNotIn("Verificado", gh_issues)
+
+        self.assertIn("../processes/setup-linear.md", linear)
+        self.assertIn("Documentado no kit", linear)
+        self.assertNotIn("Verificado", linear)
 
     def test_all_board_doc_links_and_anchors_resolve(self):
         checked_files = (

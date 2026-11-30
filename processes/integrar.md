@@ -45,8 +45,8 @@ Confirme o tracker e o board quando ainda estiverem indefinidos. Exemplos de esc
 
 - **Azure DevOps:** `setup-azure-mcp`
 - **Jira:** `setup-jira`
-- **Linear:** [`setup-linear`](setup-linear.md) (MCP oficial `https://mcp.linear.app/mcp` ou `/mcp/readonly`; registre workspace, time, projeto/iniciativa, estados via `list_issue_statuses` e convenção de vínculo com PR)
-- **GitHub Projects v2 e/ou GitHub Issues:** [`setup-github-projects`](setup-github-projects.md) (registre **separadamente** o repositório das Issues — `#<n>`, estado `OPEN`/`CLOSED` — e o Project v2 — dono, número, URL, campos `Status`/`Priority`/`Owner` e automações nativas; um projeto pode usar GitHub Projects mesmo com o código em outro repositório ou host Git)
+- **Linear:** [`setup-linear`](setup-linear.md) (MCP oficial `https://mcp.linear.app/mcp` ou `/mcp/readonly` na configuração HTTP nativa do cliente; registre workspace, time, projeto/iniciativa, estados via `list_issue_statuses` e convenção de vínculo com PR)
+- **GitHub Projects v2 e/ou GitHub Issues:** [`setup-github-projects`](setup-github-projects.md) (registre o modo adotado — somente Issues, somente Projects v2 com `DraftIssue`, ou combinado — separando o repositório das Issues dos campos/status e dos built-in workflows do Project v2; um projeto pode usar GitHub Projects mesmo com o código em outro repositório ou host Git)
 - **Outro board:** siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração); se faltar uma integração, indique a operação manual no plano.
 
 - **Fluxo existente:** preserve os tipos de item, vínculos, campos de aceite, estados e regras do time. Mapeie os eventos de desenvolvimento (início, PR/MR aberto para revisão, merge e encerramento) às transições que já existem. Registre quais ações o agente pode executar e quais já são feitas por automação ou dependem de uma pessoa. Esse registro detalha a linha de mudar estado da política de automação (passo 2.9). Um PR/MR aberto como rascunho só entra em revisão quando o fluxo do time indicar.
