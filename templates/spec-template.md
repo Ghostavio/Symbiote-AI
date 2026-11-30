@@ -432,10 +432,10 @@ Tipos de grupo:
 Exemplo:
 | Perfil                        | Grupos atribuídos | Total |
 | ----------------------------- | ----------------- | ----- |
-| Operador somente-leitura      | read-only         | 1     |
-| Operador padrão               | view + history + payments + items-read-only | 4 |
-| Supervisor                    | view + todas *-full | 6   |
-| Administrador                 | admin             | 1     |
+| Somente leitura               | read-only         | 1     |
+| Padrão                        | view + history + payments + items-read-only | 4 |
+| Supervisão                    | view + todas *-full | 6   |
+| Administração                 | admin             | 1     |
 -->
 
 | Perfil | Grupos atribuidos | Total |
@@ -552,7 +552,7 @@ Não representam o contrato final com a API.
 
 ---
 
-## 8. Componentes de UI Sugeridos
+## 8. Componentes de UI Sugeridos *(interface)*
 
 <!-- Liste os componentes do Design System / biblioteca de UI do projeto que devem ser usados.
 Inclua componentes custom necessários (ex: carrossel, card de resumo).
@@ -632,8 +632,8 @@ O resumo das telas e requisitos transversais deve ser um resumo conciso do spec,
 Preciso implementar a feature "[PREENCHER: Nome da Feature]" no projeto.
 
 Documentos de referência:
-- `[PREENCHER: caminho do módulo]/docs/spec-[PREENCHER].md` — especificação completa da feature (este documento)
-- `.claude/PROJECT_REFERENCE.md` (ou `templates/project-reference.template.md`) — referência técnica do projeto (arquitetura, padrões, stack, guia de implementação)
+- `[PREENCHER: caminho do módulo]/docs/spec-[PREENCHER].md`: especificação completa da feature (este documento)
+- `.claude/PROJECT_REFERENCE.md` (ou `templates/project-reference.template.md`): referência técnica do projeto (arquitetura, padrões, stack, guia de implementação)
 
 Leia ambos os documentos antes de prosseguir.
 

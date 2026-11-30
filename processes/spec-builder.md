@@ -94,7 +94,7 @@ Salvar spec em docs/
 
 ## O Processo
 
-### Etapa 1 — Preparar Contexto
+### Etapa 1: Preparar Contexto
 
 Antes de fazer qualquer pergunta, leia silenciosamente:
 1. O template em `templates/spec-template.md`
@@ -103,7 +103,7 @@ Antes de fazer qualquer pergunta, leia silenciosamente:
 
 NÃO exiba o conteúdo destes arquivos ao usuário. Apenas use como contexto interno.
 
-### Etapa 2 — Entender o Escopo
+### Etapa 2: Entender o Escopo
 
 Faça UMA pergunta por vez. Comece com:
 
@@ -133,7 +133,7 @@ Depois, continue com perguntas individuais:
   - **Adiar ou seguir sem vínculo:** registre a escolha e continue a especificação.
   - Registre o tracker, a referência do item e a URL, quando conhecida, nos metadados do spec. Use o item como pai somente quando o board e o fluxo do time definirem esse vínculo. O registro de horas é configurado separadamente.
 
-### Etapa 3 — Definir Navegação
+### Etapa 3: Definir Navegação
 
 Aplica-se a interfaces com navegação. Para API, CLI ou biblioteca, pule esta etapa e registre a omissão.
 
@@ -146,7 +146,7 @@ Aplica-se a interfaces com navegação. Para API, CLI ou biblioteca, pule esta e
 - **Qual o fluxo entre as telas?** Vou montar um diagrama ASCII para você validar.
 - **Quais telas possuem breadcrumb?** Qual o texto de cada nível?
 
-### Etapa 4 — Detalhar Cada Parte
+### Etapa 4: Detalhar Cada Parte
 
 Para API ou serviço, detalhe cada endpoint: método e rota, entrada (parâmetros e corpo, com tipo, obrigatoriedade e validação), saída (formato e exemplo), códigos de status, regras de negócio e compatibilidade com versões anteriores.
 
@@ -200,7 +200,7 @@ Para interface, passe por estas subperguntas em CADA tela (uma por vez):
   - Qual o fluxo (passos)
   - Existe aviso/warning no modal?
 
-### Etapa 5 — Componentes Reutilizáveis
+### Etapa 5: Componentes Reutilizáveis
 
 Aplica-se a interfaces.
 
@@ -210,7 +210,7 @@ Aplica-se a interfaces.
   - Comportamento (quantidade de itens visíveis, navegação, contador)
   - Responsividade (adaptações para telas menores)
 
-### Etapa 6 — Regras Transversais
+### Etapa 6: Regras Transversais
 
 - **Logging:** Quais ações geram log? O log é automático pelo backend ou precisa de implementação na interface ou no cliente?
 
@@ -230,7 +230,7 @@ As perguntas abaixo se aplicam a interfaces:
   - Quais teclas para quais ações?
   - Exibir indicadores visuais (elemento `<kbd>`)?
 
-### Etapa 7 — Permissões
+### Etapa 7: Permissões
 
 Aplica-se quando a feature tem controle de acesso. Siga o modelo de permissões registrado na referência do projeto. Sem modelo registrado, proponha um e valide com o usuário.
 
@@ -239,7 +239,7 @@ Aplica-se quando a feature tem controle de acesso. Siga o modelo de permissões 
 - **Como o projeto nomeia papéis ou escopos?** Proponha nomes seguindo o padrão registrado (ex.: `[módulo]-[contexto]-[ação]`). Validar.
 - **O projeto agrupa permissões?** (ex.: grupos do provedor de identidade, perfis) Se sim, proponha os grupos e perfis típicos. Validar.
 
-### Etapa 8 — Dados de Exemplo
+### Etapa 8: Dados de Exemplo
 
 Aplica-se quando o projeto usa mocks, fixtures ou exemplos de contrato. Para cada endpoint/contexto:
 - **Qual a rota e método HTTP?**
@@ -247,21 +247,21 @@ Aplica-se quando o projeto usa mocks, fixtures ou exemplos de contrato. Para cad
 - **Quando os dados são carregados?** (ex.: ao abrir a tela, sob demanda) *(interface)*
 - **Qual o tipo de paginação?** (local ou no servidor, e o tamanho da página)
 
-### Etapa 9 — Tratamento de Erros
+### Etapa 9: Tratamento de Erros
 
 - **Para API ou interface: as ações da feature usam respostas síncronas (200) ou assíncronas (202)?** Para CLI, quais códigos de saída cada falha usa?
   - Para cada ação, definir o status esperado e o motivo
 - **Existe algum tratamento de erro específico** além do padrão? (ex: dialog especial para 404)
 - Confirmar uso dos handlers de erro e de mensagens que o projeto já tem (se houver)
 
-### Etapa 10 — Testes
+### Etapa 10: Testes
 
 - **Testes unitários:** Confirmar a cobertura esperada (ex.: componentes, serviços, regras de negócio, handlers e validações)
 - **Testes de integração ou E2E:** Quais fluxos devem ser cobertos?
   - Listar os fluxos principais
   - Definir prioridade (crítico, importante, nice-to-have)
 
-### Etapa 11 — Revisão Final
+### Etapa 11: Revisão Final
 
 Apresentar um **resumo estruturado** do spec completo (não o documento final, mas uma visão geral) para o usuário validar:
 
@@ -282,9 +282,9 @@ Apresentar um **resumo estruturado** do spec completo (não o documento final, m
 
 Se o usuário pedir ajustes, voltar para a etapa relevante e refazer.
 
-### Etapa 12 — Salvar
+### Etapa 12: Salvar
 
-1. Gerar o spec completo preenchendo o template com TODAS as informações coletadas
+1. Gerar o spec completo preenchendo as seções do template que se aplicam com TODAS as informações coletadas
 2. Salvar em: `<src>/modules/[nome-do-modulo]/docs/spec-[nome-da-feature].md` (ou caminho de módulos definido em `.claude/PROJECT_REFERENCE.md`)
    - Se o diretório `docs/` não existir no módulo, criar
    - Se o módulo ainda não existir, salvar em `docs/specs/spec-[nome-da-feature].md`
@@ -297,14 +297,14 @@ Opcional: quem preferir um fluxo de spec com subagentes dedicados (requisitos, d
 
 ## Princípios
 
-- **Uma pergunta por vez** — não sobrecarregue o usuário com múltiplas perguntas
-- **Oferecer opções** — use multiple choice sempre que possível (a, b, c, d)
-- **Propor e validar** — proponha respostas quando tiver contexto suficiente, deixe o usuário corrigir
-- **Nível de detalhe do spec de referência** — quando houver spec de exemplo no projeto, o documento gerado deve ter o mesmo nível de detalhe dele; sem spec de exemplo, preencha todas as seções de `templates/spec-template.md`
-- **Sem suposições silenciosas** — se algo não ficou claro, pergunte. Não preencha com suposições
-- **Idioma do projeto** — conduza as perguntas, instruções e o documento final no idioma configurado em `.claude/PROJECT_REFERENCE.md` (ou `AGENTS.md`), usando português brasileiro (`pt-BR`) como padrão na ausência de configuração
-- **Tabelas formatadas** — usar tabelas markdown para campos, roles, mocks, etc.
-- **Exemplos concretos** — incluir exemplos reais nos JSONs de mock e nas descrições
+- **Uma pergunta por vez:** não sobrecarregue o usuário com múltiplas perguntas
+- **Oferecer opções:** use multiple choice sempre que possível (a, b, c, d)
+- **Propor e validar:** proponha respostas quando tiver contexto suficiente, deixe o usuário corrigir
+- **Nível de detalhe do spec de referência:** quando houver spec de exemplo no projeto, o documento gerado deve ter o mesmo nível de detalhe dele; sem spec de exemplo, preencha as seções de `templates/spec-template.md` que se aplicam ao tipo de projeto e registre as omitidas em **Seções omitidas**
+- **Sem suposições silenciosas:** se algo não ficou claro, pergunte. Não preencha com suposições
+- **Idioma do projeto:** conduza as perguntas, instruções e o documento final no idioma configurado em `.claude/PROJECT_REFERENCE.md` (ou `AGENTS.md`), usando português brasileiro (`pt-BR`) como padrão na ausência de configuração
+- **Tabelas formatadas:** usar tabelas markdown para campos, roles, mocks, etc.
+- **Exemplos concretos:** incluir exemplos reais nos JSONs de mock e nas descrições
 
 ## Dicas para o Facilitador
 
