@@ -111,6 +111,16 @@ def statuses(plan):
     return {entry.path: entry.status for entry in plan.entries}
 
 
+def filesystem_modes():
+    """O sistema de arquivos com hard link e sem ele (FAT, alguns compartilhamentos de rede)."""
+
+    def no_hard_links(*args, **kwargs):
+        raise PermissionError(errno.EPERM, "Operation not permitted")
+
+    yield "com hard link", contextlib.nullcontext()
+    yield "sem hard link", mock.patch("os.link", no_hard_links)
+
+
 def try_symlink(link, target, *, is_dir=False):
     try:
         os.symlink(target, link, target_is_directory=is_dir)
@@ -168,6 +178,17 @@ class PlanTests(unittest.TestCase):
             run_cli(str(dest), "--adaptador", "stacks/react")
             run_cli(str(dest), "--json")
             self.assertEqual(snapshot(dest), before)
+
+    def test_conflict_with_the_same_size_is_still_a_conflict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            kit_bytes = (REPO_ROOT / "docs" / "e2e.md").read_bytes()
+            altered = bytes([kit_bytes[0] ^ 1]) + kit_bytes[1:]
+            (dest / "docs").mkdir()
+            (dest / "docs" / "e2e.md").write_bytes(altered)
+            plan = installer.apply_plan(installer.build_plan(REPO_ROOT, dest, []))
+            self.assertEqual(statuses(plan)["docs/e2e.md"], installer.STATUS_CONFLICT)
+            self.assertEqual((dest / "docs" / "e2e.md").read_bytes(), altered)
 
     def test_plan_classifies_new_equal_conflict_and_pending_merge(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -372,23 +393,27 @@ class InterruptionTests(unittest.TestCase):
             self.assertEqual(list(dest.rglob(".install-kit-*")), [])
 
     def test_failed_copy_leaves_no_partial_file(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            dest = Path(tmp)
-            real = shutil.copymode
-            failing = REPO_ROOT / "processes" / "simbiose.md"
+        real = shutil.copymode
+        failing = REPO_ROOT / "processes" / "simbiose.md"
 
-            def copymode(src, dst, *args, **kwargs):
-                if Path(src) == failing:
-                    raise OSError(errno.EIO, "falha simulada")
-                return real(src, dst, *args, **kwargs)
+        def copymode(src, dst, *args, **kwargs):
+            # Com hard link, a falha vem no temporário; sem hard link, na gravação direta.
+            on_temporary = Path(dst).name.startswith(".install-kit-")
+            if Path(src) == failing and on_temporary == hard_links:
+                raise OSError(errno.EIO, "falha simulada")
+            return real(src, dst, *args, **kwargs)
 
-            with mock.patch("shutil.copymode", copymode):
-                code, out, _ = run_cli(str(dest), "--aplicar")
-            self.assertEqual(code, installer.EXIT_PENDING, out)
-            self.assertIn("falha simulada", out)
-            self.assertFalse(os.path.lexists(dest / "processes" / "simbiose.md"))
-            self.assertTrue((dest / "processes" / "integrar.md").is_file())
-            self.assertEqual(list(dest.rglob(".install-kit-*")), [])
+        for name, mode in filesystem_modes():
+            hard_links = name == "com hard link"
+            with self.subTest(mode=name), tempfile.TemporaryDirectory() as tmp:
+                dest = Path(tmp)
+                with mode, mock.patch("shutil.copymode", copymode):
+                    code, out, _ = run_cli(str(dest), "--aplicar")
+                self.assertEqual(code, installer.EXIT_PENDING, out)
+                self.assertIn("falha simulada", out)
+                self.assertFalse(os.path.lexists(dest / "processes" / "simbiose.md"))
+                self.assertTrue((dest / "processes" / "integrar.md").is_file())
+                self.assertEqual(list(dest.rglob(".install-kit-*")), [])
 
 
 class ManifestTests(unittest.TestCase):
@@ -695,6 +720,100 @@ class SafetyTests(unittest.TestCase):
             self.assertEqual(statuses(plan)["docs/e2e.md"], installer.STATUS_BLOCKED)
             installer.apply_plan(plan)
             self.assertFalse(os.path.lexists(dest / "docs" / "e2e.md"))
+
+    def test_symlinked_folder_in_the_kit_is_not_copied(self):
+        for make_kit in (copy_kit, git_kit):
+            with self.subTest(kit=make_kit.__name__), tempfile.TemporaryDirectory() as tmp:
+                kit = make_kit(Path(tmp) / "kit")
+                outside = Path(tmp) / "fora"
+                shutil.copytree(kit / "templates", outside)
+                shutil.rmtree(kit / "templates")
+                try_symlink(kit / "templates", outside, is_dir=True)
+                dest = Path(tmp) / "projeto"
+                dest.mkdir()
+                code, out, _ = run_cli(str(dest), "--aplicar", kit_root=kit)
+                self.assertEqual(code, installer.EXIT_PENDING, out)
+                self.assertIn("x templates/ (a pasta do kit é um link simbólico", out)
+                self.assertFalse(os.path.lexists(dest / "templates"))
+
+    def test_package_manifest_in_a_chosen_adapter_is_not_copied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = copy_kit(Path(tmp) / "kit")
+            write_files(kit, ["adapters/stacks/react/package.json"], b'{"name": "do-kit"}\n')
+            dest = Path(tmp) / "projeto"
+            dest.mkdir()
+            plan = installer.apply_plan(installer.build_plan(kit, dest, ["stacks/react"]))
+            entry = {e.path: e for e in plan.entries}["adapters/stacks/react/package.json"]
+            self.assertEqual(entry.status, installer.STATUS_BLOCKED)
+            self.assertIn("manifesto de pacote", entry.reason)
+            self.assertFalse(os.path.lexists(dest / "adapters" / "stacks" / "react" / "package.json"))
+            self.assertTrue((dest / "adapters" / "stacks" / "react" / "adapter.json").is_file())
+
+    def test_paths_inside_a_git_folder_are_refused_at_every_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            (dest / ".git").mkdir()
+            self.assertEqual(installer._inspect(dest, "docs/.git/config", REPO_ROOT)[0], "blocked")
+            with self.assertRaises(installer._Blocked):
+                installer._write_new_file(REPO_ROOT / "docs" / "e2e.md", dest, ".git/hooks/pre-commit")
+            self.assertEqual(list((dest / ".git").iterdir()), [])
+
+
+class ChangeBetweenPlanAndApplyTests(unittest.TestCase):
+    """O destino muda depois do plano e antes do --aplicar, com e sem hard link no sistema de arquivos."""
+
+    def modes(self):
+        return filesystem_modes()
+
+    def test_file_created_after_the_plan_is_kept(self):
+        for name, mode in self.modes():
+            with self.subTest(mode=name), tempfile.TemporaryDirectory() as tmp:
+                dest = Path(tmp)
+                plan = installer.build_plan(REPO_ROOT, dest, [])
+                (dest / "docs").mkdir()
+                (dest / "docs" / "e2e.md").write_bytes(b"criado depois do plano\n")
+                with mode:
+                    installer.apply_plan(plan)
+                entry = {e.path: e for e in plan.entries}["docs/e2e.md"]
+                self.assertEqual(entry.status, installer.STATUS_BLOCKED)
+                self.assertIn("passou a existir", entry.reason)
+                self.assertEqual((dest / "docs" / "e2e.md").read_bytes(), b"criado depois do plano\n")
+                self.assertEqual(list(dest.rglob(".install-kit-*")), [])
+
+    def test_link_created_at_the_target_after_the_plan_is_not_followed(self):
+        for name, mode in self.modes():
+            with self.subTest(mode=name), tempfile.TemporaryDirectory() as tmp:
+                dest = Path(tmp) / "projeto"
+                dest.mkdir()
+                target = Path(tmp) / "alvo.md"
+                target.write_bytes(b"fora do destino\n")
+                missing = Path(tmp) / "nao-existe.md"
+                plan = installer.build_plan(REPO_ROOT, dest, [])
+                (dest / "docs").mkdir()
+                try_symlink(dest / "docs" / "e2e.md", target)
+                try_symlink(dest / "docs" / "workflow.md", missing)
+                with mode:
+                    installer.apply_plan(plan)
+                found = statuses(plan)
+                self.assertEqual(found["docs/e2e.md"], installer.STATUS_BLOCKED)
+                self.assertEqual(found["docs/workflow.md"], installer.STATUS_BLOCKED)
+                self.assertEqual(target.read_bytes(), b"fora do destino\n")
+                self.assertFalse(missing.exists())
+
+    def test_folder_replaced_by_a_link_after_the_plan_is_not_followed(self):
+        for name, mode in self.modes():
+            with self.subTest(mode=name), tempfile.TemporaryDirectory() as tmp:
+                dest = Path(tmp) / "projeto"
+                dest.mkdir()
+                outside = Path(tmp) / "fora"
+                outside.mkdir()
+                plan = installer.build_plan(REPO_ROOT, dest, [])
+                try_symlink(dest / "docs", outside, is_dir=True)
+                with mode:
+                    installer.apply_plan(plan)
+                self.assertEqual(statuses(plan)["docs/workflow.md"], installer.STATUS_BLOCKED)
+                self.assertEqual(list(outside.iterdir()), [])
+                self.assertTrue((dest / "processes" / "simbiose.md").is_file())
 
 
 @unittest.skipUnless(
