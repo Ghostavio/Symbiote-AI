@@ -695,6 +695,183 @@ class RemovedMarkTests(TempCase):
                 for rel in files_of_demo:
                     self.assertEqual((dest / rel).read_bytes(), MINI_FILES[rel])
 
+    def leave_with_the_files_kept(self, dest):
+        """Instala o demo num projeto novo e o tira da escolha, com os arquivos dele ainda no projeto."""
+        dest.mkdir()
+        code, out, _ = run_cli(str(dest), "--aplicar", "--adaptador", "stacks/demo", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_OK, out)
+        code, out, _ = run_cli(str(dest), "--aplicar", "--trocar-adaptadores", kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_OK, out)
+
+    def test_a_blocked_return_of_an_adapter_does_not_turn_into_a_mark(self):
+        # O adaptador sai com os arquivos no projeto, e algo no caminho impede que eles voltem quando ele é
+        # escolhido de novo. O hash antigo não passa para o registro novo: tirado o bloqueio, os arquivos
+        # voltam como novos, em vez de ficarem como removidos pelo projeto.
+        files_of_demo = ["adapters/stacks/demo/adapter.json", self.DEMO]
+        back = ("--adaptador", "stacks/demo", "--trocar-adaptadores")
+        outside = self.tmp / "fora"
+        write(outside, "alvo.md", b"fora do projeto\n")
+
+        def replace_with_a_file(dest, rel):
+            target = Path(dest, *rel.split("/"))
+            shutil.rmtree(target)
+            target.write_bytes(b"no caminho\n")
+            return target.unlink
+
+        def folder_is_a_link(dest):
+            target = dest / "adapters" / "stacks" / "demo"
+            shutil.rmtree(target)
+            try_symlink(target, outside, is_dir=True)
+            return target.unlink
+
+        def files_are_replaced(dest, make, remove):
+            for rel in files_of_demo:
+                (dest / rel).unlink()
+                make(dest / rel)
+
+            def undo():
+                for rel in files_of_demo:
+                    remove(dest / rel)
+
+            return undo
+
+        obstructions = (
+            ("a pasta do adaptador é um arquivo", lambda dest: replace_with_a_file(dest, "adapters/stacks/demo")),
+            ("uma pasta acima é um arquivo", lambda dest: replace_with_a_file(dest, "adapters/stacks")),
+            ("a pasta do adaptador é um link", folder_is_a_link),
+            (
+                "cada arquivo é um link",
+                lambda dest: files_are_replaced(dest, lambda path: try_symlink(path, outside / "alvo.md"), os.unlink),
+            ),
+            ("cada arquivo é uma pasta", lambda dest: files_are_replaced(dest, os.mkdir, os.rmdir)),
+        )
+        for number, (name, obstruct) in enumerate(obstructions):
+            for extra in (("--aplicar",), ("--atualizar", "--aplicar")):
+                with self.subTest(bloqueio=name, modo=extra):
+                    dest = self.tmp / f"projeto-{number}-{len(extra)}"
+                    self.leave_with_the_files_kept(dest)
+                    undo = obstruct(dest)
+                    code, _, files = run_json(str(dest), *extra, *back, kit_root=self.kit.root)
+                    self.assertEqual(code, installer.EXIT_PENDING)
+                    record = read_record(dest)
+                    self.assertEqual(record["adaptadores"], ["stacks/demo"])
+                    for rel in files_of_demo:
+                        self.assertEqual(files[rel]["situacao"], installer.STATUS_BLOCKED, rel)
+                        self.assertNotIn(rel, record["arquivos"])
+                    undo()
+                    code, _, files = run_json(str(dest), *extra, kit_root=self.kit.root)
+                    self.assertEqual(code, installer.EXIT_OK)
+                    record = read_record(dest)
+                    for rel in files_of_demo:
+                        self.assertTrue(files[rel]["copiado"], rel)
+                        self.assertEqual((dest / rel).read_bytes(), MINI_FILES[rel])
+                        self.assertEqual(record["arquivos"][rel], lf_hash(MINI_FILES[rel]))
+
+    def test_an_adapter_file_the_kit_does_not_give_back_does_not_turn_into_a_mark(self):
+        # O adaptador sai, o projeto apaga a pasta dele e o escolhe de novo, mas o kit não entrega um dos
+        # arquivos: ilegível, link simbólico, numa pasta que é link ou fora daquela versão do kit. O hash
+        # antigo desse arquivo não passa para o registro novo, e ele volta como novo quando o kit o entrega.
+        below = "adapters/stacks/demo/sub/mais.md"
+        self.kit.write(below, b"mais v1\n")
+        self.kit.commit("o demo ganha uma subpasta")
+        back = ("--adaptador", "stacks/demo", "--trocar-adaptadores")
+        outside = self.tmp / "fora"
+        outside.mkdir()
+        demo = self.kit.root / self.DEMO
+        sub = self.kit.root / "adapters" / "stacks" / "demo" / "sub"
+
+        def unreadable():
+            if os.name != "posix" or not hasattr(os, "geteuid") or os.geteuid() == 0:
+                raise unittest.SkipTest("precisa de permissões POSIX e de um usuário que não seja root")
+            demo.chmod(0)
+            self.addCleanup(demo.chmod, 0o644)
+            return lambda: demo.chmod(0o644)
+
+        # O link nasce com outro nome e só depois toma o lugar: sem links no sistema, o kit fica inteiro.
+        def file_is_a_link():
+            write(outside, "regras.md", MINI_FILES[self.DEMO])
+            link = demo.with_name("regras-link.md")
+            try_symlink(link, outside / "regras.md")
+            os.replace(link, demo)
+
+            def undo():
+                demo.unlink()
+                demo.write_bytes(MINI_FILES[self.DEMO])
+
+            return undo
+
+        def folder_is_a_link():
+            link = sub.with_name("sub-link")
+            try_symlink(link, outside / "sub", is_dir=True)
+            shutil.move(sub, outside / "sub")
+            os.replace(link, sub)
+
+            def undo():
+                sub.unlink()
+                shutil.move(outside / "sub", sub)
+
+            return undo
+
+        def left_the_kit():
+            self.kit.remove(self.DEMO)
+            self.kit.commit("tira as regras do demo")
+
+            def undo():
+                self.kit.write(self.DEMO, MINI_FILES[self.DEMO])
+                self.kit.commit("traz as regras do demo de volta")
+
+            return undo
+
+        cases = (
+            ("ilegível", self.DEMO, unreadable, installer.EXIT_PENDING),
+            ("link", self.DEMO, file_is_a_link, installer.EXIT_PENDING),
+            ("pasta que é link", below, folder_is_a_link, installer.EXIT_PENDING),
+            ("fora do kit", self.DEMO, left_the_kit, installer.EXIT_OK),
+        )
+        for number, (name, rel, break_kit, expected) in enumerate(cases):
+            for extra in (("--aplicar",), ("--atualizar", "--aplicar")):
+                with self.subTest(kit=name, modo=extra):
+                    dest = self.tmp / f"projeto-{number}-{len(extra)}"
+                    self.leave_with_the_files_kept(dest)
+                    self.assertIn(rel, read_record(dest)["arquivos"])
+                    shutil.rmtree(dest / "adapters")
+                    fix_kit = break_kit()
+                    try:
+                        code, out, _ = run_cli(str(dest), *extra, *back, kit_root=self.kit.root)
+                        self.assertEqual(code, expected, out)
+                        record = read_record(dest)
+                        self.assertEqual(record["adaptadores"], ["stacks/demo"])
+                        self.assertNotIn(rel, record["arquivos"])
+                    finally:
+                        fix_kit()
+                    code, _, files = run_json(str(dest), *extra, kit_root=self.kit.root)
+                    self.assertEqual(code, installer.EXIT_OK)
+                    self.assertTrue(files[rel]["copiado"])
+                    self.assertEqual((dest / rel).read_bytes(), (self.kit.root / rel).read_bytes())
+                    self.assertIn(rel, read_record(dest)["arquivos"])
+
+    @unittest.skipUnless(
+        os.name == "posix" and hasattr(os, "geteuid") and os.geteuid() != 0,
+        "precisa de permissões POSIX e de um usuário que não seja root",
+    )
+    def test_a_returning_adapter_file_the_project_cannot_read_keeps_its_hash(self):
+        # O arquivo que o projeto tem, mesmo sem leitura, continua comparado com o registro quando o
+        # adaptador volta: o hash antigo só fica de fora quando o arquivo falta.
+        self.install("--trocar-adaptadores")
+        path = write(self.dest, self.DEMO, b"regras do projeto\n")
+        path.chmod(0)
+        self.addCleanup(path.chmod, 0o644)
+        back = ("--adaptador", "stacks/demo", "--trocar-adaptadores")
+        code, out, _ = run_cli(str(self.dest), "--aplicar", *back, kit_root=self.kit.root)
+        self.assertEqual(code, installer.EXIT_PENDING, out)
+        record = read_record(self.dest)
+        self.assertEqual(record["adaptadores"], ["stacks/demo"])
+        self.assertEqual(record["arquivos"][self.DEMO], lf_hash(MINI_FILES[self.DEMO]))
+        path.chmod(0o644)
+        _, _, files = run_json(str(self.dest), kit_root=self.kit.root)
+        self.assertEqual(files[self.DEMO]["situacao"], installer.STATUS_CUSTOMIZED)
+        self.assertEqual(path.read_bytes(), b"regras do projeto\n")
+
     def test_a_kept_adapter_file_is_still_compared_with_the_record_when_the_adapter_comes_back(self):
         # O adaptador sai, a pessoa muda um arquivo dele que ficou no projeto e o escolhe de novo:
         # o arquivo é do projeto e fica como está.

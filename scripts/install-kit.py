@@ -392,9 +392,6 @@ class Entry:
     found_hash: str = ""
     # Só o registro prova que o projeto não mexeu, sem o histórico do kit para conferi-lo.
     record_only: bool = False
-    # O registro tem o hash deste arquivo, que falta no projeto, mas o adaptador dele estava fora do
-    # registro: o hash não marca nada e não passa para o registro novo, nem se a cópia falhar.
-    stale_hash: bool = False
 
 
 @dataclass(frozen=True)
@@ -1493,7 +1490,7 @@ def _plan_file(kit_root: Path, dest_root: Path, rel: str, manifest: Manifest, re
         if recorded is not None and record is not None and _keeps_mark(rel, record.adapters):
             reason = REMOVED_REASON if adapter_of(rel) is None else REMOVED_ADAPTER_REASON
             return Entry(rel, STATUS_REMOVED, reason, kit_hash=kit_hash)
-        return Entry(rel, STATUS_NEW, kit_hash=kit_hash, stale_hash=recorded is not None)
+        return Entry(rel, STATUS_NEW, kit_hash=kit_hash)
     if kind == "blocked":
         return Entry(rel, STATUS_BLOCKED, reason)
     if kind == "link":
@@ -1991,25 +1988,52 @@ def _absent_marks(plan: Plan) -> tuple[list[str], list[str]]:
     return kept, dropped
 
 
+def _carries_old_hash(plan: Plan, rel: str) -> bool:
+    """Diz se o hash do registro anterior passa para o registro novo.
+
+    Passa sempre, menos num arquivo de um adaptador que estava fora do
+    registro e volta a ele nesta execução. Fora do registro, esse hash não
+    marcava nada; com o adaptador de volta, ele marcaria como removido pelo
+    projeto um arquivo que só falta porque não pôde ser posto no lugar, por
+    um caminho bloqueado, um arquivo do kit que não foi entregue ou uma cópia
+    que falhou, e o arquivo não voltaria. Por isso ele só passa quando o
+    projeto tem o arquivo, que segue comparado com o registro.
+    """
+    adapter = adapter_of(rel)
+    returning = (
+        plan.record is not None
+        and adapter is not None
+        and adapter in plan.record_adapters
+        and adapter not in plan.record.adapters
+    )
+    if not returning:
+        return True
+    kind, _ = _inspect(plan.dest_root, rel, plan.kit_root)
+    return kind == "file"
+
+
 def _record_files(plan: Plan) -> dict[str, str]:
     """Os arquivos do registro novo: o que o kit instalou e o projeto ainda tem como o kit o deixou.
 
     Copiados e iguais entram com o hash do kit. Os demais guardam o hash do
     registro anterior, inclusive os que o projeto tirou, para não voltarem,
-    mesmo quando o caminho saiu do kit.
+    mesmo quando o caminho saiu do kit. A exceção é o adaptador escolhido de
+    novo, em _carries_old_hash.
     """
     old = plan.record.files if plan.record is not None else {}
     files: dict[str, str] = {}
+    carried: list[str] = []
     for entry in plan.entries:
         if entry.path.endswith("/"):
             continue
         if entry.kit_hash and (entry.copied or entry.status == STATUS_SAME):
             files[entry.path] = entry.kit_hash
-        elif entry.path in old and not entry.stale_hash:
-            files[entry.path] = old[entry.path]
+        elif entry.path in old:
+            carried.append(entry.path)
     kept, _ = _absent_marks(plan)
-    for rel in kept:
-        files[rel] = old[rel]
+    for rel in carried + kept:
+        if _carries_old_hash(plan, rel):
+            files[rel] = old[rel]
     return dict(sorted(files.items()))
 
 
