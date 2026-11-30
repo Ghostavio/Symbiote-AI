@@ -121,7 +121,7 @@ To report a security flaw privately, follow [`SECURITY.md`](SECURITY.md#security
 
 - **No secrets** ship in the kit. Tokens come from environment variables / secret managers; `.env` files stay out of Git — use `.env.example`.
 - The kit does not bundle a secrets hook. To block reading files with detected secrets, install the SonarSource CLI hook in your project (see *Optional third-party components*).
-- Time-tracking scripts read tokens from environment variables (preferring Keychain/1Password/Bitwarden — see `setup-7pace`).
+- Time-tracking scripts read the token from environment variables, loaded from Keychain, a password manager (1Password, Bitwarden, or another), or a local file (see `setup-7pace`), and do not print it. The token stays in the environment the AI tool inherits: see "O que este setup garante e o que não garante" in `setup-7pace`.
 
 ## Principles
 

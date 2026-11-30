@@ -121,7 +121,7 @@ Para relatar uma falha de segurança em privado, siga o [`SECURITY.md`](SECURITY
 
 - **Nenhum segredo** vai no kit. Tokens vêm de variáveis de ambiente / secret managers; os `.env` ficam fora do pacote — use os `.env.example`.
 - O kit não traz hook de segredos. Se quiser bloquear a leitura de arquivos com segredos detectados, instale o hook do CLI da SonarSource no seu projeto (ver *Componentes opcionais de terceiros*).
-- Os scripts de timesync leem o token de env vars (preferindo Keychain/1Password/Bitwarden — ver `setup-7pace`).
+- Os scripts de timesync leem o token de variáveis de ambiente, carregadas do Keychain, de um gerenciador de senhas (1Password, Bitwarden ou outro) ou de um arquivo local (ver `setup-7pace`), e não o mostram na saída. O token fica no ambiente que a ferramenta de IA herda: ver "O que este setup garante e o que não garante" no `setup-7pace`.
 
 ## Princípios
 
