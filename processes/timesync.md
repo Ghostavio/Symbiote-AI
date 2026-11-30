@@ -78,7 +78,7 @@ Nunca peça nem cole tokens no chat. Use variáveis de ambiente carregadas via K
 
 ### 7. Política de automação
 
-Registrar horas e apagar lançamentos seguem a [política de automação](../templates/project-reference.template.md#política-de-automação) da referência do projeto. No padrão do kit, cada envio real espera a confirmação do usuário: mostre o resultado do `--dry-run` e envie só com um sim. Apagar um lançamento fica com o usuário, que o apaga no próprio provedor. Um valor diferente só vale quando o projeto o registrou.
+Registrar horas e apagar lançamentos seguem a [política de automação](../templates/project-reference.template.md#política-de-automação) da referência do projeto. No padrão do kit, cada envio real espera a confirmação do usuário: mostre o resultado do `--dry-run` e envie só com um sim. Se a prévia do Clockify avisar que o projeto não foi conferido, mostre o aviso junto: o envio real pode mandar outro projeto. Apagar um lançamento fica com o usuário, que o apaga no próprio provedor. Um valor diferente só vale quando o projeto o registrou.
 
 ---
 

@@ -62,7 +62,7 @@ O `sync-clockify.sh` lê `CLOCKIFY_API_TOKEN`, `CLOCKIFY_WORKSPACE_ID` e `CLOCKI
 
 Exportado, o token fica no ambiente da ferramenta de IA aberta desse shell, que pode lê-lo. Veja "O que este setup garante e o que não garante" no [`setup-7pace`](../../../processes/setup-7pace.md): vale o mesmo para o Clockify. Troque a chave no Clockify se ela aparecer numa conversa, num log ou num arquivo versionado, e não rode `env`, `printenv` nem `bash -x` com ela carregada.
 
-O `.env` desta pasta é opcional. Fora do `--dry-run`, e só quando falta alguma das três variáveis, ele completa o que não estiver exportado. O que está exportado no shell vale mais que o `.env`. Para usá-lo, copie o `.env.example` para `.env` e preencha só o que faltar (troque cada valor de exemplo pelo valor real):
+O `.env` desta pasta é opcional. Fora do `--dry-run`, e só quando falta alguma das três variáveis, ele completa o que não estiver exportado. O que está exportado no shell vale mais que o `.env`. Deixe nele só atribuições simples, como no modelo, para o `--dry-run` conseguir conferir o projeto (ver abaixo). Para usá-lo, copie o `.env.example` para `.env` e preencha só o que faltar (troque cada valor de exemplo pelo valor real):
 
 ```bash
 # Clockify: https://app.clockify.me/user/preferences, aba API, Generate
@@ -75,7 +75,13 @@ CLOCKIFY_USER_ID=seu_user_id_aqui
 
 Se puser o token no `.env`, ele fica em texto puro dentro da pasta do projeto, onde a ferramenta de IA trabalha. Restrinja a permissão (`chmod 600 .claude/integrations/timetracking/.env`) e não peça à IA que abra o arquivo. Para o 7pace, use a skill [`setup-7pace`](../../../processes/setup-7pace.md): o `scripts/sync-7pace.sh` só lê este `.env` como fallback legado.
 
-No `--dry-run`, o `sync-clockify.sh` não executa o `.env` nem chama a API. Se `CLOCKIFY_PROJECT_ID` não estiver exportado no shell, a prévia lê do `.env` só a linha dessa variável, como texto, e mostra no payload o `projectId` que o envio real usaria. O token do arquivo não entra no ambiente nem na saída. A prévia entende a forma `CLOCKIFY_PROJECT_ID=valor`, com ou sem aspas, `export` ou comentário no fim. Se a linha tiver outra forma, como um valor com `$`, a prévia avisa que o projeto não foi conferido.
+No `--dry-run`, o `sync-clockify.sh` não executa o `.env` nem chama a API. Se `CLOCKIFY_PROJECT_ID` estiver exportado no shell, a prévia mostra esse valor, que é o que o envio real usa. Se não estiver, a prévia lê o `.env` como texto e mostra no payload o `projectId` do arquivo, mas só quando o arquivo inteiro é declarativo, isto é, quando cada linha é uma destas:
+
+- vazia ou só com espaços e tabulações;
+- um comentário, começado por `#`;
+- uma atribuição simples de valor literal a uma variável `CLOCKIFY_*` ou `SEVENPACE_*`: `NOME=valor`, `NOME='valor'` ou `NOME="valor"`, com ou sem `export` antes e com um comentário opcional no fim, depois de um espaço ou tabulação. Sem aspas, o valor só tem letras sem acento, dígitos e `_ . , : / @ % + = -`. Entre aspas simples, vale qualquer caractere ASCII visível e o espaço, menos a aspa simples. Entre aspas duplas, o mesmo, menos `"`, `$`, `` ` ``, `\` e `!`.
+
+Se o arquivo atribui `CLOCKIFY_PROJECT_ID` mais de uma vez, vale a última, como no shell. Qualquer outra coisa, em qualquer linha, faz a prévia avisar que o projeto não foi conferido, com o número da linha e sem mostrar o conteúdo dela: um `if` ou um `case`, uma função, `source`, `;`, `&&`, um `$` ou uma crase fora de aspas simples, uma `\` no fim da linha, aspas que atravessam linhas, `return`, `exit`, `unset`, um heredoc, uma variável de outro nome (como `PATH`), um CR de arquivo salvo no Windows. O envio real executa o `.env`, e a linha de um ramo que não roda não vale para ele: a prévia não tem como saber o resultado sem executar o arquivo. Para conferir o projeto, exporte `CLOCKIFY_PROJECT_ID` no shell ou deixe o `.env` só com atribuições simples. O token do arquivo não entra no ambiente nem na saída.
 
 **Como obter os IDs do Clockify** (com `CLOCKIFY_API_TOKEN` já exportado, para o token não ficar no histórico do shell; o cabeçalho vai ao `curl` pela entrada padrão, fora dos argumentos que o `ps` lista):
 ```bash
