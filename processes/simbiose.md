@@ -57,7 +57,7 @@ python3 <kit>/scripts/install-kit.py <projeto>
 
 Para cada adaptador aprovado no Passo 1, acrescente `--adaptador <categoria>/<id>` (ex.: `--adaptador stacks/angular`). Sem essa opção, nenhum adaptador entra.
 
-Mostre o plano ao usuário. Ele lista, pelo nome, os arquivos novos, os que já existem iguais, os conflitos e as fusões pendentes. Com a aprovação, rode o mesmo comando com `--aplicar`, que copia só os arquivos novos. O instalador não leva `.env` nem os arquivos do próprio kit (README, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual e validador). Um conflito ou uma fusão pendente, como o `.gitignore` criado pelo scaffolder, fica como está e segue para o Passo 4.
+Mostre o plano ao usuário. Ele lista, pelo nome, os arquivos novos, os que já existem iguais, os conflitos e as fusões pendentes. Com a aprovação, rode o mesmo comando com `--aplicar`, que copia só os arquivos novos. O instalador não leva `.env` nem os arquivos do próprio kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual e validador). Um conflito ou uma fusão pendente, como o `.gitignore` criado pelo scaffolder, fica como está e segue para o Passo 4.
 
 Garanta que o `.gitignore` do projeto ignore `.env` e segredos, junto com as entradas do stack geradas pelo scaffolder.
 
