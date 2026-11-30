@@ -8,7 +8,9 @@
 # Lê CLOCKIFY_API_TOKEN, CLOCKIFY_WORKSPACE_ID e CLOCKIFY_PROJECT_ID
 # do ambiente. Fora do --dry-run, e só se faltar alguma das três, o
 # .env do mesmo diretório completa o que não estiver exportado no
-# shell. O que está exportado vale mais. O --dry-run não lê o .env.
+# shell. O que está exportado vale mais. O --dry-run não executa o
+# .env: se o projeto não estiver exportado, lê do arquivo só a linha
+# CLOCKIFY_PROJECT_ID, como texto.
 # ============================================================
 
 set -euo pipefail
@@ -78,6 +80,39 @@ fi
 
 PROJECT_ID="${CLOCKIFY_PROJECT_ID:-}"
 
+# No dry-run o .env não roda, mas o envio real tiraria dele o projeto que
+# não está exportado. A prévia lê do .env só a linha CLOCKIFY_PROJECT_ID,
+# como texto: não executa o arquivo nem guarda o token. Se a linha não
+# for uma atribuição simples, a prévia avisa que o projeto não foi conferido.
+PROJECT_UNVERIFIED=false
+if $DRY_RUN && [[ -z "$PROJECT_ID" && -f "$SCRIPT_DIR/.env" ]]; then
+  if ! PROJECT_ID=$(python3 -c '
+import re, sys
+mention = re.compile(rb"\bCLOCKIFY_PROJECT_ID\b")
+simple = re.compile(
+    rb"[ \t]*(?:export[ \t]+)?CLOCKIFY_PROJECT_ID="
+    rb"(?:([\w.-]*)|\x27([\w.-]*)\x27|\x22([\w.-]*)\x22)"
+    rb"(?:[ \t]+#.*)?[ \t]*\n?"
+)
+value = b""
+try:
+    with open(sys.argv[1], "rb") as env_file:
+        for line in env_file:
+            if line.lstrip(b" \t").startswith(b"#") or not mention.search(line):
+                continue
+            match = simple.fullmatch(line)
+            if not match:
+                sys.exit(3)
+            value = next(group for group in match.groups() if group is not None)
+except OSError:
+    sys.exit(3)
+print(value.decode("ascii"))
+' "$SCRIPT_DIR/.env"); then
+    PROJECT_ID=""
+    PROJECT_UNVERIFIED=true
+  fi
+fi
+
 BODY=$(CLOCKIFY_START="$START_UTC" CLOCKIFY_END="$END_UTC" \
   DESCRIPTION="$DESCRIPTION" PROJECT_ID="$PROJECT_ID" \
   python3 -c '
@@ -96,6 +131,10 @@ print(json.dumps(body))
 if $DRY_RUN; then
   echo "[Clockify] DRY RUN — POST /time-entries"
   echo "$BODY" | python3 -m json.tool
+  if $PROJECT_UNVERIFIED; then
+    echo "[Clockify] AVISO: o projeto não foi conferido. A prévia não leu CLOCKIFY_PROJECT_ID do .env sem executar o arquivo."
+    echo "  Escreva no .env a forma CLOCKIFY_PROJECT_ID=valor, ou exporte CLOCKIFY_PROJECT_ID no shell, e rode o dry-run de novo."
+  fi
   exit 0
 fi
 

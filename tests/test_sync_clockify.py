@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import shutil
@@ -169,6 +170,61 @@ class ClockifySyncTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('"projectId": "projeto-do-shell"', result.stdout)
         self.assertNotIn("projeto-do-dotenv", result.stdout)
+
+    def test_dry_run_shows_the_project_id_the_live_run_would_send(self):
+        for project_line in (
+            "CLOCKIFY_PROJECT_ID=projeto-do-dotenv\n",
+            "CLOCKIFY_PROJECT_ID='projeto-do-dotenv'\n",
+            'CLOCKIFY_PROJECT_ID="projeto-do-dotenv"\n',
+            "export CLOCKIFY_PROJECT_ID=projeto-do-dotenv\n",
+            "CLOCKIFY_PROJECT_ID=projeto-do-dotenv  # comentario\n",
+            "CLOCKIFY_PROJECT_ID=antigo\nCLOCKIFY_PROJECT_ID=projeto-do-dotenv\n",
+            "# CLOCKIFY_PROJECT_ID=comentado\n",
+            "CLOCKIFY_PROJECT_ID=\n",
+        ):
+            with self.subTest(project_line=project_line):
+                dotenv = (
+                    "echo DOTENV-EXECUTADO >&2\n"
+                    "CLOCKIFY_API_TOKEN=token-do-dotenv\n"
+                    + project_line
+                )
+                preview = self.run_sync(
+                    500, '{"message":"synthetic failure"}', "--dry-run",
+                    dotenv=dotenv,
+                )
+                live = self.run_sync(201, '{"id":"synthetic-entry"}', dotenv=dotenv)
+                self.assertEqual(preview.returncode, 0, preview.stderr)
+                self.assertEqual(live.returncode, 0, live.stderr)
+                self.assertNotIn("DOTENV-EXECUTADO", preview.stderr)
+                self.assertNotIn("token-do-dotenv", preview.stdout + preview.stderr)
+                self.assertNotIn("não foi conferido", preview.stdout)
+                self.assertIsNone(preview.curl_args)
+                preview_body, _ = json.JSONDecoder().raw_decode(
+                    preview.stdout[preview.stdout.index("{"):]
+                )
+                live_args = live.curl_args.splitlines()
+                live_body = json.loads(live_args[live_args.index("-d") + 1])
+                self.assertEqual(
+                    preview_body.get("projectId"), live_body.get("projectId")
+                )
+
+    def test_dry_run_warns_when_it_cannot_read_the_dotenv_project_id(self):
+        for project_line in (
+            'CLOCKIFY_PROJECT_ID="$(echo DOTENV-EXECUTADO >&2; echo projeto)"\n',
+            "CLOCKIFY_PROJECT_ID=$OUTRA_VARIAVEL\n",
+            "CLOCKIFY_PROJECT_ID=projeto-do-dotenv\r\n",
+        ):
+            with self.subTest(project_line=project_line):
+                result = self.run_sync(
+                    500, '{"message":"synthetic failure"}', "--dry-run",
+                    dotenv="CLOCKIFY_API_TOKEN=token-do-dotenv\n" + project_line,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("DOTENV-EXECUTADO", result.stderr)
+                self.assertNotIn("token-do-dotenv", result.stdout + result.stderr)
+                self.assertNotIn("projectId", result.stdout)
+                self.assertIn("não foi conferido", result.stdout)
+                self.assertIn("exporte CLOCKIFY_PROJECT_ID", result.stdout)
 
     def test_dotenv_is_not_run_when_all_values_are_exported(self):
         result = self.run_sync(

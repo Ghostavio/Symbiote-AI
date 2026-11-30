@@ -75,7 +75,7 @@ CLOCKIFY_USER_ID=seu_user_id_aqui
 
 Se puser o token no `.env`, ele fica em texto puro dentro da pasta do projeto, onde a ferramenta de IA trabalha. Restrinja a permissão (`chmod 600 .claude/integrations/timetracking/.env`) e não peça à IA que abra o arquivo. Para o 7pace, use a skill [`setup-7pace`](../../../processes/setup-7pace.md): o `scripts/sync-7pace.sh` só lê este `.env` como fallback legado.
 
-No `--dry-run`, o `sync-clockify.sh` não lê o `.env` nem chama a API. O `projectId` só aparece no payload simulado se `CLOCKIFY_PROJECT_ID` estiver exportado no shell.
+No `--dry-run`, o `sync-clockify.sh` não executa o `.env` nem chama a API. Se `CLOCKIFY_PROJECT_ID` não estiver exportado no shell, a prévia lê do `.env` só a linha dessa variável, como texto, e mostra no payload o `projectId` que o envio real usaria. O token do arquivo não entra no ambiente nem na saída. A prévia entende a forma `CLOCKIFY_PROJECT_ID=valor`, com ou sem aspas, `export` ou comentário no fim. Se a linha tiver outra forma, como um valor com `$`, a prévia avisa que o projeto não foi conferido.
 
 **Como obter os IDs do Clockify** (com `CLOCKIFY_API_TOKEN` já exportado, para o token não ficar no histórico do shell; o cabeçalho vai ao `curl` pela entrada padrão, fora dos argumentos que o `ps` lista):
 ```bash
