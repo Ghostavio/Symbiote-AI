@@ -25,7 +25,7 @@ Se você usa uma ferramenta de AI compatível, invoque a skill **`/setup-7pace`*
    export SEVENPACE_BASE_URL='https://<SEVENPACE_ORG>.timehub.7pace.com'
    ```
 
-   **Opção B — 1Password / Bitwarden**: armazenar o token e exportar via `op read` / `bw get` no `~/.zshrc`.
+   **Opção B (1Password ou Bitwarden)**: siga as opções 2 e 3 do [`setup-7pace`](../processes/setup-7pace.md). O item é criado no app do gerenciador, não com o token na linha de comando. No Bitwarden, uma função lê o token sob demanda e trava o cofre de novo, sem exportar a sessão do cofre (`BW_SESSION`) no rc.
 
    **Opção C — Direto em `~/.zshrc`** (token plain-text num arquivo seu):
    ```bash

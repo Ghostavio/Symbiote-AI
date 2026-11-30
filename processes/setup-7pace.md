@@ -68,25 +68,23 @@ Apresentar ao usuário (para o usuário rodar no terminal dele):
 
 Apresentar ao usuário:
 
-> Cole no seu terminal:
+> 1. No app do 1Password, crie um item do tipo **API Credential** com o título `7pace Timetracker` e cole o token no campo da credencial.
+>
+>    Não crie o item com `op item create` e o token na linha de comando: a documentação do 1Password avisa que argumentos de comando ficam no histórico do shell e podem ser vistos por outros processos da máquina. Se precisar criar pelo terminal, use um template JSON (`op item create --template <arquivo>`) e apague o arquivo depois.
+>
+> 2. Com a integração do app com a CLI ligada, abra o item e use **Copy Secret Reference** no campo da credencial. A referência tem o formato `op://<cofre>/<item>/<campo>`.
+>
+> 3. Confira que a CLI está autenticada:
 >
 > ```bash
-> # Verificar que op está autenticado
 > op whoami || op signin
->
-> # Criar item (vai pedir o valor interativamente — escolha "API Credential" e cole o token)
-> op item create --category='API Credential' --title='7pace Timetracker' \
->   --vault='Personal' \
->   credential='[type-token-here]'
 > ```
 >
-> Substitua `[type-token-here]` pelo token (cole no comando antes de executar). Se preferir não colar no comando, use `op item edit` depois.
->
-> Edite seu `~/.zshrc` adicionando:
+> 4. Edite seu `~/.zshrc` adicionando (troque `<REFERENCIA_COPIADA>` pela referência do passo 2):
 >
 > ```bash
 > # 7pace Timetracker — token via 1Password
-> export SEVENPACE_API_TOKEN=$(op read 'op://Personal/7pace Timetracker/credential' 2>/dev/null)
+> export SEVENPACE_API_TOKEN=$(op read '<REFERENCIA_COPIADA>' 2>/dev/null)
 > export SEVENPACE_BASE_URL='https://<SEVENPACE_ORG>.timehub.7pace.com'
 > ```
 >
@@ -96,29 +94,33 @@ Apresentar ao usuário:
 
 Apresentar ao usuário:
 
-> Cole no seu terminal:
+> 1. No app ou no cofre web do Bitwarden, crie um item do tipo **Login** com o nome `7pace Timetracker` e cole o token no campo de senha. Use um nome que nenhum outro item tenha: o `bw get` dá erro quando mais de um item bate com a busca.
+>
+> 2. No terminal, entre na conta (só na primeira vez):
 >
 > ```bash
-> # Login + unlock se necessário
 > bw login
-> export BW_SESSION=$(bw unlock --raw)
->
-> # Criar item de Secure Note (cole o token quando perguntado)
-> bw send create --hidden --no-clipboard --text-from-input --name '7pace Timetracker'
 > ```
 >
-> (alternativa mais simples: criar manualmente via UI do Bitwarden e usar o nome `7pace Timetracker`)
->
-> Edite seu `~/.zshrc`:
+> 3. Edite seu `~/.zshrc` adicionando a função abaixo. Ela não lê nada ao abrir o shell: você a chama quando precisar do token.
 >
 > ```bash
-> # 7pace Timetracker — token via Bitwarden
-> export BW_SESSION=$(bw unlock --raw 2>/dev/null)  # ou armazenar em outra var
-> export SEVENPACE_API_TOKEN=$(bw get notes '7pace Timetracker' 2>/dev/null)
-> export SEVENPACE_BASE_URL='https://<SEVENPACE_ORG>.timehub.7pace.com'
+> # 7pace Timetracker — token via Bitwarden, carregado sob demanda
+> carregar_7pace() {
+>   local sessao
+>   sessao="$(bw unlock --raw)" || return 1
+>   BW_SESSION="$sessao" bw sync >/dev/null
+>   export SEVENPACE_API_TOKEN="$(BW_SESSION="$sessao" bw get password '7pace Timetracker')"
+>   export SEVENPACE_BASE_URL='https://<SEVENPACE_ORG>.timehub.7pace.com'
+>   bw lock >/dev/null
+> }
 > ```
 >
-> Recarregue: `source ~/.zshrc`
+> 4. Recarregue (`source ~/.zshrc`) e, antes de abrir a ferramenta de IA, rode `carregar_7pace` no mesmo terminal. Ela pede a senha mestra, traz o cofre (`bw sync`), lê o item e trava o cofre de novo (`bw lock`). A chave de sessão do cofre fica só numa variável local da função e não é exportada. Assim, a ferramenta de IA herda o token do 7pace, mas não uma sessão que abre o cofre inteiro.
+>
+> Não ponha `export BW_SESSION=...` no rc: todo processo aberto daquele shell, inclusive a ferramenta de IA, herdaria uma sessão que lê qualquer item do cofre.
+>
+> Os comandos seguem a [documentação do Bitwarden CLI](https://bitwarden.com/help/cli/) (`unlock --raw`, `BW_SESSION`, `sync`, `get password`, `lock`). O kit não os executou contra um cofre real.
 
 ### Opção 4: Script de configuração
 
@@ -184,7 +186,7 @@ Após o usuário confirmar que recarregou o shell, validar via Bash tool:
 > **Importante:** este comando só revela "set"/"not set", nunca o valor do token.
 
 Se algum sair como "NÃO está visível":
-- Para Keychain/1Password/Bitwarden: o comando de leitura pode estar falhando (verificar autenticação no secret manager)
+- Para Keychain/1Password/Bitwarden: o comando de leitura pode estar falhando (verificar autenticação no secret manager). No Bitwarden, confirme que você rodou `carregar_7pace` no mesmo terminal de onde abriu a ferramenta de IA
 - Para `~/.zshrc` direto: confirmar que o usuário recarregou o shell (`source ~/.zshrc`) ou abriu novo terminal
 - Reiniciar a aplicação de AI também pode ser necessário (ela herda env vars do shell que a iniciou — se foi iniciada antes do export, não tem)
 

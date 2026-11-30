@@ -69,22 +69,23 @@ Aguardar resposta e prosseguir apenas com a opção escolhida.
 
 ### Opção 2: 1Password CLI
 
-> Cole no terminal:
+> 1. No app do 1Password, crie um item do tipo **API Credential** com o título `SonarQube` e cole o token no campo da credencial.
+>
+>    Não crie o item com `op item create` e o token na linha de comando: a documentação do 1Password avisa que argumentos de comando ficam no histórico do shell e podem ser vistos por outros processos da máquina. Se precisar criar pelo terminal, use um template JSON (`op item create --template <arquivo>`) e apague o arquivo depois.
+>
+> 2. Com a integração do app com a CLI ligada, abra o item e use **Copy Secret Reference** no campo da credencial. A referência tem o formato `op://<cofre>/<item>/<campo>`.
+>
+> 3. Confira que a CLI está autenticada:
 >
 > ```bash
 > op whoami || op signin
-> op item create --category='API Credential' --title='SonarQube' \
->   --vault='Personal' \
->   credential='[type-token-here]'
 > ```
 >
-> Substitua `[type-token-here]` pelo token, ou use `op item edit` depois pra colar.
->
-> Adicione ao `~/.zshrc`:
+> 4. Adicione ao `~/.zshrc` (troque `<REFERENCIA_COPIADA>` pela referência do passo 2):
 >
 > ```bash
 > # SonarQube MCP — token via 1Password
-> export SONARQUBE_TOKEN=$(op read 'op://Personal/SonarQube/credential' 2>/dev/null)
+> export SONARQUBE_TOKEN=$(op read '<REFERENCIA_COPIADA>' 2>/dev/null)
 > export SONARQUBE_URL='https://<SONARQUBE_URL>'
 > ```
 >
@@ -92,24 +93,33 @@ Aguardar resposta e prosseguir apenas com a opção escolhida.
 
 ### Opção 3: Bitwarden CLI
 
-> Cole no terminal:
+> 1. No app ou no cofre web do Bitwarden, crie um item do tipo **Login** com o nome `SonarQube` e cole o token no campo de senha. Use um nome que nenhum outro item tenha: o `bw get` dá erro quando mais de um item bate com a busca.
+>
+> 2. No terminal, entre na conta (só na primeira vez):
 >
 > ```bash
 > bw login
-> export BW_SESSION=$(bw unlock --raw)
-> # Criar item via UI Bitwarden (mais simples) com nome 'SonarQube'
 > ```
 >
-> Adicione ao `~/.zshrc`:
+> 3. Adicione ao `~/.zshrc` a função abaixo. Ela não lê nada ao abrir o shell: você a chama quando precisar do token.
 >
 > ```bash
-> # SonarQube MCP — token via Bitwarden
-> export BW_SESSION=$(bw unlock --raw 2>/dev/null)
-> export SONARQUBE_TOKEN=$(bw get notes 'SonarQube' 2>/dev/null)
-> export SONARQUBE_URL='https://<SONARQUBE_URL>'
+> # SonarQube MCP — token via Bitwarden, carregado sob demanda
+> carregar_sonarqube() {
+>   local sessao
+>   sessao="$(bw unlock --raw)" || return 1
+>   BW_SESSION="$sessao" bw sync >/dev/null
+>   export SONARQUBE_TOKEN="$(BW_SESSION="$sessao" bw get password 'SonarQube')"
+>   export SONARQUBE_URL='https://<SONARQUBE_URL>'
+>   bw lock >/dev/null
+> }
 > ```
 >
-> Recarregue: `source ~/.zshrc`
+> 4. Recarregue (`source ~/.zshrc`) e, antes de abrir a ferramenta de IA, rode `carregar_sonarqube` no mesmo terminal. Ela pede a senha mestra, traz o cofre (`bw sync`), lê o item e trava o cofre de novo (`bw lock`). A chave de sessão do cofre fica só numa variável local da função e não é exportada. Assim, a ferramenta de IA herda o token do SonarQube, mas não uma sessão que abre o cofre inteiro.
+>
+> Não ponha `export BW_SESSION=...` no rc: todo processo aberto daquele shell, inclusive a ferramenta de IA, herdaria uma sessão que lê qualquer item do cofre.
+>
+> Os comandos seguem a [documentação do Bitwarden CLI](https://bitwarden.com/help/cli/) (`unlock --raw`, `BW_SESSION`, `sync`, `get password`, `lock`). O kit não os executou contra um cofre real.
 
 ### Opção 4: Direto em `~/.zshrc`
 
