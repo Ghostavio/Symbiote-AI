@@ -40,8 +40,12 @@ recusa() {
   printf 'symbiote-ai: erro: %s\n' "$1" >&2
   exit 2
 }
-# Põe o texto entre aspas simples para o shell: cada ' vira '\''.
-aspas() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+# Põe o texto entre aspas simples para o shell: cada ' vira '\''. O x no fim
+# guarda uma quebra de linha final, que o $(...) cortaria.
+aspas() {
+  q=$(printf '%sx' "$1" | LC_ALL=C sed "s/'/'\\\\''/g")
+  printf "'%s'" "${q%x}"
+}
 
 instalar() {
   command -v git >/dev/null 2>&1 || recusa "falta o git. Instale o git e rode de novo."
@@ -103,10 +107,12 @@ instalar() {
     recusa "a versão $versao não tem o scripts/install-kit.py, que chegou na v0.4.0. Use a v0.4.0 ou uma mais nova."
 
   [ "$#" -gt 0 ] || set -- .
-  comando="python3 -B -- $(aspas "$instalador")"
+  # O --aplicar vai logo depois do instalador, antes de um -- que a pessoa passe.
+  comando="python3 -B -- $(aspas "$instalador") --aplicar"
   dica=sim
   for arg in "$@"; do
-    case $arg in --aplicar | -h | --help) dica=nao ;; esac
+    # O argparse aceita a opção abreviada, como --apl ou --he.
+    case $arg in --ap* | -h | --h*) dica=nao ;; esac
     comando="$comando $(aspas "$arg")"
   done
 
@@ -114,7 +120,7 @@ instalar() {
   python3 -B -- "$instalador" "$@" || codigo=$?
   if [ "$codigo" -eq 0 ] && [ "$dica" = sim ]; then
     info "para aplicar o plano, rode:"
-    printf '  %s --aplicar\n' "$comando" >&2
+    printf '  %s\n' "$comando" >&2
   fi
   exit "$codigo"
 }

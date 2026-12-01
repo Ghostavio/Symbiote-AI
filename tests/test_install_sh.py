@@ -189,9 +189,9 @@ class InstallShRunTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(kit.parent)), ["kit"])
         self.assertEqual(list(self.project.iterdir()), [])
         self.assertIn("Resumo:", result.stdout)
-        for word in (default_version(), self.commit1, str(kit), str(kit / "scripts" / "install-kit.py")):
+        for word in (default_version(), self.commit1, str(kit)):
             self.assertIn(word, result.stderr)
-        self.assertRegex(result.stderr, r"\n  python3 .*--aplicar\n")
+        self.assertIn(f"'{kit / 'scripts' / 'install-kit.py'}' --aplicar '{self.project}'\n", result.stderr)
 
     def test_a_cut_download_runs_nothing(self):
         # Cortes em cada fim de linha e em cada caractere do fim do arquivo.
@@ -205,13 +205,14 @@ class InstallShRunTest(unittest.TestCase):
                 self.assertFalse(self.base.exists())
 
     def test_apply_writes_the_files_and_the_record(self):
-        result = self.run_sh(str(self.project), "--aplicar")
+        # O argparse aceita a opção abreviada, e o script também: sem o comando de aplicar no fim.
+        result = self.run_sh(str(self.project), "--apl")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.project / "AGENTS.md").is_file())
         record = json.loads((self.project / RECORD).read_text(encoding="utf-8"))
         self.assertEqual(record["kit"]["commit"], self.commit1)
         self.assertTrue(record["kit"]["versao"].startswith("v9.9.9"), record["kit"])
-        self.assertNotRegex(result.stderr, r"python3 .*--aplicar")
+        self.assertNotIn("rode:", result.stderr)
 
     def test_second_run_reuses_the_clone_and_switches_version(self):
         # Com o endereço relativo, a origin gravada pelo git ainda casa na segunda vez.
@@ -289,19 +290,24 @@ class InstallShRunTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit1)
 
-    def test_paths_with_spaces_and_the_apply_command_work(self):
-        project = self.tmp / "meu projeto"
-        project.mkdir()
+    def test_the_apply_command_works_for_odd_names(self):
         self.base = self.tmp / "casa do kit"
-        result = self.run_sh(str(project))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(list(project.iterdir()), [])
-        command = re.search(r"^  (python3 .*--aplicar)$", result.stderr, re.MULTILINE)
-        self.assertIsNotNone(command, result.stderr)
+        (self.tmp / "p2").mkdir()
         env = {"PATH": os.environ.get("PATH", ""), "HOME": str(self.home), **ISOLATED_GIT}
-        applied = subprocess.run([SH, "-c", command.group(1)], capture_output=True, text=True, env=env, cwd=self.tmp)
-        self.assertEqual(applied.returncode, 0, applied.stderr)
-        self.assertTrue((project / RECORD).is_file())
+        # Espaço, nome com hífen depois de --, e quebra de linha no fim, que um $(...) cortaria.
+        for name, args in (("meu projeto", ()), ("-proj", ("--", "-proj")), ("p2\n", ())):
+            with self.subTest(name=name):
+                project = self.tmp / name
+                project.mkdir()
+                result = self.run_sh(*(args or (str(project),)))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(list(project.iterdir()), [])
+                self.assertIn("rode:\n  ", result.stderr)
+                command = result.stderr.split("rode:\n  ", 1)[1].rstrip("\n")
+                applied = subprocess.run([SH, "-c", command], capture_output=True, text=True, env=env, cwd=self.tmp)
+                self.assertEqual(applied.returncode, 0, applied.stderr)
+                self.assertTrue((project / RECORD).is_file())
+        self.assertFalse((self.tmp / "p2" / RECORD).exists())
 
     def test_says_what_is_missing_without_git_or_python3(self):
         for missing, present in (("git", ("python3", PYTHON3)), ("python3", ("git", GIT))):
