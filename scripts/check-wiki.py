@@ -72,8 +72,6 @@ def ler_pasta(wiki: Path, anotar) -> dict[str, str | None]:
             erro = "é uma pasta; as páginas ficam na raiz de wiki/, sem subpasta"
         elif not entrada.is_file():
             erro = "não é um arquivo comum"
-        elif nome.startswith("."):
-            erro = "arquivo oculto; o Wiki só recebe páginas"
         elif not NOME_DE_PAGINA.fullmatch(nome):
             erro = "nome fora da regra: use letras sem acento, números e hífen, começando por letra ou número, e .md no fim"
         elif nome[:-3].lower() in RESERVADOS:
