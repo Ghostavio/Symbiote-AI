@@ -54,15 +54,17 @@ class InstallShTextTest(unittest.TestCase):
     def code_lines(self):
         return [line for line in script_text().splitlines() if not line.lstrip().startswith("#")]
 
-    def test_the_function_call_is_the_last_line(self):
+    def test_the_whole_script_is_one_block(self):
+        # Entre chaves, o shell lê o script inteiro antes de rodar a primeira linha.
         text = script_text()
         self.assertTrue(text.startswith("#!/bin/sh\n"))
-        self.assertTrue(text.endswith("\n"))
-        last = text.splitlines()[-1]
-        found = re.fullmatch(r'([a-z_]+) "\$@"', last)
-        self.assertIsNotNone(found, last)
+        self.assertTrue(text.endswith("\n}\n"))
+        code = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        self.assertEqual((code[0], code[-1]), ("{", "}"))
+        found = re.fullmatch(r'([a-z_]+) "\$@"', code[-2])
+        self.assertIsNotNone(found, code[-2])
         self.assertIn(f"\n{found.group(1)}() {{\n", text)
-        self.assertEqual(text.count(last), 1)
+        self.assertEqual(text.count(code[-2]), 1)
 
     def test_no_sudo_eval_curl_or_wget_in_the_code(self):
         for line in self.code_lines():
@@ -142,7 +144,8 @@ class InstallShRunTest(unittest.TestCase):
         self.project = self.tmp / "projeto"
         self.project.mkdir()
 
-    def run_sh(self, *args, version="v9.9.9", base=True, extra=None, path=None):
+    def run_sh(self, *args, version="v9.9.9", base=True, extra=None, path=None, piped=None):
+        """Roda o script com sh; com piped, o texto entra pela entrada padrão, como no curl | sh."""
         env = {"PATH": path if path is not None else os.environ.get("PATH", ""), "HOME": str(self.home)}
         env.update(ISOLATED_GIT, SYMBIOTE_AI_REPO=self.repo)
         if version is not None:
@@ -151,11 +154,12 @@ class InstallShRunTest(unittest.TestCase):
             env["SYMBIOTE_AI_HOME"] = str(self.base)
         env.update(extra or {})
         return subprocess.run(
-            [SH, str(SCRIPT), *args],
+            [SH, "-s", "--", *args] if piped is not None else [SH, str(SCRIPT), *args],
+            input=piped,
             capture_output=True,
             encoding="utf-8",
             errors="replace",
-            env=env,
+            env={key: value for key, value in env.items() if value is not None},
             cwd=self.tmp,
         )
 
@@ -188,6 +192,16 @@ class InstallShRunTest(unittest.TestCase):
         for word in (default_version(), self.commit1, str(kit), str(kit / "scripts" / "install-kit.py")):
             self.assertIn(word, result.stderr)
         self.assertRegex(result.stderr, r"\n  python3 .*--aplicar\n")
+
+    def test_a_cut_download_runs_nothing(self):
+        # Cortes em cada fim de linha e em cada caractere do fim do arquivo.
+        text = script_text()
+        ends = [index + 1 for index, char in enumerate(text) if char == "\n"][:-1]
+        for size in sorted(set(ends) | set(range(len(text) - 40, len(text) - 1))):
+            with self.subTest(size=size, tail=text[:size][-20:]):
+                result = self.run_sh(str(self.project), "--aplicar", piped=text[:size])
+                self.assertNotIn("symbiote-ai:", result.stderr)
+                self.assertFalse(self.base.exists())
 
     def test_apply_writes_the_files_and_the_record(self):
         result = self.run_sh(str(self.project), "--aplicar")

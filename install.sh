@@ -24,9 +24,10 @@
 # do shell, nunca apaga nada e só grava na pasta do kit. As mensagens dele vão
 # para a saída de erro; a saída padrão fica só com a do instalador.
 #
-# Tudo roda dentro de uma função, chamada na última linha: um download
-# cortado no meio não roda pela metade.
+# O script inteiro fica entre chaves, e a função principal é chamada no fim
+# delas: o shell lê tudo antes de rodar, e um download cortado não roda nada.
 
+{
 set -eu
 
 # A versão que o script instala por padrão. Sobe com o CHANGELOG no corte de
@@ -119,3 +120,4 @@ instalar() {
 }
 
 instalar "$@"
+}
