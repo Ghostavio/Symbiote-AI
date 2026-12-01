@@ -17,8 +17,9 @@ permissions: {}
 # Uma execução por vez, com os dois jobs; se chegar outra, a que esperava é
 # cancelada. O GitHub não garante a ordem da fila: o conferir lê a ponta da
 # main, e não o commit que disparou a execução, e o espelhar só publica se
-# wiki/ ainda é a da main. Reexecutar uma execução antiga é recusado quando
-# wiki/ já mudou; para publicar de novo, use Run workflow na main.
+# wiki/ ainda é a da main. Re-run all jobs confere e publica a main atual;
+# reexecutar só o espelhar reusa a conferência antiga e é recusado se wiki/
+# já mudou. Para publicar de novo, use Run workflow na main.
 concurrency:
   group: wiki-espelho
   cancel-in-progress: false

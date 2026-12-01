@@ -780,6 +780,7 @@ class JobTests(unittest.TestCase):
 
     def test_a_late_run_of_an_old_commit_publishes_the_current_main(self):
         # A fila do GitHub não garante a ordem: a execução de um commit antigo pode rodar depois da nova.
+        # Re-run all jobs numa execução antiga é o mesmo caso: o conferir roda de novo e lê a main atual.
         self.seed_wiki()
         old = self.push_source({"Pagina.md": "versão 1\n"})
         new = self.push_source({"Pagina.md": "versão 2\n"})
