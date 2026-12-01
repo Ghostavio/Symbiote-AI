@@ -17,7 +17,8 @@
 #   SYMBIOTE_AI_COMMIT   o commit, com 40 dígitos hexadecimais, que a tag precisa ter
 #   SYMBIOTE_AI_HOME     a pasta base, sem dois-pontos; o kit fica em kit/, dentro
 #                        dela (padrão: ${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai,
-#                        sem um XDG_DATA_HOME relativo; sem HOME, ela é obrigatória)
+#                        sem um XDG_DATA_HOME relativo; sem HOME nem um XDG_DATA_HOME
+#                        absoluto, ela é obrigatória)
 #   SYMBIOTE_AI_REPO     o endereço do repositório, para um espelho ou um fork; num
 #                        http, https, ftp ou ftps, sem usuário nem senha
 #
@@ -82,9 +83,10 @@ instalar() {
         recusa "o SYMBIOTE_AI_REPO tem usuário ou senha, que o git gravaria na origin do clone. Use um credential helper do git ou SSH." ;;
       esac ;;
   esac
-  # Pela especificação XDG, um XDG_DATA_HOME relativo não vale.
-  case ${XDG_DATA_HOME:-} in /*) dados=$XDG_DATA_HOME ;; *) dados=${HOME:-}/.local/share ;; esac
-  [ -n "${SYMBIOTE_AI_HOME:-}${HOME:-}" ] ||
+  # Pela especificação XDG, um XDG_DATA_HOME relativo não vale. Sem ele e sem
+  # HOME, a pasta de dados fica vazia, e só o SYMBIOTE_AI_HOME dá a base.
+  case ${XDG_DATA_HOME:-} in /*) dados=$XDG_DATA_HOME ;; *) dados=${HOME:+$HOME/.local/share} ;; esac
+  [ -n "${SYMBIOTE_AI_HOME:-}$dados" ] ||
     recusa "a variável HOME está vazia. Defina HOME ou escolha a pasta com SYMBIOTE_AI_HOME."
   base=${SYMBIOTE_AI_HOME:-$dados/symbiote-ai}
   # Caminhos relativos viram absolutos: o git grava a origin assim, e só um

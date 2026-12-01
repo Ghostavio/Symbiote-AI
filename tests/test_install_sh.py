@@ -348,9 +348,12 @@ class InstallShRunTest(unittest.TestCase):
                 self.assertFalse(self.base.exists(), "nada pode ser clonado")
 
     def test_refuses_an_empty_home_without_symbiote_ai_home(self):
+        # Um XDG_DATA_HOME relativo não vale e não salva a falta do HOME.
         for value in (None, ""):
-            with self.subTest(home=value):
-                self.assert_refused(self.run_sh(str(self.project), base=False, extra={"HOME": value}), "HOME")
+            for xdg in (None, "relativo"):
+                with self.subTest(home=value, xdg=xdg):
+                    result = self.run_sh(str(self.project), base=False, extra={"HOME": value, "XDG_DATA_HOME": xdg})
+                    self.assert_refused(result, "HOME")
 
     def test_refuses_a_tag_that_does_not_exist(self):
         self.assert_refused(self.run_sh(str(self.project), version="v9.9.8"), "v9.9.8")
@@ -468,10 +471,13 @@ class InstallShRunTest(unittest.TestCase):
         self.assertEqual(git(real, "symbolic-ref", "HEAD"), "refs/heads/main")
 
     def test_an_absolute_xdg_data_home_holds_the_kit(self):
+        # Com ele, o HOME não é usado e pode estar vazio ou faltar.
         xdg = self.tmp / "xdg"
-        result = self.run_sh(str(self.project), base=False, extra={"XDG_DATA_HOME": str(xdg)})
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(git(xdg / "symbiote-ai" / "kit", "rev-parse", "HEAD"), self.commit1)
+        for home in (str(self.home), "", None):
+            with self.subTest(home=home):
+                result = self.run_sh(str(self.project), base=False, extra={"XDG_DATA_HOME": str(xdg), "HOME": home})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(git(xdg / "symbiote-ai" / "kit", "rev-parse", "HEAD"), self.commit1)
         self.assertEqual(os.listdir(self.home), [])
 
     def test_refuses_a_commit_lock_that_does_not_match(self):
