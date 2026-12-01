@@ -1,0 +1,566 @@
+"""Testes do install.sh, a instalação de uma linha.
+
+O CI usa um checkout raso e sem tags. Por isso, os testes não dependem do
+histórico do próprio clone: montam um kit de mentira, com os arquivos
+rastreados do kit num repositório git novo e com tags próprias, e o usam como
+SYMBIOTE_AI_REPO. HOME e SYMBIOTE_AI_HOME ficam em pastas temporárias.
+"""
+
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = REPO_ROOT / "install.sh"
+SH = shutil.which("sh")
+GIT = shutil.which("git")
+PYTHON3 = shutil.which("python3")
+RECORD = ".symbiote-ai/instalacao.json"
+ERROR_PREFIX = "symbiote-ai: erro: "
+# Num gancho do git, estas variáveis apontariam o comando para outro repositório.
+GIT_REDIRECT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")
+# Os repositórios de mentira não leem a configuração global nem a do sistema.
+ISOLATED_GIT = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+COMMITTER = ("-c", "user.name=Teste", "-c", "user.email=teste@example.invalid")
+COMMITTER += ("-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false")
+
+
+def script_text():
+    return SCRIPT.read_text(encoding="utf-8")
+
+
+def default_version():
+    found = re.search(r'^DEFAULT_VERSION="(v[0-9]+\.[0-9]+\.[0-9]+)"$', script_text(), re.MULTILINE)
+    if found is None:
+        raise AssertionError('o install.sh não tem a linha DEFAULT_VERSION="vX.Y.Z"')
+    return found.group(1)
+
+
+def git(root, *args):
+    env = {key: value for key, value in os.environ.items() if key not in GIT_REDIRECT_VARS}
+    env.update(ISOLATED_GIT)
+    result = subprocess.run([GIT, "-C", str(root), *args], check=True, capture_output=True, env=env)
+    return result.stdout.decode("utf-8").strip()
+
+
+def utf8_locale():
+    """Um idioma UTF-8 da máquina, de preferência o de um país, como en_US.UTF-8; sem nenhum, None."""
+    try:
+        names = subprocess.run(["locale", "-a"], capture_output=True, text=True, errors="replace").stdout.split()
+    except OSError:
+        return None
+    found = sorted((name for name in names if re.search(r"(?i)\.utf-?8$", name)), key=lambda name: "_" not in name)
+    return found[0] if found else None
+
+
+class InstallShTextTest(unittest.TestCase):
+    """O texto do script: o que dá para conferir sem rodá-lo."""
+
+    def code_lines(self):
+        return [line for line in script_text().splitlines() if not line.lstrip().startswith("#")]
+
+    def test_the_whole_script_is_one_block(self):
+        # Entre chaves, o shell lê o script inteiro antes de rodar a primeira linha.
+        text = script_text()
+        self.assertTrue(text.startswith("#!/bin/sh\n"))
+        self.assertTrue(text.endswith("\n}\n"))
+        code = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        self.assertEqual((code[0], code[-1]), ("{", "}"))
+        found = re.fullmatch(r'([a-z_]+) "\$@"', code[-2])
+        self.assertIsNotNone(found, code[-2])
+        self.assertIn(f"\n{found.group(1)}() {{\n", text)
+        self.assertEqual(text.count(code[-2]), 1)
+
+    def test_no_sudo_eval_curl_or_wget_in_the_code(self):
+        for line in self.code_lines():
+            for word in ("sudo", "eval", "curl", "wget"):
+                with self.subTest(word=word, line=line):
+                    self.assertNotRegex(line, rf"\b{word}\b")
+
+    def test_no_bashisms(self):
+        # A substituição do bash, ${nome/a/b} ou ${nome//a/b}, tem a barra logo depois do nome. O corte
+        # de prefixo do sh, como ${nome#*://}, não.
+        for line in self.code_lines():
+            for pattern in (r"\[\[", r"\bpipefail\b", r"^\s*local\s", r"^\s*function\s", r"\$'", r"\$\{\w+/"):
+                with self.subTest(pattern=pattern, line=line):
+                    self.assertNotRegex(line, pattern)
+
+    @unittest.skipIf(SH is None, "sh indisponível")
+    def test_sh_accepts_the_syntax(self):
+        result = subprocess.run([SH, "-n", str(SCRIPT)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipIf(os.name == "nt", "o Windows não tem o bit de execução")
+    def test_is_executable(self):
+        self.assertTrue(os.access(SCRIPT, os.X_OK))
+
+    def test_default_version_is_the_latest_release_in_the_changelog(self):
+        changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        releases = re.findall(r"^## \[([0-9]+\.[0-9]+\.[0-9]+)\]", changelog, re.MULTILINE)
+        self.assertTrue(releases, "o CHANGELOG.md não tem versão lançada")
+        self.assertEqual(default_version(), "v" + releases[0])
+
+    def test_readmes_point_to_the_same_tag(self):
+        # Hoje nenhum README cita o endereço; o teste vale para o corte da versão.
+        raw = r"raw\.githubusercontent\.com/Ghostavio/Symbiote-AI/([^/\s]+)/install\.sh"
+        for name in ("README.md", "README.en.md"):
+            for tag in re.findall(raw, (REPO_ROOT / name).read_text(encoding="utf-8")):
+                with self.subTest(readme=name):
+                    self.assertEqual(tag, default_version())
+
+
+@unittest.skipIf(SH is None or GIT is None or PYTHON3 is None, "precisa de sh, git e python3")
+class InstallShRunTest(unittest.TestCase):
+    """O script rodado com sh, contra um kit de mentira montado uma vez para a classe."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._fake = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls._fake.cleanup)
+        repo = Path(cls._fake.name) / "kit-de-mentira"
+        try:
+            tracked = git(REPO_ROOT, "ls-files", "-z").split("\0")
+        except subprocess.CalledProcessError as exc:
+            raise unittest.SkipTest("o kit não é um checkout git") from exc
+        for rel in filter(None, tracked):
+            source = REPO_ROOT / rel
+            if source.is_file():
+                (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, repo / rel)
+        git(repo, "-c", "init.defaultBranch=main", "init", "-q")
+        git(repo, "add", "-A")
+        git(repo, *COMMITTER, "commit", "-q", "--no-verify", "-m", "primeira")
+        git(repo, *COMMITTER, "tag", "-a", "v9.9.9", "-m", "v9.9.9")
+        git(repo, *COMMITTER, "tag", default_version())
+        with open(repo / "docs" / "aprendizados.md", "a", encoding="utf-8") as handle:
+            handle.write("\nSegunda versão do kit de mentira.\n")
+        git(repo, *COMMITTER, "commit", "-q", "--no-verify", "-am", "segunda")
+        git(repo, *COMMITTER, "tag", "-a", "v9.9.10", "-m", "v9.9.10")
+        cls.repo = str(repo)
+        cls.commit1 = git(repo, "rev-parse", "v9.9.9^{commit}")
+        cls.commit2 = git(repo, "rev-parse", "v9.9.10^{commit}")
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.tmp = Path(temp.name)
+        self.home = self.tmp / "home"
+        self.home.mkdir()
+        self.base = self.tmp / "symbiote"
+        self.kit = self.base / "kit"
+        self.project = self.tmp / "projeto"
+        self.project.mkdir()
+
+    def run_sh(self, *args, version="v9.9.9", base=True, extra=None, path=None, piped=None, cwd=None):
+        """Roda o script com sh; com piped, o texto entra pela entrada padrão, como no curl | sh."""
+        env = {"PATH": path if path is not None else os.environ.get("PATH", ""), "HOME": str(self.home)}
+        env.update(ISOLATED_GIT, SYMBIOTE_AI_REPO=self.repo)
+        if version is not None:
+            env["SYMBIOTE_AI_VERSION"] = version
+        if base:
+            env["SYMBIOTE_AI_HOME"] = str(self.base)
+        env.update(extra or {})
+        return subprocess.run(
+            [SH, "-s", "--", *args] if piped is not None else [SH, str(SCRIPT), *args],
+            input=piped,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            env={key: value for key, value in env.items() if value is not None},
+            cwd=cwd or self.tmp,
+        )
+
+    def paste(self, result, cwd, extra=None):
+        """Cola numa pasta, com sh, o comando de aplicar que o script mostrou."""
+        self.assertIn("rode:\n  ", result.stderr)
+        command = result.stderr.split("rode:\n  ", 1)[1].rstrip("\n")
+        env = {"PATH": os.environ.get("PATH", ""), "HOME": str(self.home), **ISOLATED_GIT, **(extra or {})}
+        return subprocess.run([SH, "-c", command], capture_output=True, text=True, env=env, cwd=cwd)
+
+    def clone_kit(self, target):
+        subprocess.run([GIT, "clone", "--quiet", "--", self.repo, str(target)], check=True, capture_output=True)
+
+    def assert_refused(self, result, *words):
+        self.assertEqual(result.returncode, 2, result.stderr)
+        # O instalador não rodou: ele sempre escreve o plano, ou o próprio erro.
+        self.assertEqual(result.stdout, "")
+        self.assertNotIn("Erro: ", result.stderr)
+        self.assertIn(ERROR_PREFIX, result.stderr)
+        for word in words:
+            self.assertIn(word, result.stderr)
+        self.assertEqual(list(self.project.iterdir()), [])
+
+    def test_first_run_clones_the_tag_and_only_shows_the_plan(self):
+        # Sem SYMBIOTE_AI_VERSION nem SYMBIOTE_AI_HOME: a versão padrão, na pasta padrão.
+        # Um XDG_DATA_HOME relativo não vale, como manda a especificação XDG. O endereço file://
+        # faz o git respeitar um --depth, que ele ignora num caminho local: o teste veria um clone raso.
+        extra = {"XDG_DATA_HOME": "relativo", "SYMBIOTE_AI_REPO": Path(self.repo).as_uri()}
+        result = self.run_sh(str(self.project), version=None, base=False, extra=extra)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.tmp / "relativo").exists())
+        kit = self.home / ".local" / "share" / "symbiote-ai" / "kit"
+        self.assertEqual(git(kit, "rev-parse", "HEAD"), self.commit1)
+        self.assertEqual(subprocess.run([GIT, "-C", str(kit), "symbolic-ref", "-q", "HEAD"]).returncode, 1)
+        self.assertFalse((kit / ".git" / "shallow").exists(), "o clone não pode ser raso")
+        self.assertEqual(git(kit, "status", "--porcelain"), "")
+        self.assertEqual(sorted(os.listdir(self.home)), [".local"])
+        self.assertEqual(sorted(os.listdir(kit.parent)), ["kit"])
+        self.assertEqual(list(self.project.iterdir()), [])
+        self.assertIn("Resumo:", result.stdout)
+        for word in (default_version(), self.commit1, str(kit)):
+            self.assertIn(word, result.stderr)
+        self.assertIn(f"'{kit / 'scripts' / 'install-kit.py'}' --aplicar '{self.project}'\n", result.stderr)
+        self.assertIn("symbiote-ai: para aplicar o plano, rode:\n  cd -- ", result.stderr)
+        self.assertNotIn("se o plano pede", result.stderr)
+
+    def test_a_cut_download_runs_nothing(self):
+        # Cortes em cada fim de linha e em cada caractere do fim do arquivo.
+        text = script_text()
+        ends = [index + 1 for index, char in enumerate(text) if char == "\n"][:-1]
+        for size in sorted(set(ends) | set(range(len(text) - 40, len(text) - 1))):
+            with self.subTest(size=size, tail=text[:size][-20:]):
+                result = self.run_sh(str(self.project), "--aplicar", piped=text[:size])
+                # O erro de sintaxe do shell pode repetir a linha cortada, mas não começa com o prefixo.
+                self.assertNotRegex(result.stderr, r"(?m)^symbiote-ai:")
+                self.assertFalse(self.base.exists())
+
+    def test_apply_writes_the_files_and_the_record(self):
+        # O argparse aceita a opção abreviada, e o script também: sem o comando de aplicar no fim.
+        result = self.run_sh(str(self.project), "--apl")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.project / "AGENTS.md").is_file())
+        record = json.loads((self.project / RECORD).read_text(encoding="utf-8"))
+        self.assertEqual(record["kit"]["commit"], self.commit1)
+        self.assertTrue(record["kit"]["versao"].startswith("v9.9.9"), record["kit"])
+        self.assertNotIn("rode:", result.stderr)
+
+    def test_shows_the_apply_command_after_a_conflict_or_a_pending_merge(self):
+        # O .gitignore do projeto fica como fusão pendente (código 3), e um arquivo do kit com outro
+        # conteúdo, como conflito (código 1). Nos dois, o --aplicar copia os novos e grava o registro.
+        cases = ((".gitignore", 3, "para aplicar o plano"), ("ai-tools-matrix.md", 1, "se o plano pede o --aplicar"))
+        for name, code, phrase in cases:
+            with self.subTest(name=name):
+                (self.project / name).write_text("do projeto\n", encoding="utf-8")
+                result = self.run_sh(str(self.project))
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertIn(f"symbiote-ai: {phrase}, rode:\n  cd -- ", result.stderr)
+        self.assertEqual(self.paste(result, self.home).returncode, 1)
+        self.assertTrue((self.project / RECORD).is_file())
+        self.assertEqual((self.project / "ai-tools-matrix.md").read_text(encoding="utf-8"), "do projeto\n")
+
+    def test_with_an_older_kit_the_apply_command_depends_on_the_plan(self):
+        # O código 1 também vem de um kit mais antigo ou de outro ramo que o do registro, ou de uma falha do Python.
+        self.assertEqual(self.run_sh(str(self.project), "--aplicar", version="v9.9.10").returncode, 0)
+        result = self.run_sh(str(self.project))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("o --aplicar também não grava nada", result.stdout)
+        self.assertIn("symbiote-ai: se o plano pede o --aplicar, rode:\n  ", result.stderr)
+        self.assertNotIn("para aplicar o plano", result.stderr)
+
+    def test_an_old_apply_command_applies_the_commit_of_its_plan(self):
+        # O roteiro da revisão: o plano com a trava, outro plano com outra versão no mesmo clone e o
+        # comando do primeiro colado depois. As variáveis do git do shell de quem cola apontam para
+        # outro clone, que fica como estava, e o GIT_COMMON_DIR e o GIT_OBJECT_DIRECTORY, para um
+        # repositório vazio, sem o commit do plano: com qualquer um dos dois, o checkout falharia.
+        first = self.run_sh(str(self.project), extra={"SYMBIOTE_AI_COMMIT": self.commit1})
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(self.run_sh(str(self.project), version="v9.9.10").returncode, 0)
+        other = self.tmp / "fora"
+        self.clone_kit(other)
+        empty = self.tmp / "vazio"
+        git(self.tmp, "init", "-q", str(empty))
+        values = (other / ".git", other, other / ".git" / "index", empty / ".git", empty / ".git" / "objects")
+        applied = self.paste(first, self.home, extra=dict(zip(GIT_REDIRECT_VARS, map(str, values))))
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        # O checkout, com --quiet, não escreve nada, e o instalador só escreve na saída padrão.
+        self.assertEqual(applied.stderr, "")
+        record = json.loads((self.project / RECORD).read_text(encoding="utf-8"))
+        self.assertEqual(record["kit"]["commit"], self.commit1)
+        self.assertNotIn("Segunda versão", (self.project / "docs" / "aprendizados.md").read_text(encoding="utf-8"))
+        self.assertEqual(git(other, "symbolic-ref", "HEAD"), "refs/heads/main")
+        self.assertEqual(git(other, "status", "--porcelain"), "")
+
+    def test_an_old_apply_command_stops_with_the_cause_when_the_kit_cannot_go_back(self):
+        # Uma mudança local que o checkout sobrescreveria, ou o kit apagado: o git diz a causa, e o
+        # instalador não roda. O kit apagado e clonado de novo tem o commit do plano e serve.
+        first = self.run_sh(str(self.project))
+        self.assertEqual(self.run_sh(str(self.project), version="v9.9.10").returncode, 0)
+        (self.kit / "docs" / "aprendizados.md").write_text("mexido\n", encoding="utf-8")
+        for cause in ("docs/aprendizados.md", str(self.kit / ".git")):
+            with self.subTest(cause=cause):
+                applied = self.paste(first, self.home)
+                self.assertNotEqual(applied.returncode, 0)
+                self.assertIn(cause, applied.stderr)
+                self.assertEqual(list(self.project.iterdir()), [])
+            shutil.rmtree(self.kit, ignore_errors=True)
+        self.clone_kit(self.kit)
+        self.assertEqual(self.paste(first, self.home).returncode, 0)
+        record = json.loads((self.project / RECORD).read_text(encoding="utf-8"))
+        self.assertEqual(record["kit"]["commit"], self.commit1)
+
+    def test_an_old_apply_command_blocks_a_kit_file_that_was_deleted(self):
+        # O AGENTS.md é igual nas duas versões: apagado do clone depois do plano, o checkout leva a
+        # falta junto. O instalador o bloqueia com a causa e sai com 1, em vez de aplicar sem ele.
+        first = self.run_sh(str(self.project))
+        self.assertEqual(self.run_sh(str(self.project), version="v9.9.10").returncode, 0)
+        (self.kit / "AGENTS.md").unlink()
+        applied = self.paste(first, self.home)
+        self.assertEqual(applied.returncode, 1, applied.stderr)
+        self.assertIn("x AGENTS.md (não foi possível ler o arquivo do kit: ", applied.stdout)
+        self.assertFalse((self.project / "AGENTS.md").exists())
+
+    def test_passes_on_the_exit_code_of_the_installer(self):
+        result = self.run_sh(str(self.tmp / "nao-existe"))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("Erro: ", result.stderr)
+        self.assertNotIn("rode:", result.stderr)
+
+    def test_git_stays_in_the_kit_folder(self):
+        # Nem um GIT_DIR herdado nem um .git acima da pasta base levam o git para outro clone.
+        other = self.tmp / "fora"
+        self.clone_kit(other)
+        self.clone_kit(self.kit)
+        result = self.run_sh(str(self.project), version="v9.9.10", extra={"GIT_DIR": str(other / ".git")})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit2)
+        # Base dentro do outro clone, com um kit/.git que o git não reconhece. O limite só vale com um
+        # caminho absoluto, e a base relativa vira absoluta. Ele é uma lista separada por dois-pontos,
+        # que partiria a base "a:b": ela é recusada.
+        bases = ((str(other / "dados"), "origin"), ("fora/relativa", "origin"), (str(other / "a:b"), "dois-pontos"))
+        for base, word in bases:
+            with self.subTest(base=base):
+                (self.tmp / base / "kit" / ".git").mkdir(parents=True)
+                result = self.run_sh(str(self.project), base=False, extra={"SYMBIOTE_AI_HOME": base})
+                self.assert_refused(result, word)
+                self.assertEqual(git(other, "symbolic-ref", "HEAD"), "refs/heads/main")
+                self.assertEqual(git(other, "status", "--porcelain"), "")
+
+    def test_second_run_reuses_the_clone_and_switches_version(self):
+        # Com o endereço relativo, a origin gravada pelo git ainda casa na segunda vez, mesmo
+        # com outro nome padrão para o remoto na configuração global do git.
+        config = self.tmp / "gitconfig"
+        config.write_text("[clone]\n\tdefaultRemoteName = upstream\n", encoding="utf-8")
+        relative = {"SYMBIOTE_AI_REPO": os.path.relpath(self.repo, self.tmp), "GIT_CONFIG_GLOBAL": str(config)}
+        self.assertEqual(self.run_sh(str(self.project), extra=relative).returncode, 0)
+        marker = self.kit / ".git" / "marca-do-teste"
+        marker.write_text("mesmo clone\n", encoding="utf-8")
+        git(self.kit, "tag", "-d", "v9.9.10")  # só a busca das tags a traz de volta
+        result = self.run_sh(str(self.project), version="v9.9.10", extra=relative)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit2)
+        self.assertTrue(marker.is_file())
+
+    def test_refuses_a_version_outside_the_format(self):
+        values = ("main", "v1.2.3 x", "v1.2.3;true", "1.2.3", "v1.2", "v1.2.3.4", "v1..2", "v1.2.")
+        values += ("vv1.2.3", "v1.2.3-rc1", "HEAD", "v1.2.3\nv1.2.4", self.commit1)
+        for value in values:
+            with self.subTest(value=value):
+                self.assert_refused(self.run_sh(str(self.project), version=value), "SYMBIOTE_AI_VERSION")
+                self.assertFalse(self.base.exists(), "nada pode ser clonado")
+
+    def test_refuses_an_empty_home_without_symbiote_ai_home(self):
+        # Um XDG_DATA_HOME relativo não vale e não salva a falta do HOME.
+        for value in (None, ""):
+            for xdg in (None, "relativo"):
+                with self.subTest(home=value, xdg=xdg):
+                    result = self.run_sh(str(self.project), base=False, extra={"HOME": value, "XDG_DATA_HOME": xdg})
+                    self.assert_refused(result, "HOME")
+
+    def test_refuses_a_tag_that_does_not_exist(self):
+        self.assert_refused(self.run_sh(str(self.project), version="v9.9.8"), "v9.9.8")
+
+    def test_refuses_a_tag_moved_in_the_repository_and_says_why(self):
+        remote = self.tmp / "remoto.git"
+        git(self.tmp, "clone", "--quiet", "--bare", "--", self.repo, str(remote))
+        moved = {"SYMBIOTE_AI_REPO": str(remote)}
+        self.assertEqual(self.run_sh(str(self.project), extra=moved).returncode, 0)
+        git(remote, *COMMITTER, "tag", "-f", "-a", "v9.9.9", "-m", "movida", self.commit2)
+        # O git não troca a tag que o clone já tem, e a mensagem dele chega à pessoa.
+        self.assert_refused(self.run_sh(str(self.project), version="v9.9.10", extra=moved), "clobber")
+
+    def test_refuses_a_user_or_password_in_an_http_or_ftp_address(self):
+        # O git receberia a credencial nos argumentos e a gravaria na origin do clone. A recusa vem
+        # antes de qualquer chamada ao git, que aqui só deixa uma marca, e não mostra o endereço.
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        marker = self.tmp / "git-rodou"
+        (bin_dir / "git").write_text(f"#!/bin/sh\n: > '{marker}'\nexit 1\n", encoding="utf-8")
+        (bin_dir / "git").chmod(0o755)
+        path = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
+        addresses = ("https://usuario:SEGREDO@127.0.0.1:9/kit.git", "http://usuario@127.0.0.1:9/kit.git")
+        addresses += ("HTTPS://usuario:SEG@REDO@127.0.0.1:9/kit.git", "Ftp://fulano%40empresa:SEGREDO@127.0.0.1/kit.git")
+        addresses += ("ftps://:SEGREDO@127.0.0.1:9?x", "hTTp://usuario:SEGREDO@127.0.0.1#x")
+        # A forma <transporte>::<endereço> do git, com ou sem o esquema no endereço.
+        addresses += ("http::http://usuario:SEGREDO@127.0.0.1:9/kit.git", "HTTPS::https://usuario@127.0.0.1:9/kit.git")
+        addresses += ("ftps::usuario:SEGREDO@127.0.0.1:9/kit.git",)
+        for address in addresses:
+            with self.subTest(address=address):
+                result = self.run_sh(str(self.project), path=path, extra={"SYMBIOTE_AI_REPO": address})
+                self.assert_refused(result, "SYMBIOTE_AI_REPO", "credential helper")
+                self.assertNotRegex(result.stderr, "usuario|fulano|SEG|REDO|127\\.0\\.0\\.1")
+                self.assertFalse(marker.exists(), "o git não pode rodar")
+                self.assertFalse(self.base.exists())
+
+    def test_an_at_sign_outside_the_authority_or_an_ssh_user_is_not_a_credential(self):
+        # A arroba no caminho, na consulta ou no fragmento passa, e o usuário do ssh, nas duas formas,
+        # também. A porta local recusa a conexão, e o ssh de mentira só anota com o que foi chamado:
+        # nada sai da máquina. Uma senha com ? ou # crus fica fora da autoridade e não é recusada, mas
+        # nem as mensagens do script nem a do git a mostram.
+        calls = self.tmp / "ssh-chamado"
+        fake_ssh = self.tmp / "ssh-de-mentira"
+        fake_ssh.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{calls}'\nexit 1\n", encoding="utf-8")
+        fake_ssh.chmod(0o755)
+        extra = {"GIT_SSH_COMMAND": str(fake_ssh), "GIT_SSH_VARIANT": "ssh", "GIT_TERMINAL_PROMPT": "0"}
+        addresses = ("http://127.0.0.1:9/kit@x.git", "https://127.0.0.1:9/kit.git?x@y", "https://127.0.0.1:9/kit.git#x@y")
+        addresses += ("http::http://127.0.0.1:9/kit@x.git",)
+        addresses += ("https://usuario:SEG?REDO@127.0.0.1:9/kit.git", "https://usuario:SEG#REDO@127.0.0.1:9/kit.git")
+        addresses += ("ssh://usuario@127.0.0.1:9/kit.git", "usuario@127.0.0.1:kit.git")
+        for address in addresses:
+            with self.subTest(address=address):
+                result = self.run_sh(str(self.project), extra={**extra, "SYMBIOTE_AI_REPO": address})
+                self.assert_refused(result, "não foi possível clonar")
+                self.assertNotIn("credential helper", result.stderr)
+                self.assertNotRegex(result.stderr, "SEG|REDO")
+        called = calls.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len([line for line in called if "usuario@127.0.0.1" in line]), 2, called)
+
+    def test_refuses_a_version_without_the_installer(self):
+        # As versões antes da v0.4.0 não têm o scripts/install-kit.py.
+        self.clone_kit(self.kit)
+        git(self.kit, "rm", "-q", "scripts/install-kit.py")
+        git(self.kit, *COMMITTER, "commit", "-q", "--no-verify", "-m", "sem instalador")
+        git(self.kit, *COMMITTER, "tag", "v9.9.7")
+        self.assert_refused(self.run_sh(str(self.project), version="v9.9.7"), "v0.4.0")
+
+    def test_refuses_a_kit_folder_that_is_not_a_repository(self):
+        self.kit.mkdir(parents=True)
+        (self.kit / "nota.txt").write_text("minha\n", encoding="utf-8")
+        self.assert_refused(self.run_sh(str(self.project)), str(self.kit))
+        self.assertEqual(os.listdir(self.kit), ["nota.txt"])
+
+    def test_refuses_a_different_origin(self):
+        # A outra origin existe e tem as mesmas tags: só a conferência da origin a recusa.
+        self.clone_kit(self.kit)
+        self.clone_kit(self.tmp / "outro")
+        git(self.kit, "remote", "set-url", "origin", str(self.tmp / "outro"))
+        self.assert_refused(self.run_sh(str(self.project)), "origin")
+
+    def test_refuses_a_clone_with_local_changes(self):
+        self.clone_kit(self.kit)
+        (self.kit / "README.md").write_text("mexido\n", encoding="utf-8")
+        # Um clone interrompido antes do checkout também cai aqui: a saída é apagar a pasta.
+        self.assert_refused(self.run_sh(str(self.project)), str(self.kit), "apague a pasta do kit")
+        git(self.kit, "checkout", "--", "README.md")
+        git(self.kit, "config", "status.showUntrackedFiles", "no")  # o arquivo novo aparece mesmo assim
+        (self.kit / "rascunho.md").write_text("novo\n", encoding="utf-8")
+        self.assert_refused(self.run_sh(str(self.project)), str(self.kit))
+        self.assertTrue((self.kit / "rascunho.md").is_file())
+        self.assertEqual(git(self.kit, "symbolic-ref", "HEAD"), "refs/heads/main")
+
+    def test_python_ignores_a_module_hidden_in_the_kit_folder(self):
+        # Um json.py que o .git/info/exclude esconde do status não toma o lugar do json do Python.
+        self.clone_kit(self.kit)
+        (self.kit / "scripts" / "json.py").write_text("raise SystemExit('json falso')\n", encoding="utf-8")
+        (self.kit / ".git" / "info").mkdir(exist_ok=True)
+        with open(self.kit / ".git" / "info" / "exclude", "a", encoding="utf-8") as handle:
+            handle.write("scripts/json.py\n")
+        result = self.run_sh(str(self.project))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("python3 -I -B -- ", result.stderr)
+
+    def test_refuses_a_kit_folder_or_a_kit_git_folder_that_is_a_symbolic_link(self):
+        # O clone para onde o link aponta não recebe fetch nem checkout.
+        real = self.tmp / "clone-de-verdade"
+        self.clone_kit(real)
+        self.base.mkdir()
+        try:
+            os.symlink(real, self.kit, target_is_directory=True)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(f"links simbólicos indisponíveis: {exc}")
+        self.assert_refused(self.run_sh(str(self.project)), "link simbólico")
+        # Agora a pasta do kit é de verdade, com os arquivos do clone, e só o .git dela é um link.
+        os.unlink(self.kit)
+        shutil.copytree(real, self.kit, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        os.symlink(real / ".git", self.kit / ".git", target_is_directory=True)
+        self.assert_refused(self.run_sh(str(self.project)), "não é um clone do kit")
+        self.assertEqual(git(real, "symbolic-ref", "HEAD"), "refs/heads/main")
+
+    def test_an_absolute_xdg_data_home_holds_the_kit(self):
+        # Com ele, o HOME não é usado e pode estar vazio ou faltar.
+        xdg = self.tmp / "xdg"
+        for home in (str(self.home), "", None):
+            with self.subTest(home=home):
+                result = self.run_sh(str(self.project), base=False, extra={"XDG_DATA_HOME": str(xdg), "HOME": home})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(git(xdg / "symbiote-ai" / "kit", "rev-parse", "HEAD"), self.commit1)
+        self.assertEqual(os.listdir(self.home), [])
+
+    def test_refuses_a_commit_lock_that_does_not_match(self):
+        # Um valor fora do formato é recusado antes de clonar; o commit errado, depois.
+        for value in ("abc123", self.commit1.upper(), self.commit1 + "0", self.commit2):
+            with self.subTest(value=value):
+                result = self.run_sh(str(self.project), extra={"SYMBIOTE_AI_COMMIT": value})
+                self.assert_refused(result, "SYMBIOTE_AI_COMMIT")
+                self.assertEqual(self.base.exists(), value == self.commit2)
+        # O clone ficou como veio: nada do kit na tag foi posto no lugar.
+        self.assertEqual(git(self.kit, "symbolic-ref", "HEAD"), "refs/heads/main")
+
+    def test_refuses_letters_in_the_commit_lock_in_a_utf8_locale(self):
+        # No sh do macOS, o bash 3.2, a faixa a-f de um idioma UTF-8 aceita B e é; a lista explícita, não.
+        name = utf8_locale()
+        if name is None:
+            self.skipTest("a máquina não tem idioma UTF-8")
+        for value in ("B" * 40, "é" * 40):
+            extra = {"LC_ALL": name, "LANG": name, "SYMBIOTE_AI_COMMIT": value}
+            self.assert_refused(self.run_sh(str(self.project), extra=extra), "SYMBIOTE_AI_COMMIT")
+            self.assertFalse(self.base.exists(), f"nada pode ser clonado, com o idioma {name}")
+
+    def test_a_commit_lock_that_matches_passes(self):
+        result = self.run_sh(str(self.project), extra={"SYMBIOTE_AI_COMMIT": self.commit1})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit1)
+
+    def test_the_apply_command_works_for_odd_names_from_another_folder(self):
+        # O comando colado em outra pasta vale para o projeto do plano, mesmo com o caminho relativo
+        # ou com o "." de quando o script roda sem argumento, de dentro do projeto.
+        self.base = self.tmp / "casa do kit"
+        (self.tmp / "p2").mkdir()
+        elsewhere = self.home / "outra"
+        elsewhere.mkdir()
+        # Espaço, aspas simples com um $( ) que o shell não pode rodar, nome com hífen depois de --,
+        # e quebra de linha no fim, que um $(...) cortaria. Os dois primeiros rodam de dentro do projeto.
+        odd = "a'$(touch colado)'b"
+        cases = (("meu projeto", ()), (odd, (str(self.tmp / odd),)))
+        cases += (("-proj", ("--", "-proj")), ("p2\n", (str(self.tmp / "p2\n"),)))
+        for index, (name, args) in enumerate(cases):
+            with self.subTest(name=name):
+                project = self.tmp / name
+                project.mkdir()
+                result = self.run_sh(*args, cwd=project if index < 2 else self.tmp)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(list(project.iterdir()), [])
+                applied = self.paste(result, elsewhere)
+                self.assertEqual(applied.returncode, 0, applied.stderr)
+                self.assertTrue((project / RECORD).is_file())
+        self.assertFalse((self.tmp / "p2" / RECORD).exists())
+        self.assertEqual(os.listdir(elsewhere), [])
+        self.assertEqual(list(self.tmp.glob("**/colado")), [])
+
+    def test_says_what_is_missing_without_git_or_python3(self):
+        for missing, present in (("git", ("python3", PYTHON3)), ("python3", ("git", GIT))):
+            with self.subTest(missing=missing):
+                bin_dir = self.tmp / f"sem-{missing}"
+                bin_dir.mkdir()
+                os.symlink(present[1], bin_dir / present[0])
+                result = self.run_sh(str(self.project), path=str(bin_dir))
+                self.assert_refused(result, f"falta o {missing}")
+                self.assertFalse(self.base.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

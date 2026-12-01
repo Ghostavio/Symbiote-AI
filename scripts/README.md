@@ -1,4 +1,4 @@
-# Scripts: registro de horas no 7pace, instalador do kit, checagem de escopo e conferidor do Wiki
+# Scripts: registro de horas no 7pace, instalação do kit, checagem de escopo e conferidor do Wiki
 
 ## sync-7pace.sh
 
@@ -93,6 +93,52 @@ O orquestrador chama este script durante o workflow de implementação (seções
 2. Após entrega + code review → consulta `git log -1 --format=%aI` para end time ISO 8601 com offset
 3. Roda o `--dry-run`, espera a confirmação quando a política a exige e chama `sync-7pace.sh` com os timestamps para registrar no 7pace
 
+## Instalação de uma linha (`install.sh`)
+
+O `install.sh` fica na raiz do repositório do kit e não é copiado para o projeto. Ele não é um segundo instalador: deixa o kit na máquina, numa versão lançada, e roda o [`install-kit.py`](#instalador-do-kit-install-kitpy) no projeto, com as opções que você passar. Roda com `sh` em Linux e macOS e precisa do git e do Python 3. No Windows, use o WSL ou o Git Bash, ou rode o `install-kit.py` de um clone do kit.
+
+### Uso
+
+Troque `vX.Y.Z` por uma versão lançada do kit, a partir da que trouxe o `install.sh` (veja o CHANGELOG). As tags até a v0.4.0 não têm o script: com elas, o endereço não existe e o `curl -f` para sem rodar nada. O endereço aponta sempre para uma tag, nunca para um ramo, para o código que roda não mudar sem aviso. No repositório oficial, uma regra impede mover ou apagar as tags de versão. Num espelho ou fork, que pode não ter essa regra, use a trava por commit.
+
+```bash
+# Plano: deixa o kit na máquina e mostra o que faria, sem gravar nada no projeto
+curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/vX.Y.Z/install.sh | sh -s -- /caminho/do/projeto
+
+# Para ler o script antes de rodar, em dois passos
+curl -fsSLO https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/vX.Y.Z/install.sh
+sh install.sh /caminho/do/projeto
+```
+
+Sem caminho, o projeto é a pasta atual. As opções do instalador, como `--adaptador` e `--json`, vão depois do caminho. Depois do plano, o script mostra o comando pronto para aplicar, que roda o `install-kit.py` do clone sem baixar nada de novo. O comando aparece quando o instalador sai com o código 0, 1 ou 3: com conflito, bloqueio ou fusão pendente, o `--aplicar` ainda copia os arquivos novos e grava o registro, e deixa o resto como está. O código 1 também vem de um kit mais antigo ou de outro ramo que o do registro, com o qual o `--aplicar` não grava nada, e de uma falha inesperada do Python, que mostra um traceback no lugar do plano. Por isso, no código 1, o script diz para rodar o comando só se o plano pedir o `--aplicar`. Num erro do instalador, o código 2, ou num Ctrl-C, o comando não aparece. O comando começa com um `cd` para a pasta onde o script rodou: colado em outra pasta, vale para o mesmo projeto. Em seguida, ele volta o clone ao commit do plano, com `git checkout --quiet --detach`, e só então roda o instalador. Assim, colado depois de um plano de outra versão, ele aplica a versão do próprio plano. O comando roda no seu shell, onde pode haver um `GIT_DIR` ou outra variável que leve o git a outro repositório. Por isso, o checkout usa `--git-dir` e `--work-tree`, que valem acima do `GIT_DIR` e do `GIT_WORK_TREE` e não deixam o git procurar um `.git` fora do kit, e o `env -u` tira o `GIT_INDEX_FILE`, o `GIT_COMMON_DIR` e o `GIT_OBJECT_DIRECTORY`. Se o git não consegue pôr o clone no commit, ele diz a causa, e o instalador não roda: com a pasta do kit apagada, num clone sem esse commit ou com uma mudança local que o checkout sobrescreveria. Um kit apagado e clonado de novo serve, se tiver o commit, que fixa o conteúdo. Uma mudança local que o checkout não toca fica no clone. Num arquivo mexido que vai para o projeto, o instalador a aponta e marca a versão no registro, como diz [O registro de instalação](#o-registro-de-instalação). Um arquivo apagado do disco do clone fica bloqueado no plano, com a causa, e o código de saída é 1. Uma deleção que já está no índice do clone, como a de um `git rm`, não é vista: o arquivo sai do plano sem aviso, e o registro não a marca. O comando garante o commit, e a pasta do kit continua confiada como o resto da sua conta. Com `--aplicar`, o instalador copia os arquivos novos e grava o registro de instalação.
+
+### O que faz e o que não faz
+
+1. Confere que há git e python3.
+2. Aceita só uma tag de versão no formato `vMAIOR.MENOR.CORREÇÃO`. Um ramo, um commit ou outro nome é recusado.
+3. Se a pasta do kit não existe, clona o repositório inteiro, com o histórico, que o modo de atualizar usa. Se existe, só segue quando ela é um clone com a origin esperada e sem mudança local, nem arquivo novo, e então busca as tags.
+4. Confere que a tag existe e, com `SYMBIOTE_AI_COMMIT`, que ela aponta para esse commit. Depois, põe o clone na tag, com o HEAD destacado.
+5. Diz a versão, o commit e a pasta do kit e roda `python3 -I -B <kit>/scripts/install-kit.py` com o projeto e as opções. O `-I` deixa de fora os módulos da pasta do clone e as variáveis `PYTHON*`, e o `-B` não deixa `__pycache__` no clone. O código de saída é o do instalador.
+
+O script não usa sudo, não mexe no PATH nem no perfil do shell e só grava na pasta do kit, onde o git põe o clone na versão pedida. Ele mesmo nunca apaga nada. Uma pasta do kit que é link simbólico, que não é um clone, que tem outra origin ou que tem mudança local fica como está: o script para e diz o que fazer. As mensagens dele vão para a saída de erro, com o prefixo `symbiote-ai:`, e a saída padrão fica só com a do instalador, inclusive com `--json`. Uma recusa sai com o código 2, antes de rodar o instalador.
+
+### Variáveis
+
+| Variável | Padrão | Para quê |
+| --- | --- | --- |
+| `SYMBIOTE_AI_VERSION` | a versão gravada no script | instalar outra versão lançada, como `v0.4.0` |
+| `SYMBIOTE_AI_COMMIT` | nenhum | trava: o commit, com 40 dígitos hexadecimais, que a tag precisa ter |
+| `SYMBIOTE_AI_HOME` | `${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai` | a pasta base; o kit fica em `kit/`, dentro dela. Um `XDG_DATA_HOME` relativo é ignorado, e sem `HOME` nem um `XDG_DATA_HOME` absoluto esta variável é obrigatória. Uma pasta base com dois-pontos é recusada, porque o git os lê como separador no limite da busca por um `.git` |
+| `SYMBIOTE_AI_REPO` | `https://github.com/Ghostavio/Symbiote-AI.git` | outro endereço, como um espelho ou um fork, sem usuário nem senha num endereço `http`, `https`, `ftp` ou `ftps` |
+
+A variável vai antes do `sh`, que é quem roda o script: `curl -fsSL <endereço> | SYMBIOTE_AI_COMMIT=<commit> sh -s -- /caminho/do/projeto`. O commit de uma tag aparece com `git ls-remote https://github.com/Ghostavio/Symbiote-AI.git 'refs/tags/vX.Y.Z' 'refs/tags/vX.Y.Z^{}'`: numa tag anotada, é o da linha que termina em `^{}`; numa tag leve, o da única linha. A trava confere o commit da tag que o script põe no lugar, e não o próprio `install.sh` que o curl baixou: para conferir o script também, use a forma em dois passos e leia-o antes de rodar. A trava também não protege de quem já grava na pasta do kit, que é confiada como o resto da sua conta. A configuração e os ganchos do `.git` do clone, como um `core.fsmonitor`, um gancho `post-checkout` ou um arquivo marcado com `git update-index --assume-unchanged`, valem como o git manda, antes ou depois da trava. Quem consegue gravar ali já consegue rodar código como você.
+
+Não ponha usuário nem senha no `SYMBIOTE_AI_REPO`: o git receberia o endereço inteiro nos argumentos e o gravaria na origin do clone. Por isso, o script recusa um endereço `http`, `https`, `ftp` ou `ftps` com usuário ou senha, com o esquema em qualquer caixa, como `HTTPS://`, também na forma `<transporte>::<endereço>` do git, como `https::https://host/caminho`. A recusa sai com o código 2, antes de chamar o git e sem mostrar o endereço. Só conta a parte entre o `://` e a primeira barra, `?` ou `#`, ou do começo até elas, quando não há `://`: uma arroba no caminho não é credencial. Uma barra crua na senha fecha essa parte antes da arroba: o script não recusa o endereço, o git o recebe nos argumentos, e as mensagens do script e do git mostram a senha. Um endereço com três barras depois do esquema, como `http:///usuario:senha@host/caminho`, também escapa da recusa: o git o aceita e grava a senha na origin. Com uma barra só depois de um transporte, como `http::http:/usuario:senha@host/caminho`, o git para antes da rede, mas as mensagens mostram a senha. Para um espelho privado, use um credential helper do git ou SSH. O usuário do SSH, como em `ssh://usuario@host/caminho` ou em `usuario@host:caminho`, continua valendo.
+
+### Onde o kit fica e como atualizar
+
+O kit fica em `~/.local/share/symbiote-ai/kit`, ou em `$XDG_DATA_HOME/symbiote-ai/kit` quando esse caminho é absoluto, ou em `$SYMBIOTE_AI_HOME/kit`. Para atualizar um projeto que já tem o kit, rode o `install.sh` de novo com a versão nova e `--atualizar`: primeiro o plano, depois com `--atualizar --aplicar`. O script reaproveita o clone, busca as tags e o põe na versão nova. Os detalhes estão em [O modo de atualizar](#o-modo-de-atualizar). Para tirar o kit da máquina, apague a pasta à mão: o script nunca apaga.
+
 ## Instalador do kit (`install-kit.py`)
 
 O `install-kit.py` fica no repositório do kit e não é copiado para o projeto. Ele instala o kit num projeto a partir de uma lista única, o `install-manifest.json`, que também fica no kit. Roda com Python 3, só com a biblioteca padrão, em Linux, macOS e Windows (no Windows, use `py` no lugar de `python3` se o `python3` não existir).
@@ -153,7 +199,7 @@ Com `--aplicar`, o instalador grava no projeto o `.symbiote-ai/instalacao.json`.
 Ele traz:
 
 - `formato`: o número de versão do formato, hoje 1;
-- `kit`: a versão (`git describe`) e o commit do kit que copiou ou trocou um arquivo pela última vez, ou `null` num kit fora do git; uma execução que não grava nenhum arquivo mantém o valor anterior. O commit só avança: veja [O kit diante do registro](#o-kit-diante-do-registro). Quando um arquivo do kit que vai para o projeto tem mudança local que não foi para commit, a versão termina em `, com mudanças locais`, e o plano avisa e lista esses arquivos. O instalador descobre isso com `git ls-tree` e `git cat-file`, que só leem, sem contar o fim de linha;
+- `kit`: a versão (`git describe`) e o commit do kit que copiou ou trocou um arquivo pela última vez, ou `null` num kit fora do git; uma execução que não grava nenhum arquivo mantém o valor anterior. O commit só avança: veja [O kit diante do registro](#o-kit-diante-do-registro). Quando um arquivo do kit que vai para o projeto tem mudança local que não foi para commit, a versão termina em `, com mudanças locais`, e o plano avisa e lista esses arquivos. Um arquivo rastreado que foi apagado do disco do clone fica bloqueado no plano, com o motivo. Uma deleção que já está no índice, como a de um `git rm`, não é vista: o arquivo sai do plano sem aviso. O instalador descobre isso com `git ls-tree` e `git cat-file`, que só leem, sem contar o fim de linha;
 - `kit_nao_conferido`: opcional. A versão e o commit do kit da última aplicação, quando ele não pôde ser conferido com o commit de `kit`, como um kit sem histórico. Um registro sem esse campo continua sendo lido;
 - `adaptadores`: os adaptadores escolhidos;
 - `arquivos`: cada caminho com o SHA-256 do conteúdo que o kit instalou. Num arquivo de texto, o fim de linha CRLF vale como LF, porque o git do projeto pode converter um no outro; um arquivo com byte nulo vale byte a byte.
@@ -208,7 +254,7 @@ O registro é do projeto. Com o histórico do kit, um registro mudado à mão, c
 O `install-manifest.json` classifica cada arquivo rastreado do kit em uma, e só uma, destas listas:
 
 - `install`: vai para o projeto (processos, invólucros das ferramentas, `AGENTS.md`, `GEMINI.md`, a referência do projeto, as configurações das ferramentas, os modelos, os documentos de `docs/`, os scripts de horas e a checagem de escopo);
-- `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, as páginas do Wiki em `wiki/` e o conferidor delas, o validador, o próprio instalador e esta lista);
+- `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, as páginas do Wiki em `wiki/` e o conferidor delas, o validador, o próprio instalador, o `install.sh` e esta lista);
 - `adapters`: os adaptadores, que só entram quando escolhidos com `--adaptador`.
 
 A lista `merge` traz os caminhos que o plano marca como fusão pendente. O `validate-kit.py` reprova um arquivo rastreado que não esteja em nenhuma lista, ou que esteja em mais de uma, e uma entrada de `install` que não corresponda a nenhum arquivo. Ele reprova também um arquivo de `install` ou de `adapters` cujo caminho o registro de instalação recusa, como um nome com dois pontos ou um nome que o Windows reserva: o instalador bloquearia esse arquivo no projeto. Ao criar um arquivo no kit, classifique-o. Nenhuma entrada de `install` ou de `merge` pode cobrir `.symbiote-ai/`, a pasta do registro de instalação do projeto.

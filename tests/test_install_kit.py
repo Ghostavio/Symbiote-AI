@@ -814,6 +814,20 @@ class SafetyTests(unittest.TestCase):
                 self.assertIn("x templates/ (a pasta do kit é um link simbólico", out)
                 self.assertFalse(os.path.lexists(dest / "templates"))
 
+    def test_a_tracked_kit_file_missing_from_the_folder_is_blocked(self):
+        # O arquivo rastreado que foi apagado do clone é mudança local do kit: sem o bloqueio, o
+        # instalador seguia sem ele e não dizia nada.
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = git_kit(Path(tmp) / "kit")
+            (kit / "docs" / "e2e.md").unlink()
+            dest = Path(tmp) / "projeto"
+            dest.mkdir()
+            code, out, _ = run_cli(str(dest), "--aplicar", kit_root=kit)
+            self.assertEqual(code, installer.EXIT_PENDING, out)
+            self.assertIn("x docs/e2e.md (não foi possível ler o arquivo do kit: ", out)
+            self.assertFalse(os.path.lexists(dest / "docs" / "e2e.md"))
+            self.assertTrue((dest / "AGENTS.md").is_file())
+
     def test_package_manifest_in_a_chosen_adapter_is_not_copied(self):
         with tempfile.TemporaryDirectory() as tmp:
             kit = copy_kit(Path(tmp) / "kit")
