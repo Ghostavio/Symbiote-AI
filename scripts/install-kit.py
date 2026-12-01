@@ -1039,7 +1039,8 @@ def _scan_kit(kit_root: Path, manifest: Manifest) -> _KitScan:
             kind = "file"  # o plano tenta ler o arquivo e o bloqueia com o motivo
         if kind == "link":
             (scan.file_links if exact else scan.dir_links).append(rel)
-        elif kind == "file" and exact:
+        # Um arquivo rastreado que falta no disco é mudança local do kit: o plano o bloqueia com o motivo.
+        elif exact and (kind == "file" or (kind == "absent" and listing == LISTING_GIT)):
             scan.files.append(rel)
     return scan
 

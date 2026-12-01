@@ -303,6 +303,17 @@ class InstallShRunTest(unittest.TestCase):
         record = json.loads((self.project / RECORD).read_text(encoding="utf-8"))
         self.assertEqual(record["kit"]["commit"], self.commit1)
 
+    def test_an_old_apply_command_blocks_a_kit_file_that_was_deleted(self):
+        # O AGENTS.md é igual nas duas versões: apagado do clone depois do plano, o checkout leva a
+        # falta junto. O instalador o bloqueia com a causa e sai com 1, em vez de aplicar sem ele.
+        first = self.run_sh(str(self.project))
+        self.assertEqual(self.run_sh(str(self.project), version="v9.9.10").returncode, 0)
+        (self.kit / "AGENTS.md").unlink()
+        applied = self.paste(first, self.home)
+        self.assertEqual(applied.returncode, 1, applied.stderr)
+        self.assertIn("x AGENTS.md (não foi possível ler o arquivo do kit: ", applied.stdout)
+        self.assertFalse((self.project / "AGENTS.md").exists())
+
     def test_passes_on_the_exit_code_of_the_installer(self):
         result = self.run_sh(str(self.tmp / "nao-existe"))
         self.assertEqual(result.returncode, 2, result.stderr)
