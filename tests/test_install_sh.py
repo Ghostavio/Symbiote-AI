@@ -315,11 +315,15 @@ class InstallShRunTest(unittest.TestCase):
         self.assert_refused(self.run_sh(str(self.project), version="v9.9.10", extra=moved), "clobber")
 
     def test_messages_hide_the_user_and_password_of_the_address(self):
-        # A porta local recusa a conexão: o teste não sai da máquina.
-        address = {"SYMBIOTE_AI_REPO": "https://usuario:SEGREDO123@127.0.0.1:9/kit.git", "GIT_TERMINAL_PROMPT": "0"}
-        result = self.run_sh(str(self.project), extra=address)
-        self.assert_refused(result, "https://127.0.0.1:9/kit.git")
-        self.assertNotIn("SEGREDO123", result.stderr)
+        # A porta local recusa a conexão: o teste não sai da máquina. Uma arroba crua na senha o git
+        # recusa, e a mensagem dele mostra parte da senha; as do script, até a última arroba, não.
+        for secret in ("SEGREDO123", "SEG@REDO123"):
+            with self.subTest(secret=secret):
+                address = f"https://usuario:{secret}@127.0.0.1:9/kit.git"
+                result = self.run_sh(str(self.project), extra={"SYMBIOTE_AI_REPO": address, "GIT_TERMINAL_PROMPT": "0"})
+                self.assert_refused(result, "https://127.0.0.1:9/kit.git")
+                ours = "\n".join(line for line in result.stderr.splitlines() if line.startswith("symbiote-ai:"))
+                self.assertNotRegex(ours if "@" in secret else result.stderr, "SEG|REDO")
 
     def test_refuses_a_version_without_the_installer(self):
         # As versões antes da v0.4.0 não têm o scripts/install-kit.py.

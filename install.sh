@@ -79,8 +79,8 @@ instalar() {
   # caminho absoluto vale como limite da busca por um .git, mais abaixo.
   case $repo in /* | *:*) ;; *) repo=$PWD/$repo ;; esac
   case $base in /*) ;; *) base=$PWD/$base ;; esac
-  # Usuário e senha do endereço, como um token, não aparecem nas mensagens.
-  mostra=$(printf '%s\n' "$repo" | LC_ALL=C sed 's|//[^/@]*@|//|')
+  # Usuário e senha, como um token, saem das mensagens, até a última arroba.
+  mostra=$(printf '%s\n' "$repo" | LC_ALL=C sed 's|//[^/]*@|//|')
   kit=$base/kit
 
   # O git não sai da pasta do kit: nada de variável que aponte para outro
