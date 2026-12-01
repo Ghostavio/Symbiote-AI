@@ -167,7 +167,8 @@ Symbiote-AI/
 │   └── skills/<skill>/SKILL.md   ← open Agent Skills standard (Antigravity, Gemini CLI, Codex)
 ├── .github/
 │   ├── copilot-instructions.md   ← VSCode + Copilot wrapper
-│   └── workflows/ci.yml          ← automated validation on Linux and macOS
+│   ├── workflows/ci.yml          ← automated validation on Linux and macOS
+│   └── workflows/wiki.yml        ← copies the wiki/ folder to the GitHub Wiki after the merge into main
 ├── .claude/                      ← Claude Code: skills, integrations, settings
 │   ├── PROJECT_REFERENCE.md      ← project reference (template to fill in)
 │   ├── settings.json             ← permissions
@@ -182,8 +183,9 @@ Symbiote-AI/
 ├── i18n/                         ← multilingual manifest (i18n.json) and translated guides (e.g. en/)
 ├── templates/                    ← spec-template, story.template, project-reference (template), work-item conventions example
 ├── docs/                         ← workflow, discovery (template), e2e, integracoes, work-items process, lessons learned
-├── scripts/                      ← validator (`validate-kit.py`), installer (`install-kit.py` and `install-manifest.json`), scope check (`check-scope.py`), and timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
-└── tests/                        ← automated tests for the validator, installer, scope check, adapters, i18n, and timesync scripts
+├── wiki/                         ← source of the GitHub Wiki pages, reviewed by pull request (the Wiki is only a mirror; pt-BR)
+├── scripts/                      ← validator (`validate-kit.py`), installer (`install-kit.py` and `install-manifest.json`), scope check (`check-scope.py`), Wiki checker (`check-wiki.py`), and timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
+└── tests/                        ← automated tests for the validator, installer, scope check, Wiki checker and workflow, adapters, i18n, and timesync scripts
 ```
 
 ## Tools and integrations

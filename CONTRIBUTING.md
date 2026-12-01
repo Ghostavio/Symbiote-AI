@@ -49,6 +49,16 @@ Este guia e o [`SECURITY.md`](SECURITY.md) têm as duas versões no mesmo arquiv
 
 Os scripts ficam em `scripts/` e em `.claude/integrations/`, e os testes em `tests/`. Todo script `.sh` precisa de shebang e de permissão de execução. Se mudar um script, cubra a mudança com teste em `tests/`.
 
+### Wiki
+
+O Wiki do repositório é um espelho da pasta [`wiki/`](wiki/). Para mudar uma página, edite o arquivo em `wiki/` e abra um PR, como nas outras mudanças. Uma edição feita direto no Wiki é sobrescrita na publicação seguinte.
+
+- Depois do merge na `main`, o workflow [`wiki.yml`](.github/workflows/wiki.yml) copia os arquivos de `wiki/` para o Wiki como estão, sem converter nada.
+- Por isso, os links usam o endereço completo: `https://github.com/Ghostavio/Symbiote-AI/wiki/<Página>` para outra página e `https://github.com/Ghostavio/Symbiote-AI/blob/main/<caminho>` para um arquivo do repositório, ou `tree` no lugar de `blob` para uma pasta.
+- Os testes rodam o [`scripts/check-wiki.py`](scripts/README.md#conferidor-do-wiki-check-wikipy). Ele confere os nomes das páginas, a barra lateral e cada endereço do repositório, e reprova link relativo, até dentro de bloco de código.
+- O job que escreve no Wiki não roda nada do repositório. Uma mudança no `wiki.yml` pede revisão atenta, porque o token dele também escreve no código.
+- Para publicar de novo, use Run workflow na `main` (aba Actions, workflow Wiki). O Re-run de uma execução antiga publica o `wiki/` do commit daquela execução.
+
 ### Lista de instalação
 
 O [`scripts/install-manifest.json`](scripts/install-manifest.json) diz o que o instalador leva para o projeto que adota o kit. Quem cria um arquivo no kit precisa classificá-lo numa das listas:
@@ -170,6 +180,16 @@ This guide and [`SECURITY.md`](SECURITY.md#security-policy) keep both versions i
 ### Scripts and tests
 
 Scripts live in `scripts/` and `.claude/integrations/`, and tests in `tests/`. Every `.sh` script needs a shebang and the executable bit. If you change a script, cover the change with a test in `tests/`.
+
+### Wiki
+
+The repository's Wiki is a mirror of the [`wiki/`](wiki/) folder. To change a page, edit its file in `wiki/` and open a pull request, like any other change. An edit made directly in the Wiki is overwritten by the next publish.
+
+- After the merge into `main`, the [`wiki.yml`](.github/workflows/wiki.yml) workflow copies the files in `wiki/` to the Wiki as they are, converting nothing.
+- So links use the full address: `https://github.com/Ghostavio/Symbiote-AI/wiki/<Page>` for another page and `https://github.com/Ghostavio/Symbiote-AI/blob/main/<path>` for a file in the repository, or `tree` instead of `blob` for a folder.
+- The tests run [`scripts/check-wiki.py`](scripts/README.md#conferidor-do-wiki-check-wikipy) (documented in Portuguese). It checks the page names, the sidebar, and every address in the repository, and fails a relative link, even inside a code block.
+- The job that writes to the Wiki runs nothing from the repository. A change to `wiki.yml` needs a careful review, because its token also writes to the code.
+- To publish again, use Run workflow on `main` (Actions tab, Wiki workflow). Re-running an old run publishes the `wiki/` of that run's commit.
 
 ### Install list
 

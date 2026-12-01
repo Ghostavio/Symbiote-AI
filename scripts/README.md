@@ -1,4 +1,4 @@
-# Scripts: registro de horas no 7pace, instalador do kit e checagem de escopo
+# Scripts: registro de horas no 7pace, instalador do kit, checagem de escopo e conferidor do Wiki
 
 ## sync-7pace.sh
 
@@ -208,7 +208,7 @@ O registro é do projeto. Com o histórico do kit, um registro mudado à mão, c
 O `install-manifest.json` classifica cada arquivo rastreado do kit em uma, e só uma, destas listas:
 
 - `install`: vai para o projeto (processos, invólucros das ferramentas, `AGENTS.md`, `GEMINI.md`, a referência do projeto, as configurações das ferramentas, os modelos, os documentos de `docs/`, os scripts de horas e a checagem de escopo);
-- `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, o validador, o próprio instalador e esta lista);
+- `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, as páginas do Wiki em `wiki/` e o conferidor delas, o validador, o próprio instalador e esta lista);
 - `adapters`: os adaptadores, que só entram quando escolhidos com `--adaptador`.
 
 A lista `merge` traz os caminhos que o plano marca como fusão pendente. O `validate-kit.py` reprova um arquivo rastreado que não esteja em nenhuma lista, ou que esteja em mais de uma, e uma entrada de `install` que não corresponda a nenhum arquivo. Ele reprova também um arquivo de `install` ou de `adapters` cujo caminho o registro de instalação recusa, como um nome com dois pontos ou um nome que o Windows reserva: o instalador bloquearia esse arquivo no projeto. Ao criar um arquivo no kit, classifique-o. Nenhuma entrada de `install` ou de `merge` pode cobrir `.symbiote-ai/`, a pasta do registro de instalação do projeto.
@@ -319,3 +319,38 @@ Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista. Que
 | 130 | interrompido com Ctrl-C |
 
 Com `--json`, a saída traz `secoes`, `lista`, `mudados`, `na_lista`, `fora_da_lista`, `nao_tocados`, `avisos`, `lista_encontrada`, `motivo` e `codigo_saida`. Um erro de uso com `--json` também sai em JSON, com o campo `erro`. O JSON sai em UTF-8, com os acentos como estão, qualquer que seja a codificação do terminal, como a cp1252 de um console do Windows.
+
+## Conferidor do Wiki (`check-wiki.py`)
+
+O `check-wiki.py` fica no repositório do kit e não é copiado para o projeto. Ele confere a pasta `wiki/`, a fonte do Wiki do GitHub. O workflow `.github/workflows/wiki.yml` copia essa pasta para o Wiki byte a byte, sem converter nada, depois do merge na `main`. Por isso as páginas usam endereços completos, e o conferidor garante que eles apontam para o que existe. Roda com Python 3, só com a biblioteca padrão, e não escreve nada. Os testes do kit o rodam na pasta `wiki/` do kit, e assim o CI reprova um PR com problema no Wiki.
+
+O workflow tem um job só, sem nenhuma ação, e não roda nada do repositório: nem este script. Ele lê `wiki/` do commit com o git, recusa o que não é página comum na raiz e copia as páginas para o Wiki. Para publicar de novo, use Run workflow na `main` (aba Actions, workflow Wiki). O Re-run de uma execução antiga publica o `wiki/` do commit daquela execução.
+
+### Uso
+
+```bash
+# A pasta wiki/ deste kit, com os endereços de Ghostavio/Symbiote-AI
+python3 scripts/check-wiki.py
+
+# Outra raiz ou outro repositório
+python3 scripts/check-wiki.py --raiz <raiz do kit> --repositorio <dono>/<repositório>
+```
+
+### O que reprova
+
+- **Na pasta:** `wiki/` que não existe ou é link simbólico; subpasta, link simbólico ou outro tipo de arquivo; arquivo oculto; nome fora da regra; dois nomes que só diferem por maiúsculas; nome que o Windows reserva (`CON`, `PRN`, `AUX`, `NUL`, `COM1` a `COM9`, `LPT1` a `LPT9`); arquivo que não está em UTF-8. O nome de uma página usa letras sem acento, números e hífen, começa por letra ou número e termina em `.md`. Só `_Sidebar.md` e `_Footer.md` começam com `_`.
+- **Páginas obrigatórias:** falta de `Home.md`, `_Sidebar.md` ou `_Footer.md`, e página sem link na `_Sidebar.md`.
+- **Endereços do repositório:** todo endereço que começa com `https://github.com/<dono>/<repositório>/` é conferido. `/wiki` e `/wiki/<Página>`, com ou sem âncora, precisam de `wiki/<Página>.md`. `/blob/main/<caminho>` e `/raw/main/<caminho>` precisam de um arquivo, e `/tree/main/<caminho>`, de uma pasta. As maiúsculas contam mesmo num disco que não as distingue. O caminho não pode ter `..`, passar por link simbólico nem entrar em `.git`. Um endereço de outro ramo ou de um commit reprova: use `main`. Os outros endereços do repositório, como issues, PRs, discussions, releases e actions, passam sem conferência.
+- **Links relativos:** todo destino que não começa com `https://`, `http://`, `mailto:` ou `#`, num link ou numa imagem (`](destino)`, também com `<destino>` ou com espaço ou quebra de linha depois do parêntese), numa definição de referência (`[rótulo]: destino`, também com o destino na linha seguinte) ou num atributo `href`, `src` ou `srcset` de HTML. O link próprio do Wiki, `[[Página]]`, também reprova. Uma nota de rodapé (`[^1]: texto`) não é link e passa.
+
+A conferência lê o texto cru do arquivo inteiro, sem saber o que é bloco de código. Um exemplo de link relativo dentro de código também reprova: escreva o exemplo com o endereço completo ou fora da forma de link.
+
+### Saída e códigos de saída
+
+Cada problema sai numa linha, como `wiki/Pagina.md:12: mensagem`, ou sem a linha quando o problema é do arquivo inteiro, como uma página que falta. A lista vem completa, por arquivo e linha. Um caractere de controle ou uma quebra de linha de um nome ou de um destino aparece pelo código, como `<U+000A>`, para a mensagem não virar duas linhas.
+
+| Código | Quando |
+| --- | --- |
+| 0 | sem problema |
+| 1 | há problema; a lista sai inteira |
+| 2 | erro de uso: opção desconhecida, opção sem valor, `--repositorio` fora da forma `DONO/NOME` ou raiz que não é pasta |
