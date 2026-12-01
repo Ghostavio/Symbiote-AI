@@ -136,7 +136,9 @@ instalar() {
   # instalador só importa a biblioteca padrão. O -B não deixa __pycache__ no clone.
   codigo=0
   python3 -I -B -- "$instalador" "$@" || codigo=$?
-  if [ "$codigo" -eq 0 ] && [ "$dica" = sim ]; then
+  # Os códigos 1 e 3, de conflito e de fusão pendente, também pedem o --aplicar.
+  case $codigo in 0 | 1 | 3) ;; *) dica=nao ;; esac
+  if [ "$dica" = sim ]; then
     info "para aplicar o plano, rode:"
     printf '  %s\n' "$comando" >&2
   fi
