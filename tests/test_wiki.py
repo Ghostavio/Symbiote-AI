@@ -182,6 +182,33 @@ class RequiredPagesTests(TestCase):
         root = self.kit({"Outra.md": "# Outra\n", "Home.md": f"[Outra]({BASE}/wiki/Outra)\n"})
         self.assert_one_problem(root, "wiki/Outra.md: a página não tem link na _Sidebar.md")
 
+    def test_a_sidebar_link_counts_only_if_the_wiki_shows_it(self):
+        # O GitHub não mostra comentário HTML nem link dentro de bloco de código; o comentário sem fecho
+        # vai até o fim do texto. A conferência dos endereços continua lendo o texto cru.
+        link = f"- [Página]({BASE}/wiki/Pagina)\n"
+        hidden = {
+            "comentário": f"<!-- {BASE}/wiki/Pagina -->\n",
+            "comentário em várias linhas": f"<!--\n{link}-->\n",
+            "comentário sem fecho": f"<!-- sem fecho\n{link}",
+            "bloco de crases": f"```markdown\n{link}```\n",
+            "bloco de tis, com CRLF": f"~~~~\r\n{link}~~~\r\n~~~~\r\n",
+            "bloco sem fecho": f"   ```\n{link}",
+        }
+        for label, sidebar in hidden.items():
+            with self.subTest(case=label):
+                self.assert_one_problem(self.kit({"_Sidebar.md": sidebar}), "wiki/Pagina.md: a página não tem link")
+        shown = {
+            "link": link,
+            "depois de um comentário": f"<!-- nota -->\n{link}",
+            "antes de um comentário sem fecho": f"{link}<!-- sem fecho\n",
+            "depois de um bloco": f"```\ncódigo\n```\n{link}",
+            "fecho curto não fecha": f"````\n```\n````\n{link}",
+            "fecho de tis não fecha crases": f"```\n~~~\n```\n{link}",
+        }
+        for label, sidebar in shown.items():
+            with self.subTest(case=label):
+                self.assertEqual(self.problems(self.kit({"_Sidebar.md": sidebar})), [])
+
 
 class AddressTests(TestCase):
     """Regra c: os endereços do próprio repositório apontam para o que existe."""

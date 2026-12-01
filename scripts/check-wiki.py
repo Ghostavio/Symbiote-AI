@@ -7,7 +7,7 @@ confere, sem ler o Markdown de verdade, só pelo texto cru:
 
 a. wiki/ só tem arquivos comuns na raiz, com nome de página;
 b. Home.md, _Sidebar.md e _Footer.md existem, e toda outra página tem link na
-   _Sidebar.md;
+   _Sidebar.md fora de comentário HTML e de bloco de código cercado;
 c. cada endereço https://github.com/<repositório>/ do texto aponta para uma
    página de wiki/, ou para um arquivo ou uma pasta que existe, na main;
 d. nenhum destino de link é relativo, nem dentro de bloco de código.
@@ -48,6 +48,10 @@ EM_LINHA = re.compile(r"\]\(\s*(<[^>\n]*>|[^\s)]*)")
 REFERENCIA = re.compile(r"(?m)^(?:[ \t>]|[-+*][ \t]|\d{1,9}[.)][ \t])*\[(?!\^)(?:\\.|[^\\\[\]])+\]:[ \t]*\n?[ \t>]*(<[^>\n]*>|\S+)")
 ATRIBUTO = re.compile(r"""\b(href|srcset|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", re.IGNORECASE)
 LINK_DO_WIKI = re.compile(r"\[\[[^\n]*?\]\]")
+# O que o Wiki não mostra: comentário HTML e bloco de código cercado por três crases ou três tis ou mais.
+# Sem fecho, os dois vão até o fim do texto, como no GitHub.
+OCULTO = re.compile(r"<!--.*?(?:-->|\Z)|^ {0,3}(?P<cerca>(?P<letra>[`~])(?P=letra){2,}).*?"
+                    r"(?:^ {0,3}(?P=cerca)(?P=letra)*[ \t]*$|\Z)", re.DOTALL | re.MULTILINE)
 CODIGO = "A conferência lê o texto cru, e isso vale também dentro de bloco de código."
 
 
@@ -168,8 +172,9 @@ def enderecos_do_repo(repo: str, texto: str):
 
 
 def paginas_na_barra(repo: str, texto: str) -> set[str]:
+    """Regra b: as páginas com link visível na _Sidebar.md, fora de comentário HTML e de bloco cercado."""
     nomes = set()
-    for _, resto in enderecos_do_repo(repo, texto):
+    for _, resto in enderecos_do_repo(repo, OCULTO.sub("", re.sub(r"\r\n?", "\n", texto))):
         caminho = re.split(r"[?#]", resto, maxsplit=1)[0]
         tipo, barra, depois = caminho.partition("/")
         if tipo == "wiki":
