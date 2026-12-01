@@ -200,7 +200,8 @@ class InstallShRunTest(unittest.TestCase):
         for size in sorted(set(ends) | set(range(len(text) - 40, len(text) - 1))):
             with self.subTest(size=size, tail=text[:size][-20:]):
                 result = self.run_sh(str(self.project), "--aplicar", piped=text[:size])
-                self.assertNotIn("symbiote-ai:", result.stderr)
+                # O erro de sintaxe do shell pode repetir a linha cortada, mas não começa com o prefixo.
+                self.assertNotRegex(result.stderr, r"(?m)^symbiote-ai:")
                 self.assertFalse(self.base.exists())
 
     def test_apply_writes_the_files_and_the_record(self):
