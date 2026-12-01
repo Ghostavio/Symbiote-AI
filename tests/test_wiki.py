@@ -913,26 +913,30 @@ class JobTests(unittest.TestCase):
     def test_a_gitattributes_rule_that_changes_a_page_in_the_checkout_publishes_nothing(self):
         # O conferidor lê o disco do checkout, e o Wiki recebe o blob do commit. Em UTF-16LE, cada caractere
         # ASCII ganha um byte nulo, que ainda é UTF-8: o link relativo some para o conferidor.
+        utf16 = "working-tree-encoding=UTF-16LE"
         cases = {
-            "codificação": ("wiki/Home.md working-tree-encoding=UTF-16LE\n", "# Inicio\n\n[Pagina](Pagina.md)\n",
-                            "utf-16-le"),
-            "fim de linha": ("wiki/Home.md text eol=crlf\n", "# Inicio\n", "utf-8"),
-            "ident": ("wiki/Home.md ident\n", "# Inicio $Id$\n", "utf-8"),
+            "codificação": ("Home.md", utf16, "# Inicio\n\n[Pagina](Pagina.md)\n", "utf-16-le", 0o644),
+            "fim de linha": ("Home.md", "text eol=crlf", "# Inicio\n", "utf-8", 0o644),
+            "ident": ("Home.md", "ident", "# Inicio $Id$\n", "utf-8", 0o644),
+            # Uma página executável, e uma que vem depois de Home.md na árvore, também passam pela comparação.
+            "executável": ("Exec.md", utf16, "# Exec\n\n[relativo](Home.md)\n", "utf-16-le", 0o755),
+            "depois de Home.md": ("Zeta.md", utf16, "# Zeta\n\n[relativo](Home.md)\n", "utf-16-le", 0o644),
         }
         self.seed_wiki()
         before = self.wiki_git("log", "--format=%H", "master")
-        for label, (rule, home, encoding) in cases.items():
+        for label, (page, rule, text, encoding, mode) in cases.items():
             with self.subTest(case=label):
-                def prepare(wiki, rule=rule, home=home, encoding=encoding):
-                    write(wiki.parent, ".gitattributes", rule)
+                def prepare(wiki, page=page, rule=rule, text=text, encoding=encoding, mode=mode):
+                    write(wiki.parent, ".gitattributes", f"wiki/{page} {rule}\n")
                     # Quem fez o commit tem a página no disco já na forma da regra.
-                    write(wiki, "Home.md", home.encode(encoding))
+                    write(wiki, page, text.encode(encoding)).chmod(mode)
 
-                sha = self.push_source({"Home.md": home}, prepare)
-                self.assertEqual(self.git("show", f"{sha}:wiki/Home.md", cwd=self.source), home)
+                sha = self.push_source({page: text}, prepare)
+                self.assertEqual(self.git("show", f"{sha}:wiki/{page}", cwd=self.source), text)
+                self.assertEqual(self.git("ls-tree", sha, f"wiki/{page}", cwd=self.source).split()[0], f"100{mode:o}")
                 code, output = self.run_workflow(sha)
                 self.assertEqual(code, 1, output)
-                self.assertIn("::error title=Página transformada::O checkout transformou wiki/Home.md: uma regra"
+                self.assertIn(f"::error title=Página transformada::O checkout transformou wiki/{page}: uma regra"
                               " de .gitattributes muda os bytes da página, e o Wiki recebe o arquivo como está no"
                               " commit. Tire a regra. Nada foi publicado.", output)
                 # O conferidor nem rodou.
