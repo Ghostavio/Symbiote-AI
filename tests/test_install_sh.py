@@ -238,15 +238,24 @@ class InstallShRunTest(unittest.TestCase):
     def test_shows_the_apply_command_after_a_conflict_or_a_pending_merge(self):
         # O .gitignore do projeto fica como fusão pendente (código 3), e um arquivo do kit com outro
         # conteúdo, como conflito (código 1). Nos dois, o --aplicar copia os novos e grava o registro.
-        for name, code in ((".gitignore", 3), ("ai-tools-matrix.md", 1)):
+        for name, code, hint in ((".gitignore", 3, "para aplicar o plano"), ("ai-tools-matrix.md", 1, "se o plano pede")):
             with self.subTest(name=name):
                 (self.project / name).write_text("do projeto\n", encoding="utf-8")
                 result = self.run_sh(str(self.project))
                 self.assertEqual(result.returncode, code, result.stderr)
-                self.assertIn("rode:\n  ", result.stderr)
+                self.assertIn(f"symbiote-ai: {hint}", result.stderr)
         self.assertEqual(self.paste(result, self.home).returncode, 1)
         self.assertTrue((self.project / RECORD).is_file())
         self.assertEqual((self.project / "ai-tools-matrix.md").read_text(encoding="utf-8"), "do projeto\n")
+
+    def test_with_an_older_kit_the_apply_command_depends_on_the_plan(self):
+        # O código 1 também vem de um kit mais antigo que o do registro, ou de uma falha do Python.
+        self.assertEqual(self.run_sh(str(self.project), "--aplicar", version="v9.9.10").returncode, 0)
+        result = self.run_sh(str(self.project))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("o --aplicar também não grava nada", result.stdout)
+        self.assertIn("symbiote-ai: se o plano pede o --aplicar, rode:\n  ", result.stderr)
+        self.assertNotIn("para aplicar o plano", result.stderr)
 
     def test_passes_on_the_exit_code_of_the_installer(self):
         result = self.run_sh(str(self.tmp / "nao-existe"))

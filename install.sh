@@ -126,7 +126,7 @@ instalar() {
   # pasta, o caminho do projeto, como o ".", continua valendo o mesmo. O
   # --aplicar vai logo depois do instalador, antes de um -- que a pessoa passe.
   comando="cd -- $(aspas "$PWD") && python3 -I -B -- $(aspas "$instalador") --aplicar"
-  dica=sim
+  dica=sim pedido="para aplicar o plano, rode:"
   for arg in "$@"; do
     # O argparse aceita a opção abreviada, como --apl ou --he.
     case $arg in --ap* | -h | --h*) dica=nao ;; esac
@@ -137,10 +137,11 @@ instalar() {
   # instalador só importa a biblioteca padrão. O -B não deixa __pycache__ no clone.
   codigo=0
   python3 -I -B -- "$instalador" "$@" || codigo=$?
-  # Os códigos 1 e 3, de conflito e de fusão pendente, também pedem o --aplicar.
-  case $codigo in 0 | 1 | 3) ;; *) dica=nao ;; esac
+  # O 3 é fusão pendente. O 1 vem de conflito ou bloqueio, mas também de kit
+  # mais antigo que o registro ou de falha do Python: o plano diz se serve.
+  case $codigo in 0 | 3) ;; 1) pedido="se o plano pede o --aplicar, rode:" ;; *) dica=nao ;; esac
   if [ "$dica" = sim ]; then
-    info "para aplicar o plano, rode:"
+    info "$pedido"
     printf '  %s\n' "$comando" >&2
   fi
   exit "$codigo"
