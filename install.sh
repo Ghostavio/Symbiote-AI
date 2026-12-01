@@ -137,8 +137,8 @@ instalar() {
   # instalador só importa a biblioteca padrão. O -B não deixa __pycache__ no clone.
   codigo=0
   python3 -I -B -- "$instalador" "$@" || codigo=$?
-  # O 3 é fusão pendente. O 1 vem de conflito ou bloqueio, mas também de kit
-  # mais antigo que o registro ou de falha do Python: o plano diz se serve.
+  # O 3 é fusão pendente. O 1 vem de conflito, bloqueio, kit mais antigo ou de
+  # outro ramo que o do registro ou falha do Python: o plano diz se serve.
   case $codigo in 0 | 3) ;; 1) pedido="se o plano pede o --aplicar, rode:" ;; *) dica=nao ;; esac
   if [ "$dica" = sim ]; then
     info "$pedido"

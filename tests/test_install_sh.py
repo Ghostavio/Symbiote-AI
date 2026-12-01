@@ -252,7 +252,7 @@ class InstallShRunTest(unittest.TestCase):
         self.assertEqual((self.project / "ai-tools-matrix.md").read_text(encoding="utf-8"), "do projeto\n")
 
     def test_with_an_older_kit_the_apply_command_depends_on_the_plan(self):
-        # O código 1 também vem de um kit mais antigo que o do registro, ou de uma falha do Python.
+        # O código 1 também vem de um kit mais antigo ou de outro ramo que o do registro, ou de uma falha do Python.
         self.assertEqual(self.run_sh(str(self.project), "--aplicar", version="v9.9.10").returncode, 0)
         result = self.run_sh(str(self.project))
         self.assertEqual(result.returncode, 1, result.stderr)
