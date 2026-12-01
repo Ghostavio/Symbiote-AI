@@ -256,6 +256,13 @@ class InstallShRunTest(unittest.TestCase):
         # O git não troca a tag que o clone já tem, e a mensagem dele chega à pessoa.
         self.assert_refused(self.run_sh(str(self.project), version="v9.9.10", extra=moved), "clobber")
 
+    def test_messages_hide_the_user_and_password_of_the_address(self):
+        # A porta local recusa a conexão: o teste não sai da máquina.
+        address = {"SYMBIOTE_AI_REPO": "https://usuario:SEGREDO123@127.0.0.1:9/kit.git", "GIT_TERMINAL_PROMPT": "0"}
+        result = self.run_sh(str(self.project), extra=address)
+        self.assert_refused(result, "https://127.0.0.1:9/kit.git")
+        self.assertNotIn("SEGREDO123", result.stderr)
+
     def test_refuses_a_version_without_the_installer(self):
         # As versões antes da v0.4.0 não têm o scripts/install-kit.py.
         self.clone_kit(self.kit)

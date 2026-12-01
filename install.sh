@@ -75,6 +75,8 @@ instalar() {
   # comando de aplicar funciona de qualquer pasta.
   case $repo in /* | *:*) ;; *) repo=$PWD/$repo ;; esac
   case $base in /*) ;; *) base=$PWD/$base ;; esac
+  # Usuário e senha do endereço, como um token, não aparecem nas mensagens.
+  mostra=$(printf '%s\n' "$repo" | LC_ALL=C sed 's|//[^/@]*@|//|')
   kit=$base/kit
 
   # O git não sai da pasta do kit: nada de variável que aponte para outro
@@ -86,23 +88,23 @@ instalar() {
   if [ -L "$kit" ]; then
     recusa "$kit é um link simbólico. Use uma pasta de verdade ou escolha outra com SYMBIOTE_AI_HOME."
   elif [ ! -e "$kit" ]; then
-    info "clonando $repo em $kit"
-    git clone --quiet --origin origin -- "$repo" "$kit" || recusa "não foi possível clonar $repo."
+    info "clonando $mostra em $kit"
+    git clone --quiet --origin origin -- "$repo" "$kit" || recusa "não foi possível clonar $mostra."
   else
     { [ -d "$kit/.git" ] && [ ! -L "$kit/.git" ]; } ||
       recusa "$kit existe e não é um clone do kit. Mova a pasta ou escolha outra com SYMBIOTE_AI_HOME."
     [ "$(git -C "$kit" config --get remote.origin.url)" = "$repo" ] ||
-      recusa "a origin do clone em $kit não é $repo. Confira SYMBIOTE_AI_REPO ou escolha outra pasta com SYMBIOTE_AI_HOME."
+      recusa "a origin do clone em $kit não é $mostra. Confira SYMBIOTE_AI_REPO ou escolha outra pasta com SYMBIOTE_AI_HOME."
     estado=$(git -C "$kit" status --porcelain) || recusa "o git não conseguiu ler o clone em $kit."
     [ -z "$estado" ] ||
       recusa "o clone em $kit tem mudança local. Guarde ou desfaça a mudança, ou apague a pasta do kit, e rode de novo; o script não mexe nela."
-    info "buscando as versões em $repo"
+    info "buscando as versões em $mostra"
     # Sem --quiet: se o git recusar, como numa tag que mudou no repositório, ele diz a causa.
-    git -C "$kit" fetch --tags origin || recusa "não foi possível buscar as versões em $repo. A causa está na mensagem do git, acima."
+    git -C "$kit" fetch --tags origin || recusa "não foi possível buscar as versões em $mostra. A causa está na mensagem do git, acima."
   fi
 
   commit=$(git -C "$kit" rev-parse --verify --quiet "refs/tags/$versao^{commit}") ||
-    recusa "a versão $versao não existe em $repo."
+    recusa "a versão $versao não existe em $mostra."
   [ -z "$trava" ] || [ "$commit" = "$trava" ] ||
     recusa "a tag $versao aponta para $commit, e não para o SYMBIOTE_AI_COMMIT $trava. Nada do kit foi rodado."
   git -C "$kit" checkout --quiet --detach "$commit" || recusa "não foi possível pôr o clone em $kit na versão $versao."
