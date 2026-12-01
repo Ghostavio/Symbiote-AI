@@ -99,7 +99,7 @@ O `install.sh` fica na raiz do repositório do kit e não é copiado para o proj
 
 ### Uso
 
-Troque `vX.Y.Z` por uma versão lançada do kit, a partir da que trouxe o `install.sh` (veja o CHANGELOG). As tags até a v0.4.0 não têm o script: com elas, o endereço não existe e o `curl -f` para sem rodar nada. O endereço aponta sempre para uma tag, nunca para um ramo, para o código que roda não mudar sem aviso.
+Troque `vX.Y.Z` por uma versão lançada do kit, a partir da que trouxe o `install.sh` (veja o CHANGELOG). As tags até a v0.4.0 não têm o script: com elas, o endereço não existe e o `curl -f` para sem rodar nada. O endereço aponta sempre para uma tag, nunca para um ramo, para o código que roda não mudar sem aviso. No repositório oficial, uma regra impede mover ou apagar as tags de versão. Num espelho ou fork, que pode não ter essa regra, use a trava por commit.
 
 ```bash
 # Plano: deixa o kit na máquina e mostra o que faria, sem gravar nada no projeto
