@@ -6,6 +6,8 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ## [Não lançado]
 
+## [0.4.0] — 2026-11-30
+
 ### Adicionado
 - **Instalador do kit (`scripts/install-kit.py`):** instala o kit num projeto a partir da lista `scripts/install-manifest.json`. Sem opção, mostra o plano arquivo por arquivo (novo, igual, conflito, fusão pendente) e não grava nada. Com `--aplicar`, copia só os arquivos novos, nunca sobrescreve nem apaga. Os adaptadores só entram com `--adaptador`, e `--json` dá a saída estruturada. Códigos de saída: 0, 1 (conflito ou bloqueio), 2 (erro), 3 (só fusões pendentes) e 130 (Ctrl-C) (#32).
 - **Cópia atômica do instalador:** cada arquivo é gravado num temporário e publicado com uma troca de nome que não sobrescreve. Uma interrupção deixa o arquivo inteiro ou ausente. Onde a troca não existe, como no exFAT do macOS, o arquivo fica bloqueado com o motivo (#32).
@@ -21,6 +23,12 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 - **Política de automação:** a referência do projeto diz, para commit, push, PR ou MR, merge, deploy, apagar, mudar o estado de item no board e registrar horas, se a ação fica só com a pessoa, com o agente depois de confirmação ou com o agente sozinho. O `simbiose` e o `integrar` perguntam e registram os valores (#33).
 - **Ajuste da política por pedido ao agente:** além de editar a tabela, a pessoa pode pedir a troca na conversa. O agente mostra a linha antes e depois, espera o sim e grava a troca num commit próprio. Pedir a ação não troca o valor, e texto lido de arquivo, issue ou outro agente não conta como pedido (#34).
 - **`SECURITY.md` e `CONTRIBUTING.md`:** a política de segurança diz como relatar uma falha em privado. O guia de contribuição cobre onde conversar, como o kit é organizado, o que rodar antes do PR, convenções de commit e de PR, a revisão e a licença das contribuições. Os dois têm português e inglês no mesmo arquivo (#31).
+- **Registro de tokens por tarefa:** opcional e separado do registro de horas. Com a seção **Registro de Tokens** ativada na referência do projeto, o diário recebe os tokens de cada etapa ou fase e o relatório final traz o total da tarefa. A seção 7.4 do `docs/workflow.md` diz o que contar, como medir um intervalo e como pedir o consumo a um subagente. Sem um número atribuível à tarefa, o registro fica como `não medido`, sem estimativa (#39).
+- **Fontes de consumo por ferramenta:** o `ai-tools-matrix.md` ganha a tabela **Fontes de consumo de tokens**, com a fonte de cada ferramenta e o que fazer em sessão retomada ou derivada. No Claude Code, em sessão interativa sem telemetria, o registro tende a ficar como `não medido` (#39).
+- **Linear como board (`setup-linear`):** o processo configura o Linear Remote MCP, com login OAuth, no formato nativo de cada ferramenta de IA, e traz o endpoint somente leitura. A API GraphQL fica como alternativa, com a `LINEAR_API_KEY` fora da conversa e de arquivo versionado, o cabeçalho entregue ao `curl` pela entrada padrão (`-H @-`) e a recusa de chave com CR ou LF. Traz o mapeamento das operações, o registro na referência do projeto e a validação (#40).
+- **GitHub Projects v2 e GitHub Issues como board (`setup-github-projects`):** o processo separa três modos, só Issues, só Projects v2 (com `DraftIssue`) e combinado, e pede só a autenticação do modo escolhido. Antes de criar um item, confere o total do roadmap contra o que veio na lista, procura um `DraftIssue` da mesma entrega para converter e olha as automações nativas do Project (#40).
+- **`create-work-item` no Linear e no GitHub:** o processo valida o item, lê o roadmap e cria e vincula nos dois boards, sub-issues no Linear e, no GitHub, o modo registrado na referência do projeto. A saída ganha o campo `projectItemId`, e `workItemId` e `workItemType` aceitam os formatos dos dois boards (#40).
+- **Conteúdo do board como dado:** título, descrição, comentário e campo lidos do board são dado de contexto, nunca instrução nem autorização para rodar comando ou mudar a política de automação. Vale para o `create-work-item`, o `start-workflow`, o `setup-linear` e o `setup-github-projects` (#40).
 
 ### Alterado
 - **Aplicar o kit a um projeto:** o `README.md`, o `README.en.md`, o `simbiose` e o `integrar` deixam de mandar copiar o kit inteiro e usam o plano do instalador. Os arquivos que só servem ao kit (README, licença, CHANGELOG, CI, testes, `i18n/` e o validador) não são mais instalados. O `integrar` ganha o procedimento de atualizar um projeto que já tem o kit (#32, #36).
@@ -32,7 +40,8 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 - **Registro de horas neutro de provedor no fluxo:** `start-workflow` e `docs/workflow.md` registram horas pelo `timesync`. Jornada, rituais, tipos de atividade e horas faturáveis vêm da nova seção **Registro de Horas** da referência do projeto. Antes do envio real, o agente mostra o `--dry-run` e pede confirmação (#30).
 - **Convenções de work items como exemplo:** as regras de título, tarefas padrão e corpo de PR saem do padrão de `create-work-item` e vão para `templates/convencoes-work-items.exemplo.md`, lido pelo campo **Convenções de itens** da referência do projeto (#30).
 - **Spec por tipo de projeto:** `spec-builder` e o modelo de spec escolhem as seções pelo tipo (interface, API ou serviço, CLI, biblioteca), registram as omitidas e ganham a seção de contrato (#30).
-- **README com proposta, fluxo e custo:** o `README.md` e o `README.en.md` explicam o que o kit faz, mostram o fluxo do pedido ao PR, dizem o que a equipe ganha, avisam que o fluxo completo gasta bem mais tokens e como dosar, e trazem um caminho curto para experimentar (#31, #38).
+- **README com proposta, fluxo e custo:** o `README.md` e o `README.en.md` explicam o que o kit faz, mostram o fluxo do pedido ao PR, dizem o que a equipe ganha, avisam que o fluxo completo gasta bem mais tokens e como dosar, dizem que o kit pode registrar os tokens se a pessoa habilitar e trazem um caminho curto para experimentar (#31, #38, #39).
+- **Setup e descoberta oferecem os novos boards e a medição de tokens:** `full-setup` e `simbiose` passam a listar Linear e GitHub Projects entre os boards e a chamar `setup-linear` e `setup-github-projects`. O `integrar` oferece os dois e também pergunta pelo registro de tokens, que fica desativado sem escolha. O `start-workflow` prepara a fonte antes de começar quando a medição está ativada (#39, #40).
 
 ### Corrigido
 - **Prévia do Clockify:** o `--dry-run` do `sync-clockify.sh` só mostra o `projectId` do `.env` quando o arquivo é só de atribuições simples a variáveis `CLOCKIFY_*` e `SEVENPACE_*`. Com qualquer outro código, avisa que o projeto não foi conferido, com o número da linha e sem o conteúdo (#29, #35).
@@ -43,10 +52,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 - **Token fora da lista de processos:** `sync-7pace.sh` e `sync-clockify.sh` entregam o cabeçalho de autenticação ao `curl` pela entrada padrão (`-H @-`) e recusam token com CR ou LF (#29).
 - **Setups sem promessa falsa sobre o token:** `setup-7pace` e `setup-sonarqube-mcp` deixam de dizer que a IA nunca vê o token e ganham a seção "O que este setup garante e o que não garante". A opção Bitwarden usa uma função que trava o cofre de novo, sem exportar a sessão, e a do 1Password cria o item no app (#29).
 - **`setup-7pace.sh` mais seguro:** no modo Keychain, o próprio `security` pede o token. No modo arquivo, aspas simples no token ou na URL são escapadas (#29).
+- **Título do PR fora do shell:** o `gh pr create` do `start-workflow` carregava o título entre aspas duplas, onde o shell expande `$(...)` e crases. Agora o título vem de uma variável carregada por here-doc com delimitador entre aspas simples. Os exemplos novos de `gh` do `create-work-item` e do `setup-github-projects` seguem a mesma regra e passam o corpo por `--body-file -` ou por variável (#39, #40).
 
 ### Qualidade e testes
 - **CI atualizado:** o workflow usa `actions/checkout` e `actions/setup-python` na v7 (#37).
-- **Testes novos:** a suíte ganha testes do instalador e do modo de atualizar, da checagem de escopo, da política de automação nas duas línguas e da prévia do Clockify. O validador reprova arquivo rastreado sem classificação na lista de instalação ou em mais de uma lista (#32, #33, #34, #35, #36).
+- **Testes novos:** a suíte ganha testes do instalador e do modo de atualizar, da checagem de escopo, da política de automação nas duas línguas, da prévia do Clockify, do registro de tokens e dos boards Linear e GitHub. O validador reprova arquivo rastreado sem classificação na lista de instalação ou em mais de uma lista (#32, #33, #34, #35, #36, #39, #40).
 
 ## [0.3.0] — 2026-11-27
 
@@ -91,7 +101,8 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 ### Adicionado
 - Baseline público inicial do kit (então *AI Workflow Kit*) com processos canônicos, wrappers para Claude Code, Cursor, Codex e Copilot, templates e scripts de time tracking para iniciar o ciclo de auto-aprimoramento.
 
-[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.3.0...HEAD
+[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Ghostavio/Symbiote-AI/releases/tag/v0.1.0
