@@ -20,6 +20,9 @@
 #                        sem um XDG_DATA_HOME relativo; sem HOME, ela é obrigatória)
 #   SYMBIOTE_AI_REPO     o endereço do repositório, para um espelho ou um fork
 #
+# A trava confere o commit da tag. A pasta do kit é confiada como o resto da
+# conta: quem grava nela, inclusive no .git do clone, já roda código como você.
+#
 # O kit é um clone completo, com histórico, para o modo de atualizar do
 # instalador funcionar. O script não usa sudo, não mexe no PATH nem no perfil
 # do shell, nunca apaga nada e só grava na pasta do kit. As mensagens dele vão
