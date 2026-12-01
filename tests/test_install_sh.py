@@ -144,7 +144,7 @@ class InstallShRunTest(unittest.TestCase):
         self.project = self.tmp / "projeto"
         self.project.mkdir()
 
-    def run_sh(self, *args, version="v9.9.9", base=True, extra=None, path=None, piped=None):
+    def run_sh(self, *args, version="v9.9.9", base=True, extra=None, path=None, piped=None, cwd=None):
         """Roda o script com sh; com piped, o texto entra pela entrada padrão, como no curl | sh."""
         env = {"PATH": path if path is not None else os.environ.get("PATH", ""), "HOME": str(self.home)}
         env.update(ISOLATED_GIT, SYMBIOTE_AI_REPO=self.repo)
@@ -160,8 +160,15 @@ class InstallShRunTest(unittest.TestCase):
             encoding="utf-8",
             errors="replace",
             env={key: value for key, value in env.items() if value is not None},
-            cwd=self.tmp,
+            cwd=cwd or self.tmp,
         )
+
+    def paste(self, result, cwd):
+        """Cola numa pasta, com sh, o comando de aplicar que o script mostrou."""
+        self.assertIn("rode:\n  ", result.stderr)
+        command = result.stderr.split("rode:\n  ", 1)[1].rstrip("\n")
+        env = {"PATH": os.environ.get("PATH", ""), "HOME": str(self.home), **ISOLATED_GIT}
+        return subprocess.run([SH, "-c", command], capture_output=True, text=True, env=env, cwd=cwd)
 
     def clone_kit(self, target):
         subprocess.run([GIT, "clone", "--quiet", "--", self.repo, str(target)], check=True, capture_output=True)
@@ -359,24 +366,26 @@ class InstallShRunTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit1)
 
-    def test_the_apply_command_works_for_odd_names(self):
+    def test_the_apply_command_works_for_odd_names_from_another_folder(self):
+        # O comando colado em outra pasta vale para o projeto do plano, mesmo com o caminho relativo
+        # ou com o "." de quando o script roda sem argumento, de dentro do projeto.
         self.base = self.tmp / "casa do kit"
         (self.tmp / "p2").mkdir()
-        env = {"PATH": os.environ.get("PATH", ""), "HOME": str(self.home), **ISOLATED_GIT}
+        elsewhere = self.home / "outra"
+        elsewhere.mkdir()
         # Espaço, nome com hífen depois de --, e quebra de linha no fim, que um $(...) cortaria.
-        for name, args in (("meu projeto", ()), ("-proj", ("--", "-proj")), ("p2\n", ())):
+        for name, args in (("meu projeto", None), ("-proj", ("--", "-proj")), ("p2\n", (str(self.tmp / "p2\n"),))):
             with self.subTest(name=name):
                 project = self.tmp / name
                 project.mkdir()
-                result = self.run_sh(*(args or (str(project),)))
+                result = self.run_sh(*(args or ()), cwd=self.tmp if args else project)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(list(project.iterdir()), [])
-                self.assertIn("rode:\n  ", result.stderr)
-                command = result.stderr.split("rode:\n  ", 1)[1].rstrip("\n")
-                applied = subprocess.run([SH, "-c", command], capture_output=True, text=True, env=env, cwd=self.tmp)
+                applied = self.paste(result, elsewhere)
                 self.assertEqual(applied.returncode, 0, applied.stderr)
                 self.assertTrue((project / RECORD).is_file())
         self.assertFalse((self.tmp / "p2" / RECORD).exists())
+        self.assertEqual(os.listdir(elsewhere), [])
 
     def test_says_what_is_missing_without_git_or_python3(self):
         for missing, present in (("git", ("python3", PYTHON3)), ("python3", ("git", GIT))):

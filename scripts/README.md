@@ -110,7 +110,7 @@ curl -fsSLO https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/vX.Y.Z/insta
 sh install.sh /caminho/do/projeto
 ```
 
-Sem caminho, o projeto é a pasta atual. As opções do instalador, como `--adaptador` e `--json`, vão depois do caminho. Depois do plano, quando o instalador sai com o código 0, o script mostra o comando pronto para aplicar, que roda o `install-kit.py` do clone sem baixar nada de novo. Com `--aplicar`, o instalador copia os arquivos novos e grava o registro de instalação.
+Sem caminho, o projeto é a pasta atual. As opções do instalador, como `--adaptador` e `--json`, vão depois do caminho. Depois do plano, quando o instalador sai com o código 0, o script mostra o comando pronto para aplicar, que roda o `install-kit.py` do clone sem baixar nada de novo. Ele começa com um `cd` para a pasta onde o script rodou: colado em outra pasta, vale para o mesmo projeto. Com `--aplicar`, o instalador copia os arquivos novos e grava o registro de instalação.
 
 ### O que faz e o que não faz
 

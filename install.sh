@@ -74,8 +74,8 @@ instalar() {
   [ -n "${SYMBIOTE_AI_HOME:-}${HOME:-}" ] ||
     recusa "a variável HOME está vazia. Defina HOME ou escolha a pasta com SYMBIOTE_AI_HOME."
   base=${SYMBIOTE_AI_HOME:-$dados/symbiote-ai}
-  # Caminhos relativos viram absolutos: o git grava a origin assim, e o
-  # comando de aplicar funciona de qualquer pasta.
+  # Caminhos relativos viram absolutos: o git grava a origin assim, e só um
+  # caminho absoluto vale como limite da busca por um .git, mais abaixo.
   case $repo in /* | *:*) ;; *) repo=$PWD/$repo ;; esac
   case $base in /*) ;; *) base=$PWD/$base ;; esac
   # Usuário e senha do endereço, como um token, não aparecem nas mensagens.
@@ -121,8 +121,10 @@ instalar() {
     recusa "a versão $versao não tem o scripts/install-kit.py, que chegou na v0.4.0. Use a v0.4.0 ou uma mais nova."
 
   [ "$#" -gt 0 ] || set -- .
-  # O --aplicar vai logo depois do instalador, antes de um -- que a pessoa passe.
-  comando="python3 -I -B -- $(aspas "$instalador") --aplicar"
+  # O comando de aplicar começa com um cd para a pasta atual: colado em outra
+  # pasta, o caminho do projeto, como o ".", continua valendo o mesmo. O
+  # --aplicar vai logo depois do instalador, antes de um -- que a pessoa passe.
+  comando="cd -- $(aspas "$PWD") && python3 -I -B -- $(aspas "$instalador") --aplicar"
   dica=sim
   for arg in "$@"; do
     # O argparse aceita a opção abreviada, como --apl ou --he.
