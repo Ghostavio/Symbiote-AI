@@ -178,8 +178,10 @@ class InstallShRunTest(unittest.TestCase):
 
     def test_first_run_clones_the_tag_and_only_shows_the_plan(self):
         # Sem SYMBIOTE_AI_VERSION nem SYMBIOTE_AI_HOME: a versão padrão, na pasta padrão.
-        # Um XDG_DATA_HOME relativo não vale, como manda a especificação XDG.
-        result = self.run_sh(str(self.project), version=None, base=False, extra={"XDG_DATA_HOME": "relativo"})
+        # Um XDG_DATA_HOME relativo não vale, como manda a especificação XDG. O endereço file://
+        # faz o git respeitar um --depth, que ele ignora num caminho local: o teste veria um clone raso.
+        extra = {"XDG_DATA_HOME": "relativo", "SYMBIOTE_AI_REPO": Path(self.repo).as_uri()}
+        result = self.run_sh(str(self.project), version=None, base=False, extra=extra)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((self.tmp / "relativo").exists())
         kit = self.home / ".local" / "share" / "symbiote-ai" / "kit"
@@ -215,6 +217,26 @@ class InstallShRunTest(unittest.TestCase):
         self.assertEqual(record["kit"]["commit"], self.commit1)
         self.assertTrue(record["kit"]["versao"].startswith("v9.9.9"), record["kit"])
         self.assertNotIn("rode:", result.stderr)
+
+    def test_passes_on_the_exit_code_of_the_installer(self):
+        result = self.run_sh(str(self.tmp / "nao-existe"))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("Erro: ", result.stderr)
+        self.assertNotIn("rode:", result.stderr)
+
+    def test_git_stays_in_the_kit_folder(self):
+        # Nem um GIT_DIR herdado nem um .git acima da pasta base levam o git para outro clone.
+        other = self.tmp / "fora"
+        self.clone_kit(other)
+        self.clone_kit(self.kit)
+        result = self.run_sh(str(self.project), version="v9.9.10", extra={"GIT_DIR": str(other / ".git")})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit2)
+        self.base = other / "dados"
+        (self.base / "kit" / ".git").mkdir(parents=True)
+        self.assert_refused(self.run_sh(str(self.project)), "origin")
+        self.assertEqual(git(other, "symbolic-ref", "HEAD"), "refs/heads/main")
+        self.assertEqual(git(other, "status", "--porcelain"), "")
 
     def test_second_run_reuses_the_clone_and_switches_version(self):
         # Com o endereço relativo, a origin gravada pelo git ainda casa na segunda vez, mesmo
@@ -278,7 +300,9 @@ class InstallShRunTest(unittest.TestCase):
         self.assertEqual(os.listdir(self.kit), ["nota.txt"])
 
     def test_refuses_a_different_origin(self):
+        # A outra origin existe e tem as mesmas tags: só a conferência da origin a recusa.
         self.clone_kit(self.kit)
+        self.clone_kit(self.tmp / "outro")
         git(self.kit, "remote", "set-url", "origin", str(self.tmp / "outro"))
         self.assert_refused(self.run_sh(str(self.project)), "origin")
 
@@ -305,10 +329,12 @@ class InstallShRunTest(unittest.TestCase):
         self.assertEqual(git(real, "symbolic-ref", "HEAD"), "refs/heads/main")
 
     def test_refuses_a_commit_lock_that_does_not_match(self):
-        for value in (self.commit2, "abc123", self.commit1.upper(), self.commit1 + "0"):
+        # Um valor fora do formato é recusado antes de clonar; o commit errado, depois.
+        for value in ("abc123", self.commit1.upper(), self.commit1 + "0", self.commit2):
             with self.subTest(value=value):
                 result = self.run_sh(str(self.project), extra={"SYMBIOTE_AI_COMMIT": value})
                 self.assert_refused(result, "SYMBIOTE_AI_COMMIT")
+                self.assertEqual(self.base.exists(), value == self.commit2)
         # O clone ficou como veio: nada do kit na tag foi posto no lugar.
         self.assertEqual(git(self.kit, "symbolic-ref", "HEAD"), "refs/heads/main")
 
