@@ -255,6 +255,9 @@ class AddressTests(TestCase):
             with self.subTest(target=target):
                 self.assertIn("use main", self.addresses(target)[0])
 
+    def test_the_owner_and_the_name_are_checked_in_any_case(self):
+        self.assertIn('"Falta"', self.page("[x](https://github.com/Dono/PROJETO/wiki/Falta)\n")[0])
+
     def test_another_repository_is_not_checked(self):
         text = "[x](https://github.com/outro/repo/blob/dev/falta.md)\n"
         self.assertEqual(self.page(text), [])
@@ -271,6 +274,7 @@ class RelativeLinkTests(TestCase):
         "quebra de linha": ("[a](\nHome.md)", 4, '"Home.md"'),
         "entre <>": ("[a](<Home com espaço.md>)", 3, '"Home com espaço.md"'),
         "vazio": ("[a]()", 3, 'relativo ""'),
+        "dois-pontos no caminho": ("[a](docs/a:b.md)", 3, '"docs/a:b.md"'),
         "referência": ("[r]: Home.md", 3, '"Home.md"'),
         "referência na linha seguinte": ("[r]:\n   Home.md", 4, '"Home.md"'),
         "referência em citação": ("> [r]: <Home.md>", 3, '"Home.md"'),
@@ -450,9 +454,19 @@ class WorkflowTests(unittest.TestCase):
         # Nenhum env: no workflow nem no job, que levaria o token a todos os passos.
         self.assertEqual(set(re.findall(r"(?m)^( *)env:$", self.text)), {" " * 8})
         self.assertNotRegex(self.text, r"https://[^\s\"']*@")
+        # O cabeçalho como o do actions/checkout. Os testes do job usam file://, que o ignora.
+        header = [
+            r'''credencial="$(printf 'x-access-token:%s' "$WIKI_TOKEN" | base64 | tr -d '\n')"''',
+            'echo "::add-mask::$credencial"',
+            "export GIT_CONFIG_COUNT=1",
+            'export GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"',
+            'export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $credencial"',
+        ]
         for step in (self.steps[0], self.steps[2]):
-            self.assertIn("extraheader", step["run"])
-            self.assertIn("::add-mask::", step["run"])
+            with self.subTest(step=step["name"]):
+                lines = step["run"].splitlines()
+                start = lines.index(header[0])
+                self.assertEqual(lines[start:start + len(header)], header)
 
 
 SPECIAL_FILES = {"Home.md": "# Início\n", "_Sidebar.md": "- Início\n", "_Footer.md": "Rodapé.\n"}
@@ -463,7 +477,9 @@ class JobTests(unittest.TestCase):
     """Roda os passos do workflow contra um GitHub de mentira.
 
     O repositório e o Wiki são repositórios git locais, e o git troca o
-    endereço do servidor de mentira por eles (url.insteadOf).
+    endereço do servidor de mentira por eles (url.insteadOf). Com file://,
+    o git não manda o cabeçalho do token: a autenticação não é exercitada
+    aqui, e o formato dela é conferido pelo texto, em WorkflowTests.
     """
 
     def setUp(self):
@@ -634,6 +650,7 @@ class JobTests(unittest.TestCase):
             "quebra de linha": ({"Pagina\n::error title=injetado::sim.md": "x\n"}, None, "Pagina???error"),
             "oculto": ({".oculto.md": "x\n"}, None, ".oculto.md não é nome de página"),
             "oculto sem .md": ({".nojekyll": ""}, None, ".nojekyll não é nome de página"),
+            "sublinhado": ({"_Outra.md": "x\n"}, None, "_Outra.md não é nome de página"),
             "falta Home.md": ({"Home.md": None}, None, "Falta Home.md em wiki/."),
             "falta _Footer.md": ({"_Footer.md": None}, None, "Falta _Footer.md em wiki/."),
             "sem wiki/": (dict.fromkeys(SPECIAL_FILES), None, "O commit não tem a pasta wiki/."),
