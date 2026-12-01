@@ -420,7 +420,7 @@ class WorkflowTests(unittest.TestCase):
                 # O commit buscado só é lido pelo git, como dado.
                 for line in step["run"].splitlines():
                     if "$fonte" in line and not line.strip().startswith("fonte="):
-                        self.assertRegex(line.strip(), r'^(if \[ "\$\()?git (-C "\$fonte"|init --quiet "\$fonte")')
+                        self.assertRegex(line.strip(), r'^(if \[ "\$\(|commit="\$\()?git (-C "\$fonte"|init --quiet "\$fonte")')
 
     def test_the_token_goes_only_to_the_steps_that_talk_to_github(self):
         self.assertEqual({step["name"]: step["env"] for step in self.steps}, {
@@ -565,6 +565,16 @@ class JobTests(unittest.TestCase):
         code, output = self.run_job(self.push_source(pages))
         self.assertEqual(code, 0, output)
         self.assertEqual(self.published(), sorted(pages))
+
+    def test_a_late_run_of_an_old_commit_publishes_the_current_main(self):
+        # A fila do GitHub não garante a ordem: a execução de um commit antigo pode rodar depois da nova.
+        self.seed_wiki()
+        old = self.push_source({"Pagina.md": "versão 1\n"})
+        new = self.push_source({"Pagina.md": "versão 2\n"})
+        code, output = self.run_job(old)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.wiki_git("show", "master:Pagina.md"), "versão 2\n")
+        self.assertEqual(self.wiki_git("log", "-1", "--format=%s", "master").strip(), f"Espelha wiki/ do commit {new}")
 
     def test_a_second_run_of_the_same_commit_commits_nothing(self):
         self.seed_wiki()

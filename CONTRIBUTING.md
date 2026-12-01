@@ -57,7 +57,7 @@ O Wiki do repositório é um espelho da pasta [`wiki/`](wiki/). Para mudar uma p
 - Por isso, os links usam o endereço completo: `https://github.com/Ghostavio/Symbiote-AI/wiki/<Página>` para outra página e `https://github.com/Ghostavio/Symbiote-AI/blob/main/<caminho>` para um arquivo do repositório, ou `tree` no lugar de `blob` para uma pasta.
 - Os testes rodam o [`scripts/check-wiki.py`](scripts/README.md#conferidor-do-wiki-check-wikipy). Ele confere os nomes das páginas, a barra lateral e cada endereço do repositório, e reprova link relativo, até dentro de bloco de código.
 - O job que escreve no Wiki não roda nada do repositório. Uma mudança no `wiki.yml` pede revisão atenta, porque o token dele também escreve no código.
-- Para publicar de novo, use Run workflow na `main` (aba Actions, workflow Wiki). O Re-run de uma execução antiga publica o `wiki/` do commit daquela execução.
+- Para publicar de novo, use Run workflow na `main` (aba Actions, workflow Wiki). Toda execução publica o `wiki/` da `main` do momento em que roda, e não o do commit que a disparou, porque o GitHub não garante a ordem da fila.
 
 ### Lista de instalação
 
@@ -189,7 +189,7 @@ The repository's Wiki is a mirror of the [`wiki/`](wiki/) folder. To change a pa
 - So links use the full address: `https://github.com/Ghostavio/Symbiote-AI/wiki/<Page>` for another page and `https://github.com/Ghostavio/Symbiote-AI/blob/main/<path>` for a file in the repository, or `tree` instead of `blob` for a folder.
 - The tests run [`scripts/check-wiki.py`](scripts/README.md#conferidor-do-wiki-check-wikipy) (documented in Portuguese). It checks the page names, the sidebar, and every address in the repository, and fails a relative link, even inside a code block.
 - The job that writes to the Wiki runs nothing from the repository. A change to `wiki.yml` needs a careful review, because its token also writes to the code.
-- To publish again, use Run workflow on `main` (Actions tab, Wiki workflow). Re-running an old run publishes the `wiki/` of that run's commit.
+- To publish again, use Run workflow on `main` (Actions tab, Wiki workflow). Every run publishes the `wiki/` of `main` as it is when the run starts, not the one of the commit that triggered it, because GitHub does not guarantee the order of its queue.
 
 ### Install list
 

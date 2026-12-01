@@ -324,7 +324,7 @@ Com `--json`, a saída traz `secoes`, `lista`, `mudados`, `na_lista`, `fora_da_l
 
 O `check-wiki.py` fica no repositório do kit e não é copiado para o projeto. Ele confere a pasta `wiki/`, a fonte do Wiki do GitHub. O workflow `.github/workflows/wiki.yml` copia essa pasta para o Wiki byte a byte, sem converter nada, depois do merge na `main`. Por isso as páginas usam endereços completos, e o conferidor garante que eles apontam para o que existe. Roda com Python 3, só com a biblioteca padrão, e não escreve nada. Os testes do kit o rodam na pasta `wiki/` do kit, e assim o CI reprova um PR com problema no Wiki.
 
-O workflow tem um job só, sem nenhuma ação, e não roda nada do repositório: nem este script. Ele lê `wiki/` do commit com o git, recusa o que não é página comum na raiz e copia as páginas para o Wiki. Para publicar de novo, use Run workflow na `main` (aba Actions, workflow Wiki). O Re-run de uma execução antiga publica o `wiki/` do commit daquela execução.
+O workflow tem um job só, sem nenhuma ação, e não roda nada do repositório: nem este script. Ele busca a ponta da `main` com o git, lê `wiki/` desse commit, recusa o que não é página comum na raiz e copia as páginas para o Wiki. Publica a `main` do momento, e não o commit que disparou a execução, porque o GitHub não garante a ordem da fila. Para publicar de novo, use Run workflow na `main` (aba Actions, workflow Wiki).
 
 ### Uso
 

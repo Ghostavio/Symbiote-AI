@@ -15,7 +15,8 @@ on:
 permissions: {}
 
 # Uma publicação por vez. Uma nova espera a que está rodando; se chegar outra,
-# a que esperava é cancelada e vale a mais nova.
+# a que esperava é cancelada. O GitHub não garante a ordem da fila, por isso
+# cada execução publica a main do momento, e não o commit que a disparou.
 concurrency:
   group: wiki-espelho
   cancel-in-progress: false
@@ -51,16 +52,18 @@ jobs:
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $credencial"
           export GIT_TERMINAL_PROMPT=0
 
-          # Só os objetos do commit, sem árvore de trabalho.
+          # Só os objetos da ponta da main, sem árvore de trabalho. Os passos
+          # seguintes leem esse commit pelo FETCH_HEAD.
           git init --quiet "$fonte"
           git -C "$fonte" fetch --quiet --depth 1 --no-tags \
-            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/main
 
       - name: Conferir e extrair as páginas
         run: |
           set -euo pipefail
           export LC_ALL=C
           fonte="$RUNNER_TEMP/fonte"
+          commit="$(git -C "$fonte" rev-parse --verify 'FETCH_HEAD^{commit}')"
           entradas="$RUNNER_TEMP/entradas"
           paginas="$RUNNER_TEMP/paginas"
           lista="$RUNNER_TEMP/lista"
@@ -81,11 +84,11 @@ jobs:
             printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '?'
           }
 
-          if [ "$(git -C "$fonte" cat-file -t "$GITHUB_SHA:wiki" 2> /dev/null)" != tree ]; then
+          if [ "$(git -C "$fonte" cat-file -t "$commit:wiki" 2> /dev/null)" != tree ]; then
             recusar "O commit não tem a pasta wiki/."
           fi
           # As entradas de wiki/ direto do commit, separadas por NUL.
-          git -C "$fonte" ls-tree -z "$GITHUB_SHA:wiki" > "$entradas"
+          git -C "$fonte" ls-tree -z "$commit:wiki" > "$entradas"
           mkdir "$paginas"
           : > "$lista"
           while IFS= read -r -d '' entrada; do
@@ -119,6 +122,8 @@ jobs:
           WIKI_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          fonte="$RUNNER_TEMP/fonte"
+          commit="$(git -C "$fonte" rev-parse --verify 'FETCH_HEAD^{commit}')"
           paginas="$RUNNER_TEMP/paginas"
           lista="$RUNNER_TEMP/lista"
           copia="$RUNNER_TEMP/wiki"
@@ -148,15 +153,15 @@ jobs:
 
           git -C "$copia" add --all
           if git -C "$copia" diff --cached --quiet; then
-            echo "O Wiki já está igual a wiki/ do commit $GITHUB_SHA. Nada a publicar."
+            echo "O Wiki já está igual a wiki/ do commit $commit. Nada a publicar."
             exit 0
           fi
           git -C "$copia" \
             -c user.name="github-actions[bot]" \
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit --quiet --no-verify -m "Espelha wiki/ do commit $GITHUB_SHA"
+            commit --quiet --no-verify -m "Espelha wiki/ do commit $commit"
           if ! git -C "$copia" push --quiet origin HEAD; then
             echo "::error title=Push recusado::O Wiki recusou o push. Confira se o job tem contents: write e se o Wiki mudou enquanto o workflow rodava; nesse caso, rode o workflow de novo."
             exit 1
           fi
-          echo "Wiki atualizado a partir de wiki/ do commit $GITHUB_SHA."
+          echo "Wiki atualizado a partir de wiki/ do commit $commit."
