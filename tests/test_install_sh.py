@@ -364,19 +364,47 @@ class InstallShRunTest(unittest.TestCase):
         # O git não troca a tag que o clone já tem, e a mensagem dele chega à pessoa.
         self.assert_refused(self.run_sh(str(self.project), version="v9.9.10", extra=moved), "clobber")
 
-    def test_messages_hide_the_user_and_password_of_the_address(self):
-        # A porta local recusa a conexão: o teste não sai da máquina. Uma arroba crua no usuário ou na
-        # senha o git recusa, e a mensagem dele mostra a senha, inteira ou em parte; as do script, até a
-        # última arroba, não. Com os reservados codificados, como o README manda, a senha não aparece.
-        users = ("usuario:SEGREDO123", "usuario:SEG@REDO123", "fulano@empresa.com:SEGREDO123")
-        users += ("usuario:SEG%40REDO123", "fulano%40empresa.com:SEGREDO123", "usuario:SEG%2FREDO123")
-        for user in users:
-            with self.subTest(user=user):
-                address = f"https://{user}@127.0.0.1:9/kit.git"
-                result = self.run_sh(str(self.project), extra={"SYMBIOTE_AI_REPO": address, "GIT_TERMINAL_PROMPT": "0"})
-                self.assert_refused(result, "https://127.0.0.1:9/kit.git")
-                ours = "\n".join(line for line in result.stderr.splitlines() if line.startswith("symbiote-ai:"))
-                self.assertNotRegex(ours if "@" in user else result.stderr, "SEG|REDO")
+    def test_refuses_a_user_or_password_in_an_http_or_ftp_address(self):
+        # O git receberia a credencial nos argumentos e a gravaria na origin do clone. A recusa vem
+        # antes de qualquer chamada ao git, que aqui só deixa uma marca, e não mostra o endereço.
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        marker = self.tmp / "git-rodou"
+        (bin_dir / "git").write_text(f"#!/bin/sh\n: > '{marker}'\nexit 1\n", encoding="utf-8")
+        (bin_dir / "git").chmod(0o755)
+        path = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
+        addresses = ("https://usuario:SEGREDO@127.0.0.1:9/kit.git", "http://usuario@127.0.0.1:9/kit.git")
+        addresses += ("HTTPS://usuario:SEG@REDO@127.0.0.1:9/kit.git", "Ftp://fulano%40empresa:SEGREDO@127.0.0.1/kit.git")
+        addresses += ("ftps://:SEGREDO@127.0.0.1:9?x", "hTTp://usuario:SEGREDO@127.0.0.1#x")
+        for address in addresses:
+            with self.subTest(address=address):
+                result = self.run_sh(str(self.project), path=path, extra={"SYMBIOTE_AI_REPO": address})
+                self.assert_refused(result, "SYMBIOTE_AI_REPO", "credential helper")
+                self.assertNotRegex(result.stderr, "usuario|fulano|SEG|REDO|127\\.0\\.0\\.1")
+                self.assertFalse(marker.exists(), "o git não pode rodar")
+                self.assertFalse(self.base.exists())
+
+    def test_an_at_sign_outside_the_authority_or_an_ssh_user_is_not_a_credential(self):
+        # A arroba no caminho, na consulta ou no fragmento passa, e o usuário do ssh, nas duas formas,
+        # também. A porta local recusa a conexão, e o ssh de mentira só anota com o que foi chamado:
+        # nada sai da máquina. Uma senha com ? ou # crus fica fora da autoridade e não é recusada, mas
+        # nem as mensagens do script nem a do git a mostram.
+        calls = self.tmp / "ssh-chamado"
+        fake_ssh = self.tmp / "ssh-de-mentira"
+        fake_ssh.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{calls}'\nexit 1\n", encoding="utf-8")
+        fake_ssh.chmod(0o755)
+        extra = {"GIT_SSH_COMMAND": str(fake_ssh), "GIT_SSH_VARIANT": "ssh", "GIT_TERMINAL_PROMPT": "0"}
+        addresses = ("http://127.0.0.1:9/kit@x.git", "https://127.0.0.1:9/kit.git?x@y", "https://127.0.0.1:9/kit.git#x@y")
+        addresses += ("https://usuario:SEG?REDO@127.0.0.1:9/kit.git", "https://usuario:SEG#REDO@127.0.0.1:9/kit.git")
+        addresses += ("ssh://usuario@127.0.0.1:9/kit.git", "usuario@127.0.0.1:kit.git")
+        for address in addresses:
+            with self.subTest(address=address):
+                result = self.run_sh(str(self.project), extra={**extra, "SYMBIOTE_AI_REPO": address})
+                self.assert_refused(result, "não foi possível clonar")
+                self.assertNotIn("credential helper", result.stderr)
+                self.assertNotRegex(result.stderr, "SEG|REDO")
+        called = calls.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len([line for line in called if "usuario@127.0.0.1" in line]), 2, called)
 
     def test_refuses_a_version_without_the_installer(self):
         # As versões antes da v0.4.0 não têm o scripts/install-kit.py.

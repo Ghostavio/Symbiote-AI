@@ -18,7 +18,8 @@
 #   SYMBIOTE_AI_HOME     a pasta base, sem dois-pontos; o kit fica em kit/, dentro
 #                        dela (padrão: ${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai,
 #                        sem um XDG_DATA_HOME relativo; sem HOME, ela é obrigatória)
-#   SYMBIOTE_AI_REPO     o endereço do repositório, para um espelho ou um fork
+#   SYMBIOTE_AI_REPO     o endereço do repositório, para um espelho ou um fork; num
+#                        http, https, ftp ou ftps, sem usuário nem senha
 #
 # A trava confere o commit da tag. A pasta do kit é confiada como o resto da
 # conta: quem grava nela, inclusive no .git do clone, já roda código como você.
@@ -70,6 +71,17 @@ instalar() {
   [ -z "$trava" ] || [ "${#trava}" -eq 40 ] || recusa "$sobre_trava"
 
   repo=${SYMBIOTE_AI_REPO:-$DEFAULT_REPO}
+  # O git receberia nos argumentos e gravaria na origin a credencial de um
+  # endereço http, https, ftp ou ftps. Só conta a autoridade, do :// até a
+  # primeira barra, ? ou #. O esquema vale em qualquer caixa: o git do macOS
+  # aceita HTTPS://.
+  case $repo in
+    [Hh][Tt][Tt][Pp]://* | [Hh][Tt][Tt][Pp][Ss]://* | [Ff][Tt][Pp]://* | [Ff][Tt][Pp][Ss]://*)
+      autoridade=${repo#*://}
+      case ${autoridade%%[/?#]*} in *@*)
+        recusa "o SYMBIOTE_AI_REPO tem usuário ou senha, que o git gravaria na origin do clone. Use um credential helper do git ou SSH." ;;
+      esac ;;
+  esac
   # Pela especificação XDG, um XDG_DATA_HOME relativo não vale.
   case ${XDG_DATA_HOME:-} in /*) dados=$XDG_DATA_HOME ;; *) dados=${HOME:-}/.local/share ;; esac
   [ -n "${SYMBIOTE_AI_HOME:-}${HOME:-}" ] ||
@@ -79,7 +91,8 @@ instalar() {
   # caminho absoluto vale como limite da busca por um .git, mais abaixo.
   case $repo in /* | *:*) ;; *) repo=$PWD/$repo ;; esac
   case $base in /*) ;; *) base=$PWD/$base ;; esac
-  # Usuário e senha, como um token, saem das mensagens, até a última arroba.
+  # Nas mensagens, sai o que vai do // até a última arroba antes de uma barra:
+  # o usuário do ssh e uma senha com ? ou # crus, que a recusa acima não vê.
   mostra=$(printf '%s\n' "$repo" | LC_ALL=C sed 's|//[^/]*@|//|')
   kit=$base/kit
 
