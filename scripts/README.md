@@ -1,4 +1,4 @@
-# Scripts: registro de horas no 7pace, instalador do kit e checagem de escopo
+# Scripts: registro de horas no 7pace, instalação do kit e checagem de escopo
 
 ## sync-7pace.sh
 
@@ -92,6 +92,50 @@ O orquestrador chama este script durante o workflow de implementação (seções
 1. Antes de despachar subagente → registra start time no diário
 2. Após entrega + code review → consulta `git log -1 --format=%aI` para end time ISO 8601 com offset
 3. Roda o `--dry-run`, espera a confirmação quando a política a exige e chama `sync-7pace.sh` com os timestamps para registrar no 7pace
+
+## Instalação de uma linha (`install.sh`)
+
+O `install.sh` fica na raiz do repositório do kit e não é copiado para o projeto. Ele não é um segundo instalador: deixa o kit na máquina, numa versão lançada, e roda o [`install-kit.py`](#instalador-do-kit-install-kitpy) no projeto, com as opções que você passar. Roda com `sh` em Linux e macOS e precisa do git e do Python 3. No Windows, use o WSL ou o Git Bash, ou rode o `install-kit.py` de um clone do kit.
+
+### Uso
+
+Troque `vX.Y.Z` por uma versão lançada do kit, como as do CHANGELOG. O endereço aponta sempre para uma tag, nunca para um ramo, para o código que roda não mudar sem aviso.
+
+```bash
+# Plano: deixa o kit na máquina e mostra o que faria, sem gravar nada no projeto
+curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/vX.Y.Z/install.sh | sh -s -- /caminho/do/projeto
+
+# Para ler o script antes de rodar, em dois passos
+curl -fsSLO https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/vX.Y.Z/install.sh
+sh install.sh /caminho/do/projeto
+```
+
+Sem caminho, o projeto é a pasta atual. As opções do instalador, como `--adaptador` e `--json`, vão depois do caminho. Depois do plano, quando o instalador sai com o código 0, o script mostra o comando pronto para aplicar, que roda o `install-kit.py` do clone sem baixar nada de novo. Com `--aplicar`, o instalador copia os arquivos novos e grava o registro de instalação.
+
+### O que faz e o que não faz
+
+1. Confere que há git e python3.
+2. Aceita só uma tag de versão no formato `vMAIOR.MENOR.CORREÇÃO`. Um ramo, um commit ou outro nome é recusado.
+3. Se a pasta do kit não existe, clona o repositório inteiro, com o histórico, que o modo de atualizar usa. Se existe, só segue quando ela é um clone com a origin esperada e sem mudança local, e então busca as tags.
+4. Confere que a tag existe e, com `SYMBIOTE_AI_COMMIT`, que ela aponta para esse commit. Depois, põe o clone na tag, com o HEAD destacado.
+5. Diz a versão, o commit e a pasta do kit e roda `python3 -B <kit>/scripts/install-kit.py` com o projeto e as opções. O código de saída é o do instalador.
+
+O script não usa sudo, não mexe no PATH nem no perfil do shell e só grava na pasta do kit, onde o git põe o clone na versão pedida. Ele mesmo nunca apaga nada. Uma pasta do kit que é link simbólico, que não é um clone, que tem outra origin ou que tem mudança local fica como está: o script para e diz o que fazer. As mensagens dele vão para a saída de erro, com o prefixo `symbiote-ai:`, e a saída padrão fica só com a do instalador, inclusive com `--json`. Uma recusa sai com o código 2, antes de rodar qualquer coisa do kit.
+
+### Variáveis
+
+| Variável | Padrão | Para quê |
+| --- | --- | --- |
+| `SYMBIOTE_AI_VERSION` | a versão gravada no script | instalar outra versão lançada, como `v0.4.0` |
+| `SYMBIOTE_AI_COMMIT` | nenhum | trava: o commit, com 40 dígitos hexadecimais, que a tag precisa ter |
+| `SYMBIOTE_AI_HOME` | `${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai` | a pasta base; o kit fica em `kit/`, dentro dela |
+| `SYMBIOTE_AI_REPO` | `https://github.com/Ghostavio/Symbiote-AI.git` | outro endereço, como um espelho ou um fork |
+
+A variável vai antes do `sh`, que é quem roda o script: `curl -fsSL <endereço> | SYMBIOTE_AI_COMMIT=<commit> sh -s -- /caminho/do/projeto`. O commit de uma tag aparece com `git ls-remote https://github.com/Ghostavio/Symbiote-AI.git 'refs/tags/vX.Y.Z^{}'`. A trava confere o kit que o script põe no lugar, e não o próprio `install.sh` que o curl baixou: para conferir o script também, use a forma em dois passos e leia-o antes de rodar.
+
+### Onde o kit fica e como atualizar
+
+O kit fica em `~/.local/share/symbiote-ai/kit`, ou em `$XDG_DATA_HOME/symbiote-ai/kit`, ou em `$SYMBIOTE_AI_HOME/kit`. Para atualizar um projeto que já tem o kit, rode o `install.sh` de novo com a versão nova e `--atualizar`: primeiro o plano, depois com `--atualizar --aplicar`. O script reaproveita o clone, busca as tags e o põe na versão nova. Os detalhes estão em [O modo de atualizar](#o-modo-de-atualizar). Para tirar o kit da máquina, apague a pasta à mão: o script nunca apaga.
 
 ## Instalador do kit (`install-kit.py`)
 
@@ -208,7 +252,7 @@ O registro é do projeto. Com o histórico do kit, um registro mudado à mão, c
 O `install-manifest.json` classifica cada arquivo rastreado do kit em uma, e só uma, destas listas:
 
 - `install`: vai para o projeto (processos, invólucros das ferramentas, `AGENTS.md`, `GEMINI.md`, a referência do projeto, as configurações das ferramentas, os modelos, os documentos de `docs/`, os scripts de horas e a checagem de escopo);
-- `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, o validador, o próprio instalador e esta lista);
+- `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, o validador, o próprio instalador, o `install.sh` e esta lista);
 - `adapters`: os adaptadores, que só entram quando escolhidos com `--adaptador`.
 
 A lista `merge` traz os caminhos que o plano marca como fusão pendente. O `validate-kit.py` reprova um arquivo rastreado que não esteja em nenhuma lista, ou que esteja em mais de uma, e uma entrada de `install` que não corresponda a nenhum arquivo. Ele reprova também um arquivo de `install` ou de `adapters` cujo caminho o registro de instalação recusa, como um nome com dois pontos ou um nome que o Windows reserva: o instalador bloquearia esse arquivo no projeto. Ao criar um arquivo no kit, classifique-o. Nenhuma entrada de `install` ou de `merge` pode cobrir `.symbiote-ai/`, a pasta do registro de instalação do projeto.
