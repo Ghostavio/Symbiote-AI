@@ -74,7 +74,7 @@ Follow [`processes/docs-target.md`](../../processes/docs-target.md):
 1. Identify the tool's discovery convention (file or directory it reads).
 2. Create thin **wrappers** in that format pointing to `processes/<name>.md` (never duplicate procedure content).
 3. Add a row to the *Supported tools* table in `ai-tools-matrix.md` and, if the tool uses a single entry point (like `AGENTS.md`), list the procedures there.
-4. Map the tool's MCP tool-call names in the matrix sections.
+4. Map the tool's MCP tool-call names and [token usage counter](../../ai-tools-matrix.md#fontes-de-consumo-de-tokens), if available. If usage cannot be attributed to the task, mark it as unmeasured.
 5. Install **Superpowers** in the tool (the matrix documents the command per tool).
 6. In the kit repository, if the new wrappers use a format the list does not cover yet, add them to the `install` list in `scripts/install-manifest.json`, with a wildcard like the ones for the other tools (e.g. `.cursor/rules/*.mdc`). Wrappers under `.agents/skills/` are already covered.
 

@@ -95,6 +95,8 @@ Cada subagente recebe:
 4. **Regras:** convenções da stack documentadas em `.claude/PROJECT_REFERENCE.md` (e adaptadores acoplados), idioma do projeto (padrão pt-BR) e a política de atribuição de autoria em commits. Essa política vem do campo **Commits** da referência do projeto, que prevalece sobre o `AGENTS.md` quando os dois divergem. Sem o campo preenchido, siga o `AGENTS.md`
 5. **Commit:** mensagem no idioma configurado para o projeto (português brasileiro `pt-BR` por padrão na ausência de escolha). O subagente só commita quando a política de automação permite e a confirmação já foi dada, por exemplo pelo plano aprovado
 
+Se a medição estiver ativada, inclua a [solicitação de consumo](#74-registro-de-tokens) no prompt de implementação.
+
 ### 4.3 Agrupamento de Tasks
 
 Agrupar tasks relacionadas em um único subagente ao invés de muitos pequenos:
@@ -152,7 +154,7 @@ Use o roteiro da skill na sessão atual ou envie-o a um reviewer autorizado.
 1. Ler o relatório do reviewer
 2. Resolver issues escalados (que precisam de decisão do usuário)
 3. **Registrar end time** — consultar `git log -1 --format=%aI` para obter ISO 8601 com offset do último commit e atualizar o diário com end time + duração (ver seção 4.4)
-4. **Atualizar o diário de implementação** (`docs/diario-implementacao.md`) com resultados do review
+4. **Atualizar o diário de implementação** (`docs/diario-implementacao.md`) com resultados do review e, se habilitado, com o [registro de tokens da fase](#74-registro-de-tokens)
 5. **Sincronizar Board** (ver seção 5.4)
 6. **Registrar horas** nos provedores configurados, quando houver (ver seção 5.5)
 7. Prosseguir para a próxima fase
@@ -229,7 +231,7 @@ Atualizar **imediatamente** após cada fase com:
 - Decisões tomadas e justificativas
 - Descobertas sobre o codebase
 - Bugs encontrados e como foram resolvidos
-- Métricas (arquivos, testes, tempo)
+- Métricas (arquivos, testes, tempo e, quando habilitado, [tokens](#74-registro-de-tokens))
 - Lições aprendidas
 
 ### 7.2 Aprendizados (`docs/aprendizados.md`)
@@ -248,8 +250,32 @@ Ao final da implementação, consolidar:
 - Implementado vs. Especificado (tabela completa)
 - Decisões técnicas com justificativas
 - Dificuldades e soluções
-- Métricas finais
+- Métricas finais, incluindo o [total de tokens da tarefa](#74-registro-de-tokens) quando habilitado
 - Framework de follow-up (pendentes, bugs, melhorias, dívida técnica, checklist pré-produção)
+
+---
+
+### 7.4 Registro de tokens
+
+A medição é opcional e independente do registro de horas. Ative **Registro de tokens por tarefa** na referência do projeto ou peça a medição só para a tarefa atual. Sem essa escolha, siga com o diário e o relatório habituais. Use a fonte declarada no projeto ou o [guia de fontes por ferramenta](../ai-tools-matrix.md#fontes-de-consumo-de-tokens).
+
+**O que contar.** Use tokens processados como unidade: entrada, incluindo leituras e gravações de cache, mais saída, incluindo raciocínio quando fornecido separadamente. Some cada categoria uma vez, respeitando o que já está embutido no total da fonte. Registre a composição na coluna **Fonte**. Totais com composição diferente ou desconhecida ficam separados por ferramenta e métrica. Percentual de cota, valor em dinheiro e ocupação instantânea da janela de contexto não medem consumo acumulado. Um detalhamento cumulativo de entrada e saída pode servir se a fonte confirmar a composição e o escopo.
+
+**Solicitação de consumo.** Em toda delegação, incluindo spec, design, plano, implementação, revisão, polimento e relatório, se a medição estiver ativada, peça no prompt os tokens atribuíveis à execução, a ferramenta, a fonte, a composição e a cobertura. Sem um valor verificável, o subagente responde `não medido`. O orquestrador confere se o contador principal já inclui essa execução.
+
+1. **Delimite a tarefa antes do primeiro trabalho.** Registre etapas iniciais como spec, discovery, brainstorm, design e plano conforme ocorrerem, individualmente ou em um bloco com cobertura explícita. Use os nomes `FASE X: [nome]` do diário para as fases de implementação, com revisão e testes dentro da mesma fase. Se fizer polimento como parte da tarefa, registre-o também. Em fluxos sem fases planejadas, use as etapas reais do fluxo ou uma única linha para a tarefa inteira. Para Express sem diário, use o resumo da entrega.
+2. **Meça cada intervalo atribuível.** Capture o valor inicial e o final do mesmo contador acumulado e use a diferença. Comece em zero apenas quando a fonte confirmar o início do contador ou fornecer um total exclusivo da execução. Ao retomar, derivar ou trocar de sessão, confira a base antes de subtrair e anote as duas leituras na coluna **Fonte**. Se o acumulado diminuir, trate o intervalo como `não medido`. Se habilitar depois do início, recupere os valores atribuíveis ou marque o trecho anterior como `não medido`. A pessoa pode fornecer os números se a interface só os exibir a ela. Inclua contribuições de subagentes e reexecuções, sem somar de novo o que o contador principal já inclui. Se fases da mesma tarefa em paralelo compartilham um contador indivisível, registre o intervalo conjunto uma vez e liste as fases cobertas. Se o contador misturar tarefas sem separação verificável, marque `não medido`.
+3. **Feche cada linha no diário** com tarefa (ID, link ou título), etapa ou fase, ferramenta, fonte, tempo e tokens. Use `não medido` quando faltar um número confiável. Quando parte do intervalo for mensurável, use `não medido (subtotal conhecido: N)` na própria linha e diga na fonte o que ficou fora. Preserve zero quando a fonte o reportar como valor medido. Não estime.
+4. **Consolide no relatório final** ou, quando o fluxo não gerar relatório, no resumo da entrega. Some valores compatíveis e sem sobreposição, usando o mesmo identificador ao retomar a tarefa. Se uma linha estiver parcial, uma etapa executada estiver ausente ou a composição não permitir uma soma, marque o total como `não medido` e indique o subtotal compatível ou os totais separados disponíveis.
+
+| Tarefa | Etapa ou fase | Ferramenta | Fonte | Tempo | Tokens |
+| --- | --- | --- | --- | --- | --- |
+| ABC-12 | Spec e plano | Codex | Thread dedicada, entrada com cache + saída com raciocínio, 0 → 800 | 15 min | 800 |
+| ABC-12 | FASE 1: implementação e revisão | Codex | Mesmo contador, 800 → 2.000. Revisão delegada em outra sessão sem medição | 25 min | não medido (subtotal conhecido: 1.200) |
+
+Nesse exemplo, o relatório final registra **Total de tokens: não medido (subtotal conhecido: 2.000)**.
+
+Grave as contagens e a identificação da fonte no destino de documentação do projeto, sem transcrições ou logs brutos. Os tokens ficam no diário e no relatório final, ou no resumo da entrega, e o `timesync` segue registrando tempo.
 
 ---
 
@@ -312,7 +338,7 @@ Antes de prosseguir para a próxima fase, verificar:
 - [ ] Subagente implementador concluiu e, quando a política de automação permite, commitou
 - [ ] Revisão proporcional executada, com as verificações aplicáveis da stack e registro dos achados e das correções autorizadas
 - [ ] Issues que precisam de decisão do usuário resolvidos
-- [ ] Diário de implementação atualizado (com start time, end time e duração)
+- [ ] Diário de implementação atualizado (com start time, end time, duração e, quando habilitado, [tokens](#74-registro-de-tokens))
 - [ ] Board sincronizado conforme o fluxo do time, quando aplicável
 - [ ] Horas registradas nos provedores configurados (`timesync`), quando o projeto registrar horas
 - [ ] Testes unitários passando (todos, não só os novos)

@@ -57,6 +57,21 @@
 
 ---
 
+## Fontes de consumo de tokens
+
+Use apenas valores que a ferramenta fornece e que podem ser atribuídos à tarefa. A disponibilidade varia por interface e configuração. O [workflow de registro](docs/workflow.md#74-registro-de-tokens) define as regras de cobertura e o valor `não medido`.
+
+| Ferramenta | Fonte para uso por tarefa |
+| --- | --- |
+| Claude Code | Com OpenTelemetry habilitado, exportador configurado e acesso às métricas, some `input`, `output`, `cacheRead` e `cacheCreation` de `claude_code.token.usage` no intervalo atribuível à tarefa. Em sessão interativa sem telemetria, o registro tende a ficar como `não medido`: o bloco **Session** de `/usage` pode arredondar contagens e costuma ser voltado a quem usa a API. Valores abreviados, como `1.2k`, ficam como `não medido`. No Agent SDK, use `modelUsage` (`model_usage` em Python) no resultado atribuível à tarefa, com entrada, saída, leitura e gravação de cache. Ele já inclui subagentes. Com `resume`, `fork` ou entrada por streaming, o valor é o acumulado da sessão: use a diferença para a base anotada na coluna **Fonte**. Antes da v2.1.277, a chamada retomada recomeçava do zero; confira a versão antes de subtrair. Depois de `/clear`, com resultado zerado após uma queda ou com base desconhecida, marque `não medido`. [Métrica de tokens](https://code.claude.com/docs/en/monitoring-usage#token-counter) · [Uso interativo](https://code.claude.com/docs/en/costs) · [Uso no Agent SDK](https://code.claude.com/docs/en/agent-sdk/cost-tracking) |
+| Antigravity | Em execução headless, use `usage.total_tokens` do resultado JSON quando a execução for atribuível à tarefa. Anote a composição e confirme a cobertura ao retomar uma conversa. Não some os eventos intermediários ao resultado. `/context` mostra ocupação da janela. [Resultado headless](https://antigravity.google/docs/cli/headless#output-formats) |
+| Gemini CLI | No `/stats model`, some apenas a linha **Total** dos modelos usados, sem adicionar as linhas de componentes. Para o intervalo, use a diferença entre duas leituras da mesma sessão. Numa sessão retomada, confirme o acumulado anterior, sem presumir zero. [Quotas e uso](https://geminicli.com/docs/resources/quota-and-pricing/#check-usage-and-limits) · [Exibição do Total](https://github.com/google-gemini/gemini-cli/blob/main/packages/cli/src/ui/components/ModelStatsDisplay.tsx) |
+| Codex | No `codex exec --json`, `turn.completed.usage` traz o acumulado da thread no cliente documentado abaixo. Use a diferença entre o acumulado final e a base anotada na coluna **Fonte**. Com `resume`, a base é o acumulado anterior ao intervalo. Com `fork`, use o acumulado no ponto herdado da thread de origem se o intervalo começa no fork, ou o acumulado da derivada antes de um intervalo posterior. Use o total final apenas numa thread dedicada criada sem `resume` nem `fork`. Some `input_tokens` e `output_tokens` de cada leitura, sem somar novamente cache e raciocínio ou os eventos intermediários. Se o acumulado diminuir, vier zerado sem medição confirmada ou a base for desconhecida, marque `não medido`. [Modo não interativo](https://learn.chatgpt.com/docs/non-interactive-mode) · [Implementação do acumulado](https://github.com/openai/codex/blob/main/codex-rs/exec/src/event_processor_with_jsonl_output.rs) |
+| Cursor | Quando o projeto já usa o SDK, use `result.usage.totalTokens` de uma execução atribuível à tarefa, se presente. Na IDE, use apenas os valores de requisições com vínculo verificável à tarefa. Totais de conta sem essa separação ficam como `não medido`. [Uso por execução no SDK](https://cursor.com/docs/sdk/typescript) |
+| VSCode + Copilot | A interface do chat pode mostrar o detalhamento cumulativo de tokens da sessão no controle de contexto. Use a diferença apenas se os valores expostos permitirem confirmar a composição e a cobertura. O indicador de ocupação instantânea da janela e os créditos ficam como `não medido`. [Uso em uma sessão](https://code.visualstudio.com/docs/agents/guides/optimize-usage) |
+
+---
+
 ## Mapeamento de tool calls — Azure DevOps MCP
 
 Os processos canonicais usam exemplos com nomes do MCP do Claude Code. Equivalentes em outras ferramentas:
