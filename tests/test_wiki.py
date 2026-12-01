@@ -481,6 +481,9 @@ class JobTests(unittest.TestCase):
         if prepare:
             prepare(self.source / "wiki")
         self.git("add", "-A", cwd=self.source)
+        return self.commit_and_push()
+
+    def commit_and_push(self):
         self.git("-c", "user.name=Teste", "-c", "user.email=teste@exemplo.invalid", "-c", "commit.gpgsign=false",
                  "commit", "-q", "--allow-empty", "-m", "fonte", cwd=self.source)
         self.git("push", "-q", str(self.repo), "HEAD:refs/heads/main", cwd=self.source)
@@ -618,19 +621,31 @@ class JobTests(unittest.TestCase):
             "sem wiki/": (dict.fromkeys(SPECIAL_FILES), None, "O commit não tem a pasta wiki/."),
         }
         self.seed_wiki()
-        before = self.wiki_git("log", "--format=%H", "master")
         for label, (pages, prepare, message) in cases.items():
             with self.subTest(case=label):
-                code, output = self.run_job(self.push_source(pages, prepare))
-                self.assertEqual(code, 1, output)
-                self.assertIn("::error title=wiki/ recusada::", output)
-                self.assertIn(f"{message}", output)
-                self.assertIn("Nada foi publicado.", output)
-                self.assertNotIn("\n::error title=injetado", output)
-                # Nem o Wiki foi clonado: a conferência vem antes.
-                self.assertFalse((self.runner / "wiki").exists())
-                self.assertEqual(self.wiki_git("log", "--format=%H", "master"), before)
-                self.assert_no_token(output)
+                self.assert_refused(self.push_source(pages, prepare), message)
+
+    def test_two_names_that_differ_only_by_case_publish_nothing(self):
+        # O disco do Mac não guarda Home.md e home.md juntos: o segundo entra direto no índice do git.
+        self.seed_wiki()
+        self.push_source()
+        blob = self.git("hash-object", "-w", "wiki/Home.md", cwd=self.source).strip()
+        self.git("-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo",
+                 f"100644,{blob},wiki/home.md", cwd=self.source)
+        self.assert_refused(self.commit_and_push(), "home.md só difere de outra página por maiúsculas.")
+
+    def assert_refused(self, sha, message):
+        before = self.wiki_git("log", "--format=%H", "master")
+        code, output = self.run_job(sha)
+        self.assertEqual(code, 1, output)
+        self.assertIn("::error title=wiki/ recusada::", output)
+        self.assertIn(message, output)
+        self.assertIn("Nada foi publicado.", output)
+        self.assertNotIn("\n::error title=injetado", output)
+        # Nem o Wiki foi clonado: a conferência vem antes.
+        self.assertFalse((self.runner / "wiki").exists())
+        self.assertEqual(self.wiki_git("log", "--format=%H", "master"), before)
+        self.assert_no_token(output)
 
 
 if __name__ == "__main__":

@@ -108,6 +108,9 @@ jobs:
               con | prn | aux | nul | com[1-9] | lpt[1-9])
                 recusar "$nome usa um nome que o Windows reserva." ;;
             esac
+            if grep -qixF -- "$nome" "$lista"; then
+              recusar "$nome só difere de outra página por maiúsculas."
+            fi
             # Só o conteúdo, gravado pelo nome já conferido.
             git -C "$fonte" cat-file blob "$objeto" > "$paginas/$nome"
             printf '%s\n' "$nome" >> "$lista"
