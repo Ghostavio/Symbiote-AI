@@ -56,16 +56,17 @@ instalar() {
   command -v python3 >/dev/null 2>&1 || recusa "falta o python3. Instale o Python 3 e rode de novo."
 
   versao=${SYMBIOTE_AI_VERSION:-$DEFAULT_VERSION}
+  # Listas sem faixas: num idioma UTF-8, a faixa a-f do bash 3.2 aceita B e é.
   case $versao in
-    *[!v0-9.]* | *v*v* | v.* | *..* | *. | *.*.*.*) versao_ok=nao ;;
-    v[0-9]*.[0-9]*.[0-9]*) versao_ok=sim ;;
+    *[!v0123456789.]* | *v*v* | v.* | *..* | *. | *.*.*.*) versao_ok=nao ;;
+    v[0123456789]*.[0123456789]*.[0123456789]*) versao_ok=sim ;;
     *) versao_ok=nao ;;
   esac
   [ "$versao_ok" = sim ] ||
     recusa "SYMBIOTE_AI_VERSION precisa ser uma tag de versão, como v1.2.3. Ramo, commit e outros nomes não valem."
   trava=${SYMBIOTE_AI_COMMIT:-}
   sobre_trava="SYMBIOTE_AI_COMMIT precisa ter 40 dígitos hexadecimais, em minúsculas."
-  case $trava in *[!0-9a-f]*) recusa "$sobre_trava" ;; esac
+  case $trava in *[!0123456789abcdef]*) recusa "$sobre_trava" ;; esac
   [ -z "$trava" ] || [ "${#trava}" -eq 40 ] || recusa "$sobre_trava"
 
   repo=${SYMBIOTE_AI_REPO:-$DEFAULT_REPO}

@@ -48,6 +48,16 @@ def git(root, *args):
     return result.stdout.decode("utf-8").strip()
 
 
+def utf8_locale():
+    """Um idioma UTF-8 da máquina, de preferência o de um país, como en_US.UTF-8; sem nenhum, None."""
+    try:
+        names = subprocess.run(["locale", "-a"], capture_output=True, text=True, errors="replace").stdout.split()
+    except OSError:
+        return None
+    found = sorted((name for name in names if re.search(r"(?i)\.utf-?8$", name)), key=lambda name: "_" not in name)
+    return found[0] if found else None
+
+
 class InstallShTextTest(unittest.TestCase):
     """O texto do script: o que dá para conferir sem rodá-lo."""
 
@@ -388,6 +398,16 @@ class InstallShRunTest(unittest.TestCase):
                 self.assertEqual(self.base.exists(), value == self.commit2)
         # O clone ficou como veio: nada do kit na tag foi posto no lugar.
         self.assertEqual(git(self.kit, "symbolic-ref", "HEAD"), "refs/heads/main")
+
+    def test_refuses_letters_in_the_commit_lock_in_a_utf8_locale(self):
+        # No sh do macOS, o bash 3.2, a faixa a-f de um idioma UTF-8 aceita B e é; a lista explícita, não.
+        name = utf8_locale()
+        if name is None:
+            self.skipTest("a máquina não tem idioma UTF-8")
+        for value in ("B" * 40, "é" * 40):
+            extra = {"LC_ALL": name, "LANG": name, "SYMBIOTE_AI_COMMIT": value}
+            self.assert_refused(self.run_sh(str(self.project), extra=extra), "SYMBIOTE_AI_COMMIT")
+            self.assertFalse(self.base.exists(), f"nada pode ser clonado, com o idioma {name}")
 
     def test_a_commit_lock_that_matches_passes(self):
         result = self.run_sh(str(self.project), extra={"SYMBIOTE_AI_COMMIT": self.commit1})
