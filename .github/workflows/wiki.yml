@@ -14,7 +14,8 @@ on:
 
 permissions: {}
 
-# Uma publicação por vez. Uma nova espera a que está rodando.
+# Uma publicação por vez. Uma nova espera a que está rodando; se chegar outra,
+# a que esperava é cancelada e vale a mais nova.
 concurrency:
   group: wiki-espelho
   cancel-in-progress: false
