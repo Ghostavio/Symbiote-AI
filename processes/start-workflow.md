@@ -196,7 +196,11 @@ Antes, rode a [validação pré-PR](#validação-pré-pr). Abra o PR ou MR pelo 
 Use o template de PR/MR do projeto, quando houver (ex.: `.github/PULL_REQUEST_TEMPLATE/`), e o formato de referência ao item registrado na referência do projeto (campo **Link do item em PR/MR**). Exemplo de criação no GitHub com `gh`, para um projeto sem template próprio:
 
 ```bash
-gh pr create --title "[ID do item] - [título curto]" --body "$(cat <<'EOF'
+TITLE=$(cat <<'EOF'
+[ID do item] - [título curto]
+EOF
+)
+gh pr create --title "$TITLE" --body "$(cat <<'EOF'
 ## Resumo
 - Corrige [descrição da correção]
 - Adiciona [testes adicionados]
