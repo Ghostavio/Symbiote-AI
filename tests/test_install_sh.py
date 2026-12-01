@@ -324,16 +324,18 @@ class InstallShRunTest(unittest.TestCase):
         self.assert_refused(self.run_sh(str(self.project), version="v9.9.10", extra=moved), "clobber")
 
     def test_messages_hide_the_user_and_password_of_the_address(self):
-        # A porta local recusa a conexão: o teste não sai da máquina. Uma arroba crua na senha o git
-        # recusa, e a mensagem dele mostra parte da senha; as do script, até a última arroba, não.
-        # Com a arroba como %40, como o README manda, a senha não aparece em mensagem nenhuma.
-        for secret in ("SEGREDO123", "SEG@REDO123", "SEG%40REDO123"):
-            with self.subTest(secret=secret):
-                address = f"https://usuario:{secret}@127.0.0.1:9/kit.git"
+        # A porta local recusa a conexão: o teste não sai da máquina. Uma arroba crua no usuário ou na
+        # senha o git recusa, e a mensagem dele mostra a senha, inteira ou em parte; as do script, até a
+        # última arroba, não. Com os reservados codificados, como o README manda, a senha não aparece.
+        users = ("usuario:SEGREDO123", "usuario:SEG@REDO123", "fulano@empresa.com:SEGREDO123")
+        users += ("usuario:SEG%40REDO123", "fulano%40empresa.com:SEGREDO123", "usuario:SEG%2FREDO123")
+        for user in users:
+            with self.subTest(user=user):
+                address = f"https://{user}@127.0.0.1:9/kit.git"
                 result = self.run_sh(str(self.project), extra={"SYMBIOTE_AI_REPO": address, "GIT_TERMINAL_PROMPT": "0"})
                 self.assert_refused(result, "https://127.0.0.1:9/kit.git")
                 ours = "\n".join(line for line in result.stderr.splitlines() if line.startswith("symbiote-ai:"))
-                self.assertNotRegex(ours if "@" in secret else result.stderr, "SEG|REDO")
+                self.assertNotRegex(ours if "@" in user else result.stderr, "SEG|REDO")
 
     def test_refuses_a_version_without_the_installer(self):
         # As versões antes da v0.4.0 não têm o scripts/install-kit.py.
