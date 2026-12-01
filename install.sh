@@ -95,7 +95,8 @@ instalar() {
       recusa "$kit existe e não é um clone do kit. Mova a pasta ou escolha outra com SYMBIOTE_AI_HOME."
     [ "$(git -C "$kit" config --get remote.origin.url)" = "$repo" ] ||
       recusa "a origin do clone em $kit não é $mostra. Confira SYMBIOTE_AI_REPO ou escolha outra pasta com SYMBIOTE_AI_HOME."
-    estado=$(git -C "$kit" status --porcelain) || recusa "o git não conseguiu ler o clone em $kit."
+    # Todo arquivo novo conta, qualquer que seja o status.showUntrackedFiles de quem roda.
+    estado=$(git -C "$kit" status --porcelain --untracked-files=all) || recusa "o git não conseguiu ler o clone em $kit."
     [ -z "$estado" ] ||
       recusa "o clone em $kit tem mudança local. Guarde ou desfaça a mudança, ou apague a pasta do kit, e rode de novo; o script não mexe nela."
     info "buscando as versões em $mostra"
@@ -106,7 +107,7 @@ instalar() {
   commit=$(git -C "$kit" rev-parse --verify --quiet "refs/tags/$versao^{commit}") ||
     recusa "a versão $versao não existe em $mostra."
   [ -z "$trava" ] || [ "$commit" = "$trava" ] ||
-    recusa "a tag $versao aponta para $commit, e não para o SYMBIOTE_AI_COMMIT $trava. Nada do kit foi rodado."
+    recusa "a tag $versao aponta para $commit, e não para o SYMBIOTE_AI_COMMIT $trava. O instalador não rodou."
   git -C "$kit" checkout --quiet --detach "$commit" || recusa "não foi possível pôr o clone em $kit na versão $versao."
   info "Symbiote-AI $versao, commit $commit, kit em $kit"
 
@@ -116,7 +117,7 @@ instalar() {
 
   [ "$#" -gt 0 ] || set -- .
   # O --aplicar vai logo depois do instalador, antes de um -- que a pessoa passe.
-  comando="python3 -B -- $(aspas "$instalador") --aplicar"
+  comando="python3 -I -B -- $(aspas "$instalador") --aplicar"
   dica=sim
   for arg in "$@"; do
     # O argparse aceita a opção abreviada, como --apl ou --he.
@@ -124,8 +125,10 @@ instalar() {
     comando="$comando $(aspas "$arg")"
   done
 
+  # O -I deixa de fora a pasta scripts/ do clone e as variáveis PYTHON*: o
+  # instalador só importa a biblioteca padrão. O -B não deixa __pycache__ no clone.
   codigo=0
-  python3 -B -- "$instalador" "$@" || codigo=$?
+  python3 -I -B -- "$instalador" "$@" || codigo=$?
   if [ "$codigo" -eq 0 ] && [ "$dica" = sim ]; then
     info "para aplicar o plano, rode:"
     printf '  %s\n' "$comando" >&2

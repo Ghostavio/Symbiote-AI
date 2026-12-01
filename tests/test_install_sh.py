@@ -312,10 +312,22 @@ class InstallShRunTest(unittest.TestCase):
         # Um clone interrompido antes do checkout também cai aqui: a saída é apagar a pasta.
         self.assert_refused(self.run_sh(str(self.project)), str(self.kit), "apague a pasta do kit")
         git(self.kit, "checkout", "--", "README.md")
+        git(self.kit, "config", "status.showUntrackedFiles", "no")  # o arquivo novo aparece mesmo assim
         (self.kit / "rascunho.md").write_text("novo\n", encoding="utf-8")
         self.assert_refused(self.run_sh(str(self.project)), str(self.kit))
         self.assertTrue((self.kit / "rascunho.md").is_file())
         self.assertEqual(git(self.kit, "symbolic-ref", "HEAD"), "refs/heads/main")
+
+    def test_python_ignores_a_module_hidden_in_the_kit_folder(self):
+        # Um json.py que o .git/info/exclude esconde do status não toma o lugar do json do Python.
+        self.clone_kit(self.kit)
+        (self.kit / "scripts" / "json.py").write_text("raise SystemExit('json falso')\n", encoding="utf-8")
+        (self.kit / ".git" / "info").mkdir(exist_ok=True)
+        with open(self.kit / ".git" / "info" / "exclude", "a", encoding="utf-8") as handle:
+            handle.write("scripts/json.py\n")
+        result = self.run_sh(str(self.project))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("python3 -I -B -- ", result.stderr)
 
     def test_refuses_a_kit_folder_that_is_a_symbolic_link(self):
         real = self.tmp / "clone-de-verdade"

@@ -116,9 +116,9 @@ Sem caminho, o projeto é a pasta atual. As opções do instalador, como `--adap
 
 1. Confere que há git e python3.
 2. Aceita só uma tag de versão no formato `vMAIOR.MENOR.CORREÇÃO`. Um ramo, um commit ou outro nome é recusado.
-3. Se a pasta do kit não existe, clona o repositório inteiro, com o histórico, que o modo de atualizar usa. Se existe, só segue quando ela é um clone com a origin esperada e sem mudança local, e então busca as tags.
+3. Se a pasta do kit não existe, clona o repositório inteiro, com o histórico, que o modo de atualizar usa. Se existe, só segue quando ela é um clone com a origin esperada e sem mudança local, nem arquivo novo, e então busca as tags.
 4. Confere que a tag existe e, com `SYMBIOTE_AI_COMMIT`, que ela aponta para esse commit. Depois, põe o clone na tag, com o HEAD destacado.
-5. Diz a versão, o commit e a pasta do kit e roda `python3 -B <kit>/scripts/install-kit.py` com o projeto e as opções. O código de saída é o do instalador.
+5. Diz a versão, o commit e a pasta do kit e roda `python3 -I -B <kit>/scripts/install-kit.py` com o projeto e as opções. O `-I` deixa de fora os módulos da pasta do clone e as variáveis `PYTHON*`, e o `-B` não deixa `__pycache__` no clone. O código de saída é o do instalador.
 
 O script não usa sudo, não mexe no PATH nem no perfil do shell e só grava na pasta do kit, onde o git põe o clone na versão pedida. Ele mesmo nunca apaga nada. Uma pasta do kit que é link simbólico, que não é um clone, que tem outra origin ou que tem mudança local fica como está: o script para e diz o que fazer. As mensagens dele vão para a saída de erro, com o prefixo `symbiote-ai:`, e a saída padrão fica só com a do instalador, inclusive com `--json`. Uma recusa sai com o código 2, antes de rodar qualquer coisa do kit.
 
