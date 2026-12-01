@@ -395,6 +395,9 @@ class InstallShRunTest(unittest.TestCase):
         addresses = ("https://usuario:SEGREDO@127.0.0.1:9/kit.git", "http://usuario@127.0.0.1:9/kit.git")
         addresses += ("HTTPS://usuario:SEG@REDO@127.0.0.1:9/kit.git", "Ftp://fulano%40empresa:SEGREDO@127.0.0.1/kit.git")
         addresses += ("ftps://:SEGREDO@127.0.0.1:9?x", "hTTp://usuario:SEGREDO@127.0.0.1#x")
+        # A forma <transporte>::<endereço> do git, com ou sem o esquema no endereço.
+        addresses += ("http::http://usuario:SEGREDO@127.0.0.1:9/kit.git", "HTTPS::https://usuario@127.0.0.1:9/kit.git")
+        addresses += ("ftps::usuario:SEGREDO@127.0.0.1:9/kit.git",)
         for address in addresses:
             with self.subTest(address=address):
                 result = self.run_sh(str(self.project), path=path, extra={"SYMBIOTE_AI_REPO": address})
@@ -414,6 +417,7 @@ class InstallShRunTest(unittest.TestCase):
         fake_ssh.chmod(0o755)
         extra = {"GIT_SSH_COMMAND": str(fake_ssh), "GIT_SSH_VARIANT": "ssh", "GIT_TERMINAL_PROMPT": "0"}
         addresses = ("http://127.0.0.1:9/kit@x.git", "https://127.0.0.1:9/kit.git?x@y", "https://127.0.0.1:9/kit.git#x@y")
+        addresses += ("http::http://127.0.0.1:9/kit@x.git",)
         addresses += ("https://usuario:SEG?REDO@127.0.0.1:9/kit.git", "https://usuario:SEG#REDO@127.0.0.1:9/kit.git")
         addresses += ("ssh://usuario@127.0.0.1:9/kit.git", "usuario@127.0.0.1:kit.git")
         for address in addresses:

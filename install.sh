@@ -73,11 +73,12 @@ instalar() {
 
   repo=${SYMBIOTE_AI_REPO:-$DEFAULT_REPO}
   # O git receberia nos argumentos e gravaria na origin a credencial de um
-  # endereço http, https, ftp ou ftps. Só conta a autoridade, do :// até a
-  # primeira barra, ? ou #. O esquema vale em qualquer caixa: o git do macOS
-  # aceita HTTPS://.
+  # endereço http, https, ftp ou ftps, também na forma <transporte>::<endereço>.
+  # Só conta a autoridade, do :// até a primeira barra, ? ou #; sem o ://, do
+  # começo. O esquema vale em qualquer caixa: o git do macOS aceita HTTPS://.
   case $repo in
-    [Hh][Tt][Tt][Pp]://* | [Hh][Tt][Tt][Pp][Ss]://* | [Ff][Tt][Pp]://* | [Ff][Tt][Pp][Ss]://*)
+    [Hh][Tt][Tt][Pp]://* | [Hh][Tt][Tt][Pp][Ss]://* | [Ff][Tt][Pp]://* | [Ff][Tt][Pp][Ss]://* | \
+    [Hh][Tt][Tt][Pp]::* | [Hh][Tt][Tt][Pp][Ss]::* | [Ff][Tt][Pp]::* | [Ff][Tt][Pp][Ss]::*)
       autoridade=${repo#*://}
       case ${autoridade%%[/?#]*} in *@*)
         recusa "o SYMBIOTE_AI_REPO tem usuário ou senha, que o git gravaria na origin do clone. Use um credential helper do git ou SSH." ;;
