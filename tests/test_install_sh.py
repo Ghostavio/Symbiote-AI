@@ -239,12 +239,14 @@ class InstallShRunTest(unittest.TestCase):
         result = self.run_sh(str(self.project), version="v9.9.10", extra={"GIT_DIR": str(other / ".git")})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit2)
-        # Base dentro do outro clone, com um kit/.git que o git não reconhece. O limite é uma lista
-        # separada por dois-pontos, que partiria a base "a:b": ela é recusada.
-        for base, word in ((other / "dados", "origin"), (other / "a:b", "dois-pontos")):
-            with self.subTest(base=base.name):
-                (base / "kit" / ".git").mkdir(parents=True)
-                result = self.run_sh(str(self.project), base=False, extra={"SYMBIOTE_AI_HOME": str(base)})
+        # Base dentro do outro clone, com um kit/.git que o git não reconhece. O limite só vale com um
+        # caminho absoluto, e a base relativa vira absoluta. Ele é uma lista separada por dois-pontos,
+        # que partiria a base "a:b": ela é recusada.
+        bases = ((str(other / "dados"), "origin"), ("fora/relativa", "origin"), (str(other / "a:b"), "dois-pontos"))
+        for base, word in bases:
+            with self.subTest(base=base):
+                (self.tmp / base / "kit" / ".git").mkdir(parents=True)
+                result = self.run_sh(str(self.project), base=False, extra={"SYMBIOTE_AI_HOME": base})
                 self.assert_refused(result, word)
                 self.assertEqual(git(other, "symbolic-ref", "HEAD"), "refs/heads/main")
                 self.assertEqual(git(other, "status", "--porcelain"), "")
@@ -340,7 +342,8 @@ class InstallShRunTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("python3 -I -B -- ", result.stderr)
 
-    def test_refuses_a_kit_folder_that_is_a_symbolic_link(self):
+    def test_refuses_a_kit_folder_or_a_kit_git_folder_that_is_a_symbolic_link(self):
+        # O clone para onde o link aponta não recebe fetch nem checkout.
         real = self.tmp / "clone-de-verdade"
         self.clone_kit(real)
         self.base.mkdir()
@@ -349,7 +352,19 @@ class InstallShRunTest(unittest.TestCase):
         except (OSError, NotImplementedError) as exc:
             self.skipTest(f"links simbólicos indisponíveis: {exc}")
         self.assert_refused(self.run_sh(str(self.project)), "link simbólico")
+        # Agora a pasta do kit é de verdade, com os arquivos do clone, e só o .git dela é um link.
+        os.unlink(self.kit)
+        shutil.copytree(real, self.kit, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        os.symlink(real / ".git", self.kit / ".git", target_is_directory=True)
+        self.assert_refused(self.run_sh(str(self.project)), "não é um clone do kit")
         self.assertEqual(git(real, "symbolic-ref", "HEAD"), "refs/heads/main")
+
+    def test_an_absolute_xdg_data_home_holds_the_kit(self):
+        xdg = self.tmp / "xdg"
+        result = self.run_sh(str(self.project), base=False, extra={"XDG_DATA_HOME": str(xdg)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(git(xdg / "symbiote-ai" / "kit", "rev-parse", "HEAD"), self.commit1)
+        self.assertEqual(os.listdir(self.home), [])
 
     def test_refuses_a_commit_lock_that_does_not_match(self):
         # Um valor fora do formato é recusado antes de clonar; o commit errado, depois.
@@ -373,12 +388,16 @@ class InstallShRunTest(unittest.TestCase):
         (self.tmp / "p2").mkdir()
         elsewhere = self.home / "outra"
         elsewhere.mkdir()
-        # Espaço, nome com hífen depois de --, e quebra de linha no fim, que um $(...) cortaria.
-        for name, args in (("meu projeto", None), ("-proj", ("--", "-proj")), ("p2\n", (str(self.tmp / "p2\n"),))):
+        # Espaço, aspas simples com um $( ) que o shell não pode rodar, nome com hífen depois de --,
+        # e quebra de linha no fim, que um $(...) cortaria. Os dois primeiros rodam de dentro do projeto.
+        odd = "a'$(touch colado)'b"
+        cases = (("meu projeto", ()), (odd, (str(self.tmp / odd),)))
+        cases += (("-proj", ("--", "-proj")), ("p2\n", (str(self.tmp / "p2\n"),)))
+        for index, (name, args) in enumerate(cases):
             with self.subTest(name=name):
                 project = self.tmp / name
                 project.mkdir()
-                result = self.run_sh(*(args or ()), cwd=self.tmp if args else project)
+                result = self.run_sh(*args, cwd=project if index < 2 else self.tmp)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(list(project.iterdir()), [])
                 applied = self.paste(result, elsewhere)
@@ -386,6 +405,7 @@ class InstallShRunTest(unittest.TestCase):
                 self.assertTrue((project / RECORD).is_file())
         self.assertFalse((self.tmp / "p2" / RECORD).exists())
         self.assertEqual(os.listdir(elsewhere), [])
+        self.assertEqual(list(self.tmp.glob("**/colado")), [])
 
     def test_says_what_is_missing_without_git_or_python3(self):
         for missing, present in (("git", ("python3", PYTHON3)), ("python3", ("git", GIT))):
