@@ -2,7 +2,7 @@ Este Wiki explica, para quem usa o Symbiote-AI, cada parte do processo do kit. O
 
 ## De onde vêm as páginas
 
-Cada página é um arquivo da pasta [`wiki/`](https://github.com/Ghostavio/Symbiote-AI/tree/main/wiki) do repositório, com o mesmo nome. Quando essa pasta muda na `main`, um workflow do GitHub Actions copia os arquivos para cá, sem mudar nada. Uma edição feita direto no Wiki é apagada na publicação seguinte.
+Cada página é um arquivo da pasta [`wiki/`](https://github.com/Ghostavio/Symbiote-AI/tree/main/wiki) do repositório, com o mesmo nome. Quando essa pasta muda na `main`, um workflow do GitHub Actions confere as páginas e copia os arquivos para cá, sem mudar nada. Uma edição feita direto no Wiki é apagada na publicação seguinte.
 
 ## Como propor uma mudança
 

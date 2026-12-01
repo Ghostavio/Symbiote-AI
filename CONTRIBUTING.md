@@ -56,7 +56,7 @@ O Wiki do repositório é um espelho da pasta [`wiki/`](wiki/). Para mudar uma p
 - Depois do merge na `main`, o workflow [`wiki.yml`](.github/workflows/wiki.yml) copia os arquivos de `wiki/` para o Wiki como estão, sem converter nada.
 - Por isso, os links usam o endereço completo: `https://github.com/Ghostavio/Symbiote-AI/wiki/<Página>` para outra página e `https://github.com/Ghostavio/Symbiote-AI/blob/main/<caminho>` para um arquivo do repositório, ou `tree` no lugar de `blob` para uma pasta.
 - Os testes rodam o [`scripts/check-wiki.py`](scripts/README.md#conferidor-do-wiki-check-wikipy). Ele confere os nomes das páginas, a barra lateral e os endereços `https://github.com/Ghostavio/Symbiote-AI/` de página, arquivo ou pasta, e reprova link relativo, até dentro de bloco de código.
-- O job que escreve no Wiki não roda nada do repositório. Uma mudança no `wiki.yml` pede revisão atenta, porque o token dele também escreve no código.
+- Antes de publicar, um job que só lê roda o conferidor no commit. O job que escreve no Wiki publica exatamente esse commit e não roda nada do repositório. Uma mudança no `wiki.yml` pede revisão atenta, porque o token dele também escreve no código.
 - Para publicar de novo, use Run workflow na `main` (aba Actions, workflow Wiki). Toda execução publica o `wiki/` da `main` do momento em que roda, e não o do commit que a disparou, porque o GitHub não garante a ordem da fila.
 
 ### Lista de instalação
@@ -188,7 +188,7 @@ The repository's Wiki is a mirror of the [`wiki/`](wiki/) folder. To change a pa
 - After the merge into `main`, the [`wiki.yml`](.github/workflows/wiki.yml) workflow copies the files in `wiki/` to the Wiki as they are, converting nothing.
 - So links use the full address: `https://github.com/Ghostavio/Symbiote-AI/wiki/<Page>` for another page and `https://github.com/Ghostavio/Symbiote-AI/blob/main/<path>` for a file in the repository, or `tree` instead of `blob` for a folder.
 - The tests run [`scripts/check-wiki.py`](scripts/README.md#conferidor-do-wiki-check-wikipy) (documented in Portuguese). It checks the page names, the sidebar, and the `https://github.com/Ghostavio/Symbiote-AI/` addresses of pages, files, and folders, and fails a relative link, even inside a code block.
-- The job that writes to the Wiki runs nothing from the repository. A change to `wiki.yml` needs a careful review, because its token also writes to the code.
+- Before publishing, a read-only job runs the checker on the commit. The job that writes to the Wiki publishes exactly that commit and runs nothing from the repository. A change to `wiki.yml` needs a careful review, because its token also writes to the code.
 - To publish again, use Run workflow on `main` (Actions tab, Wiki workflow). Every run publishes the `wiki/` of `main` as it is when the run starts, not the one of the commit that triggered it, because GitHub does not guarantee the order of its queue.
 
 ### Install list
