@@ -42,9 +42,10 @@ PERMITIDOS = ("https://", "http://", "mailto:", "#")
 FORMA_DO_REPOSITORIO = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
 
 # Os destinos de link, achados no texto cru: link ou imagem em linha, definição
-# de referência (não a nota de rodapé [^1]:) e os atributos href, src e srcset.
+# de referência (não a nota de rodapé [^1]:), com o rótulo que pode ter escape
+# e quebra de linha, e os atributos href, src e srcset.
 EM_LINHA = re.compile(r"\]\(\s*(<[^>\n]*>|[^\s)]*)")
-REFERENCIA = re.compile(r"\[(?!\^)[^\]\n]+\]:[ \t]*\n?[ \t>]*(<[^>\n]*>|\S+)")
+REFERENCIA = re.compile(r"\[(?!\^)(?:\\.|[^\\\[\]])+\]:[ \t]*\n?[ \t>]*(<[^>\n]*>|\S+)")
 ATRIBUTO = re.compile(r"""\b(href|srcset|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", re.IGNORECASE)
 LINK_DO_WIKI = re.compile(r"\[\[[^\n]*?\]\]")
 CODIGO = "A conferência lê o texto cru, e isso vale também dentro de bloco de código."
@@ -141,6 +142,8 @@ def destinos(texto: str):
 
 def conferir_texto(raiz: Path, paginas: dict, repo: str, nome: str, texto: str, anotar) -> None:
     caminho = f"wiki/{nome}"
+    # Como no GitHub, CRLF e CR sozinho também terminam a linha.
+    texto = re.sub(r"\r\n?", "\n", texto)
     for posicao, destino in destinos(texto):
         if destino.startswith("<") and destino.endswith(">"):
             destino = destino[1:-1]
