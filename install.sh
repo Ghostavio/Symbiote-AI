@@ -94,7 +94,8 @@ instalar() {
   case $repo in /* | *:*) ;; *) repo=$PWD/$repo ;; esac
   case $base in /*) ;; *) base=$PWD/$base ;; esac
   # Nas mensagens, sai o que vai do // até a última arroba antes de uma barra:
-  # o usuário do ssh e uma senha com ? ou # crus, que a recusa acima não vê.
+  # o usuário de um ssh://usuario@host e uma senha com ? ou # crus, que a
+  # recusa acima não vê.
   mostra=$(printf '%s\n' "$repo" | LC_ALL=C sed 's|//[^/]*@|//|')
   kit=$base/kit
 
