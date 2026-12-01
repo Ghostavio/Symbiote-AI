@@ -15,8 +15,10 @@ on:
 permissions: {}
 
 # Uma execução por vez, com os dois jobs; se chegar outra, a que esperava é
-# cancelada. O GitHub não garante a ordem da fila: cada execução publica a
-# main do momento em que o job conferir começa, e não o commit que a disparou.
+# cancelada. O GitHub não garante a ordem da fila: o conferir lê a ponta da
+# main, e não o commit que disparou a execução, e o espelhar só publica se
+# wiki/ ainda é a da main. Reexecutar uma execução antiga é recusado quando
+# wiki/ já mudou; para publicar de novo, use Run workflow na main.
 concurrency:
   group: wiki-espelho
   cancel-in-progress: false
@@ -100,13 +102,24 @@ jobs:
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $credencial"
           export GIT_TERMINAL_PROMPT=0
 
-          # Só os objetos do commit conferido, e não a ponta da main de novo,
-          # sem árvore de trabalho. Os passos seguintes o leem pelo FETCH_HEAD.
+          # Os objetos do commit conferido, sem árvore de trabalho. Os passos
+          # seguintes leem esse commit pelo FETCH_HEAD.
           git init --quiet "$fonte"
           git -C "$fonte" fetch --quiet --depth 1 --no-tags \
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$COMMIT"
           if [ "$(git -C "$fonte" rev-parse --verify 'FETCH_HEAD^{commit}')" != "$COMMIT" ]; then
             echo "::error title=Commit trocado::O git trouxe outro commit. Nada foi publicado."
+            exit 1
+          fi
+
+          # Uma reexecução só deste job reusa a saída antiga do conferir. Por
+          # isso só segue se wiki/ do commit conferido ainda é a da main.
+          git -C "$fonte" fetch --quiet --depth 1 --no-tags --no-write-fetch-head \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/main:refs/main-atual
+          conferida="$(git -C "$fonte" rev-parse --verify --quiet "$COMMIT:wiki" || true)"
+          atual="$(git -C "$fonte" rev-parse --verify --quiet refs/main-atual:wiki || true)"
+          if [ -z "$conferida" ] || [ "$conferida" != "$atual" ]; then
+            echo "::error title=wiki/ mudou::A pasta wiki/ da main mudou depois da conferência. Se há uma execução mais nova na fila, ela publica; senão, use Run workflow na main. Nada foi publicado."
             exit 1
           fi
 
@@ -213,7 +226,7 @@ jobs:
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit --quiet --no-verify -m "Espelha wiki/ do commit $commit"
           if ! git -C "$copia" push --quiet origin HEAD; then
-            echo "::error title=Push recusado::O Wiki recusou o push. Confira se o job tem contents: write e se o Wiki mudou enquanto o workflow rodava; nesse caso, rode o workflow de novo."
+            echo "::error title=Push recusado::O Wiki recusou o push. Confira se o job tem contents: write e se o Wiki mudou enquanto o workflow rodava; nesse caso, use Run workflow na main (aba Actions, workflow Wiki)."
             exit 1
           fi
           echo "Wiki atualizado a partir de wiki/ do commit $commit."

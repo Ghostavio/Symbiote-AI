@@ -410,6 +410,7 @@ SERVER = "https://github.exemplo.invalid"
 GUARD = "${{ !github.event.repository.fork && github.ref == 'refs/heads/main' }}"
 CHECKER_LINE = ('python3 -I -B "$RUNNER_TEMP/fonte/scripts/check-wiki.py" --raiz "$RUNNER_TEMP/fonte"'
                 ' --repositorio "$GITHUB_REPOSITORY"')
+WIKI_OF_THE_COMMIT = 'conferida="$(git -C "$fonte" rev-parse --verify --quiet "$COMMIT:wiki" || true)"'
 STEPS = {
     "conferir": ["Buscar a ponta da main", "Rodar o conferidor"],
     "espelhar": ["Buscar o commit conferido", "Conferir e extrair as páginas", "Publicar no Wiki"],
@@ -515,7 +516,7 @@ class WorkflowTests(unittest.TestCase):
         for step in espelhar["steps"]:
             for line in step["run"].splitlines():
                 if "$fonte" in line and not line.strip().startswith("fonte="):
-                    self.assertRegex(line.strip(), r'^(if \[ "\$\(|commit="\$\()?git (-C "\$fonte"|init --quiet "\$fonte")')
+                    self.assertRegex(line.strip(), r'^(if \[ "\$\(|[a-z]+="\$\()?git (-C "\$fonte"|init --quiet "\$fonte")')
 
     def test_the_commit_enters_the_writing_job_by_env_and_passes_the_pattern_first(self):
         self.assertEqual(self.text.count(COMMIT_EXPRESSION), 1)
@@ -529,13 +530,42 @@ class WorkflowTests(unittest.TestCase):
             "  exit 1",
             "fi",
         ])
-        # Depois, o git busca esse commit e confere que trouxe o mesmo.
+        # Depois, o git busca esse commit, confere que trouxe o mesmo e lê a pasta wiki/ dele.
         self.assertEqual([lines[number].strip() for number in uses[1:]], [
             '"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$COMMIT"',
             '''if [ "$(git -C "$fonte" rev-parse --verify 'FETCH_HEAD^{commit}')" != "$COMMIT" ]; then''',
+            WIKI_OF_THE_COMMIT,
         ])
         for step in [*others, *self.jobs["conferir"]["steps"]]:
             self.assertNotIn("COMMIT", step["run"] + str(step["env"]))
+
+    def test_the_writing_job_compares_wiki_with_main_before_any_contact_with_the_wiki(self):
+        # Uma reexecução parcial reusa a saída antiga do conferir: o espelhar olha a main de novo.
+        first = self.jobs["espelhar"]["steps"][0]
+        lines = [line.strip() for line in first["run"].splitlines()]
+        checked = lines.index('''if [ "$(git -C "$fonte" rev-parse --verify 'FETCH_HEAD^{commit}')" != "$COMMIT" ]; then''')
+        fetches = [number for number, line in enumerate(lines) if " fetch " in line]
+        self.assertEqual(len(fetches), 2, fetches)
+        self.assertNotIn("--no-write-fetch-head", lines[fetches[0]])
+        self.assertLess(fetches[0], checked)
+        self.assertLess(checked, fetches[1])
+        # A busca da main não troca o FETCH_HEAD, e a comparação fecha o passo.
+        self.assertEqual(lines[fetches[1]:], [
+            'git -C "$fonte" fetch --quiet --depth 1 --no-tags --no-write-fetch-head \\',
+            '"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/main:refs/main-atual',
+            WIKI_OF_THE_COMMIT,
+            'atual="$(git -C "$fonte" rev-parse --verify --quiet refs/main-atual:wiki || true)"',
+            'if [ -z "$conferida" ] || [ "$conferida" != "$atual" ]; then',
+            'echo "::error title=wiki/ mudou::A pasta wiki/ da main mudou depois da conferência. Se há uma execução'
+            ' mais nova na fila, ela publica; senão, use Run workflow na main. Nada foi publicado."',
+            "exit 1",
+            "fi",
+        ])
+        # Só o último passo fala com o Wiki, e o push recusado também manda usar Run workflow na main.
+        self.assertEqual([step["name"] for step in self.steps if ".wiki.git" in step["run"]], ["Publicar no Wiki"])
+        push = [line for line in self.steps[-1]["run"].splitlines() if "title=Push recusado::" in line]
+        self.assertEqual(len(push), 1)
+        self.assertIn("use Run workflow na main", push[0])
 
     def test_the_token_goes_only_to_the_steps_that_talk_to_github(self):
         self.assertEqual({step["name"]: step["env"] for step in self.steps}, {
@@ -608,8 +638,8 @@ class JobTests(unittest.TestCase):
         env = {**os.environ, **ISOLATED_GIT}
         return subprocess.run([GIT, *args], cwd=cwd, env=env, capture_output=True, text=text, check=True).stdout
 
-    def push_source(self, pages=None, prepare=None, checker=None):
-        """Troca o conteúdo do kit de mentira, faz o commit, publica na main do servidor e devolve o commit.
+    def push_source(self, pages=None, prepare=None, checker=None, branch="main"):
+        """Troca o conteúdo do kit de mentira, faz o commit, publica no ramo do servidor e devolve o commit.
 
         O kit leva o scripts/check-wiki.py de verdade, ou o texto dado em checker. As páginas
         gravadas ficam em self.pages."""
@@ -629,13 +659,16 @@ class JobTests(unittest.TestCase):
         if prepare:
             prepare(self.source / "wiki")
         self.git("add", "-A", cwd=self.source)
-        return self.commit_and_push()
+        return self.commit_and_push(branch)
 
-    def commit_and_push(self):
+    def commit_and_push(self, branch="main"):
         self.git("-c", "user.name=Teste", "-c", "user.email=teste@exemplo.invalid", "-c", "commit.gpgsign=false",
                  "commit", "-q", "--allow-empty", "-m", "fonte", cwd=self.source)
-        self.git("push", "-q", str(self.repo), "HEAD:refs/heads/main", cwd=self.source)
+        self.git("push", "-q", str(self.repo), f"HEAD:refs/heads/{branch}", cwd=self.source)
         return self.git("rev-parse", "HEAD", cwd=self.source).strip()
+
+    def main_tip(self):
+        return self.git("--git-dir", str(self.repo), "rev-parse", "main").strip()
 
     def seed_wiki(self):
         seed = Path(self.tmp.name) / "semente"
@@ -755,16 +788,70 @@ class JobTests(unittest.TestCase):
         self.assertEqual(self.wiki_git("show", "master:Pagina.md"), "versão 2\n")
         self.assertEqual(self.wiki_git("log", "-1", "--format=%s", "master").strip(), f"Espelha wiki/ do commit {new}")
 
-    def test_a_new_commit_on_main_between_the_jobs_is_not_published(self):
-        # O espelhar busca o commit conferido, e não a ponta da main de novo.
+    def test_a_commit_on_main_between_the_jobs_that_does_not_touch_wiki_publishes_the_checked_commit(self):
         self.seed_wiki()
         checked = self.push_source({"Pagina.md": "versão conferida\n"})
-        later = []
-        code, output = self.run_workflow(checked, lambda: later.append(self.push_source({"Pagina.md": "[a](Home.md)\n"})))
+
+        def outside_wiki():
+            write(self.source, "README.md", "# Outro texto, fora de wiki/\n")
+            self.git("add", "-A", cwd=self.source)
+            self.commit_and_push()
+
+        code, output = self.run_workflow(checked, outside_wiki)
         self.assertEqual(code, 0, output)
-        self.assertEqual(self.git("--git-dir", str(self.repo), "rev-parse", "main").strip(), later[0])
+        self.assertNotEqual(self.main_tip(), checked)
         self.assertEqual(self.wiki_git("show", "master:Pagina.md"), "versão conferida\n")
         self.assertEqual(self.wiki_git("log", "-1", "--format=%s", "master").strip(), f"Espelha wiki/ do commit {checked}")
+
+    def test_a_commit_on_main_between_the_jobs_that_changes_wiki_publishes_nothing(self):
+        # O espelhar não publica um wiki/ que a main já trocou; quem publica é a execução do commit novo.
+        self.seed_wiki()
+        before = self.wiki_git("log", "--format=%H", "master")
+        for label, pages in {"página trocada": {"Pagina.md": "[a](Home.md)\n"},
+                             "wiki/ apagada": dict.fromkeys(SPECIAL_FILES)}.items():
+            with self.subTest(case=label):
+                checked = self.push_source({"Pagina.md": "versão conferida\n"})
+                code, output = self.run_workflow(checked, lambda pages=pages: self.push_source(pages))
+                self.assertNotEqual(self.main_tip(), checked)
+                self.assert_wiki_changed(code, output, before)
+
+    def test_a_partial_rerun_of_an_old_run_does_not_bring_back_an_old_wiki(self):
+        # Re-run failed jobs, ou só o job espelhar: o GitHub reusa a saída do conferir da tentativa anterior.
+        self.seed_wiki()
+        old = self.push_source({"Pagina.md": "versão 1\n"})
+        code, output, outputs = self.run_job("conferir", old)
+        self.assertEqual((code, outputs), (0, {"commit": old}), output)
+        code, output = self.run_workflow(self.push_source({"Pagina.md": "versão 2\n"}))
+        self.assertEqual(code, 0, output)
+        before = self.wiki_git("log", "--format=%H", "master")
+        code, output, _ = self.run_job("espelhar", old, outputs)
+        self.assert_wiki_changed(code, output, before)
+        self.assertEqual(self.wiki_git("show", "master:Pagina.md"), "versão 2\n")
+
+    def test_a_commit_is_published_only_with_the_wiki_of_main(self):
+        # Um commit de outro ramo, com outro wiki/, e um commit sem wiki/, que nem passaria pelo conferidor.
+        self.seed_wiki()
+        before = self.wiki_git("log", "--format=%H", "master")
+        self.push_source({"Pagina.md": "versão da main\n"})
+        cases = {
+            "fora da main": lambda: self.push_source({"Pagina.md": "versão de outro ramo\n"}, branch="outro"),
+            "sem wiki/": lambda: self.push_source(dict.fromkeys(SPECIAL_FILES)),
+        }
+        for label, push in cases.items():
+            with self.subTest(case=label):
+                sha = push()
+                self.assertEqual(sha == self.main_tip(), label == "sem wiki/")
+                code, output, _ = self.run_job("espelhar", sha, {"commit": sha})
+                self.assert_wiki_changed(code, output, before)
+
+    def assert_wiki_changed(self, code, output, before):
+        """O espelhar recusou já no primeiro passo, porque wiki/ da main não é a conferida."""
+        self.assertEqual(code, 1, output)
+        self.assertIn("::error title=wiki/ mudou::", output)
+        self.assertIn("use Run workflow na main. Nada foi publicado.", output)
+        self.assertFalse((self.runner / "espelhar" / "paginas").exists())
+        self.assert_nothing_published(before)
+        self.assert_no_token(output)
 
     def test_a_checker_in_the_commit_cannot_change_the_commit_that_is_published(self):
         # O conferidor do commit escreve outro commit na saída do próprio passo e na de todo passo que achar.
@@ -866,7 +953,9 @@ class JobTests(unittest.TestCase):
             "sublinhado": ({"_Outra.md": "x\n"}, None, "_Outra.md não é nome de página"),
             "falta Home.md": ({"Home.md": None}, None, "Falta Home.md em wiki/."),
             "falta _Footer.md": ({"_Footer.md": None}, None, "Falta _Footer.md em wiki/."),
-            "sem wiki/": (dict.fromkeys(SPECIAL_FILES), None, "O commit não tem a pasta wiki/."),
+            # Sem a pasta wiki/, a comparação com a main recusa antes: ver o teste do commit fora da main.
+            "wiki é um arquivo": (dict.fromkeys(SPECIAL_FILES), lambda wiki: wiki.write_text("x\n", encoding="utf-8"),
+                                  "O commit não tem a pasta wiki/."),
         }
         self.seed_wiki()
         for label, (pages, prepare, message) in cases.items():
