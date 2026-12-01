@@ -65,6 +65,23 @@ jobs:
           # A árvore do commit, que o conferidor lê.
           git -C "$fonte" checkout --quiet --detach "$commit"
 
+          # O conferidor lê o disco, e o Wiki recebe o blob: uma regra de
+          # .gitattributes que transforme uma página no checkout reprova a
+          # execução. Pasta, link e submódulo ficam para o conferidor.
+          entradas="$RUNNER_TEMP/entradas"
+          git -C "$fonte" ls-tree -z "$commit" wiki/ > "$entradas"
+          while IFS= read -r -d '' entrada; do
+            caminho="${entrada#*$'\t'}"
+            read -r modo tipo objeto <<< "${entrada%%$'\t'*}"
+            case "$modo $tipo" in "100644 blob" | "100755 blob") ;; *) continue ;; esac
+            # Arquivo que falta dá vazio e reprova; o nome sai limpo, como no espelhar.
+            if [ "$(git -C "$fonte" hash-object --no-filters -- "$caminho" 2> /dev/null)" != "$objeto" ]; then
+              nome="$(printf '%s' "${caminho#wiki/}" | LC_ALL=C tr -c 'A-Za-z0-9._-' '?')"
+              echo "::error title=Página transformada::O checkout transformou wiki/$nome: uma regra de .gitattributes muda os bytes da página, e o Wiki recebe o arquivo como está no commit. Tire a regra. Nada foi publicado."
+              exit 1
+            fi
+          done < "$entradas"
+
       - name: Rodar o conferidor
         run: |
           set -euo pipefail

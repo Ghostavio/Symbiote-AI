@@ -500,6 +500,22 @@ class WorkflowTests(unittest.TestCase):
         # O python vem no passo seguinte, sem token e sem id.
         self.assertEqual((check["run"], check["env"], check["id"]), (f"set -euo pipefail\n{CHECKER_LINE}\n", {}, None))
 
+    def test_the_fetch_step_compares_each_page_on_disk_with_the_commit_before_the_checker(self):
+        # O conferidor lê o disco, e o Wiki recebe o blob: uma regra de .gitattributes não pode separar os dois.
+        lines = [line.strip() for line in self.jobs["conferir"]["steps"][0]["run"].splitlines()]
+        output = lines.index('echo "commit=$commit" >> "$GITHUB_OUTPUT"')
+        checkout = lines.index('git -C "$fonte" checkout --quiet --detach "$commit"')
+        # A lista vai para um arquivo, e não por substituição de processo: uma falha do ls-tree para o passo.
+        listing = lines.index('git -C "$fonte" ls-tree -z "$commit" wiki/ > "$entradas"')
+        loop = lines.index('done < "$entradas"')
+        hashes = [number for number, line in enumerate(lines) if "hash-object" in line]
+        self.assertEqual(len(hashes), 1, hashes)
+        self.assertIn('"$(git -C "$fonte" hash-object --no-filters -- "$caminho" 2> /dev/null)" != "$objeto"',
+                      lines[hashes[0]])
+        self.assertTrue(output < checkout < listing < hashes[0] < loop, (output, checkout, listing, hashes, loop))
+        self.assertEqual(self.text.count("hash-object"), 1)
+        self.assertNotIn("<(", self.text)
+
     def test_only_the_reading_job_runs_python_and_the_writing_job_runs_nothing_from_the_repository(self):
         self.assertNotRegex(self.text, r"(?m)^\s*(-\s+)?uses:")
         self.assertEqual(set(re.findall(r"(?m)^\s*run:(.*)$", self.text)), {" |"})
@@ -893,6 +909,72 @@ class JobTests(unittest.TestCase):
                 self.assertFalse((self.runner / "espelhar").exists())
                 self.assert_nothing_published(before)
                 self.assert_no_token(output)
+
+    def test_a_gitattributes_rule_that_changes_a_page_in_the_checkout_publishes_nothing(self):
+        # O conferidor lê o disco do checkout, e o Wiki recebe o blob do commit. Em UTF-16LE, cada caractere
+        # ASCII ganha um byte nulo, que ainda é UTF-8: o link relativo some para o conferidor.
+        cases = {
+            "codificação": ("wiki/Home.md working-tree-encoding=UTF-16LE\n", "# Inicio\n\n[Pagina](Pagina.md)\n",
+                            "utf-16-le"),
+            "fim de linha": ("wiki/Home.md text eol=crlf\n", "# Inicio\n", "utf-8"),
+            "ident": ("wiki/Home.md ident\n", "# Inicio $Id$\n", "utf-8"),
+        }
+        self.seed_wiki()
+        before = self.wiki_git("log", "--format=%H", "master")
+        for label, (rule, home, encoding) in cases.items():
+            with self.subTest(case=label):
+                def prepare(wiki, rule=rule, home=home, encoding=encoding):
+                    write(wiki.parent, ".gitattributes", rule)
+                    # Quem fez o commit tem a página no disco já na forma da regra.
+                    write(wiki, "Home.md", home.encode(encoding))
+
+                sha = self.push_source({"Home.md": home}, prepare)
+                self.assertEqual(self.git("show", f"{sha}:wiki/Home.md", cwd=self.source), home)
+                code, output = self.run_workflow(sha)
+                self.assertEqual(code, 1, output)
+                self.assertIn("::error title=Página transformada::O checkout transformou wiki/Home.md: uma regra"
+                              " de .gitattributes muda os bytes da página, e o Wiki recebe o arquivo como está no"
+                              " commit. Tire a regra. Nada foi publicado.", output)
+                # O conferidor nem rodou.
+                self.assertNotIn("wiki/ sem problemas.", output)
+                self.assertFalse((self.runner / "espelhar").exists())
+                self.assert_nothing_published(before)
+                self.assert_no_token(output)
+
+    def test_a_gitattributes_rule_that_keeps_the_pages_publishes(self):
+        rules = {"outro arquivo": "README.md text eol=crlf\n", "texto automático": "* text=auto\n"}
+        self.seed_wiki()
+        for label, rule in rules.items():
+            with self.subTest(case=label):
+                sha = self.push_source({"Pagina.md": f"# Página, {label}\n"},
+                                       lambda wiki, rule=rule: write(wiki.parent, ".gitattributes", rule))
+                code, output = self.run_workflow(sha)
+                self.assertEqual(code, 0, output)
+                self.assertIn("wiki/ sem problemas.", output)
+                for name, data in self.pages.items():
+                    self.assertEqual(self.wiki_git("show", f"master:{name}", text=False), data)
+
+    def test_hostile_names_do_not_break_the_byte_comparison_nor_reach_the_log(self):
+        # No passo buscar, os nomes ainda não foram conferidos: sem regra, quem os reprova é o conferidor;
+        # com uma regra que troca a página, o nome sai limpo na mensagem.
+        names = {
+            "Com espaço.md": "Com?espa??o.md", "a::b.md": "a??b.md", "-hifen.md": "-hifen.md",
+            "Pagina\n::error title=injetado::sim.md": "Pagina???error?title?injetado??sim.md",
+        }
+        self.seed_wiki()
+        before = self.wiki_git("log", "--format=%H", "master")
+        for name, shown in names.items():
+            rules = {"": "nome fora da regra", "wiki/** ident\n": f"O checkout transformou wiki/{shown}:"}
+            for rule, message in rules.items():
+                with self.subTest(name=name, rule=rule):
+                    sha = self.push_source({name: "$Id$\n"},
+                                           lambda wiki, rule=rule: write(wiki.parent, ".gitattributes", rule))
+                    code, output = self.run_workflow(sha)
+                    self.assertEqual(code, 1, output)
+                    self.assertIn(message, output)
+                    self.assertEqual("O checkout transformou" in output, bool(rule), output)
+                    self.assertNotIn("\n::error title=injetado", output)
+                    self.assert_nothing_published(before)
 
     def test_a_commit_outside_the_format_is_refused_before_any_fetch(self):
         self.seed_wiki()
