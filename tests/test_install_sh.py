@@ -217,8 +217,11 @@ class InstallShRunTest(unittest.TestCase):
         self.assertNotIn("rode:", result.stderr)
 
     def test_second_run_reuses_the_clone_and_switches_version(self):
-        # Com o endereço relativo, a origin gravada pelo git ainda casa na segunda vez.
-        relative = {"SYMBIOTE_AI_REPO": os.path.relpath(self.repo, self.tmp)}
+        # Com o endereço relativo, a origin gravada pelo git ainda casa na segunda vez, mesmo
+        # com outro nome padrão para o remoto na configuração global do git.
+        config = self.tmp / "gitconfig"
+        config.write_text("[clone]\n\tdefaultRemoteName = upstream\n", encoding="utf-8")
+        relative = {"SYMBIOTE_AI_REPO": os.path.relpath(self.repo, self.tmp), "GIT_CONFIG_GLOBAL": str(config)}
         self.assertEqual(self.run_sh(str(self.project), extra=relative).returncode, 0)
         marker = self.kit / ".git" / "marca-do-teste"
         marker.write_text("mesmo clone\n", encoding="utf-8")
@@ -244,6 +247,15 @@ class InstallShRunTest(unittest.TestCase):
     def test_refuses_a_tag_that_does_not_exist(self):
         self.assert_refused(self.run_sh(str(self.project), version="v9.9.8"), "v9.9.8")
 
+    def test_refuses_a_tag_moved_in_the_repository_and_says_why(self):
+        remote = self.tmp / "remoto.git"
+        git(self.tmp, "clone", "--quiet", "--bare", "--", self.repo, str(remote))
+        moved = {"SYMBIOTE_AI_REPO": str(remote)}
+        self.assertEqual(self.run_sh(str(self.project), extra=moved).returncode, 0)
+        git(remote, *COMMITTER, "tag", "-f", "-a", "v9.9.9", "-m", "movida", self.commit2)
+        # O git não troca a tag que o clone já tem, e a mensagem dele chega à pessoa.
+        self.assert_refused(self.run_sh(str(self.project), version="v9.9.10", extra=moved), "clobber")
+
     def test_refuses_a_version_without_the_installer(self):
         # As versões antes da v0.4.0 não têm o scripts/install-kit.py.
         self.clone_kit(self.kit)
@@ -266,7 +278,8 @@ class InstallShRunTest(unittest.TestCase):
     def test_refuses_a_clone_with_local_changes(self):
         self.clone_kit(self.kit)
         (self.kit / "README.md").write_text("mexido\n", encoding="utf-8")
-        self.assert_refused(self.run_sh(str(self.project)), str(self.kit))
+        # Um clone interrompido antes do checkout também cai aqui: a saída é apagar a pasta.
+        self.assert_refused(self.run_sh(str(self.project)), str(self.kit), "apague a pasta do kit")
         git(self.kit, "checkout", "--", "README.md")
         (self.kit / "rascunho.md").write_text("novo\n", encoding="utf-8")
         self.assert_refused(self.run_sh(str(self.project)), str(self.kit))

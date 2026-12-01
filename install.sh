@@ -87,7 +87,7 @@ instalar() {
     recusa "$kit é um link simbólico. Use uma pasta de verdade ou escolha outra com SYMBIOTE_AI_HOME."
   elif [ ! -e "$kit" ]; then
     info "clonando $repo em $kit"
-    git clone --quiet -- "$repo" "$kit" || recusa "não foi possível clonar $repo."
+    git clone --quiet --origin origin -- "$repo" "$kit" || recusa "não foi possível clonar $repo."
   else
     { [ -d "$kit/.git" ] && [ ! -L "$kit/.git" ]; } ||
       recusa "$kit existe e não é um clone do kit. Mova a pasta ou escolha outra com SYMBIOTE_AI_HOME."
@@ -95,9 +95,10 @@ instalar() {
       recusa "a origin do clone em $kit não é $repo. Confira SYMBIOTE_AI_REPO ou escolha outra pasta com SYMBIOTE_AI_HOME."
     estado=$(git -C "$kit" status --porcelain) || recusa "o git não conseguiu ler o clone em $kit."
     [ -z "$estado" ] ||
-      recusa "o clone em $kit tem mudança local. Guarde ou desfaça a mudança e rode de novo; o script não mexe nela."
+      recusa "o clone em $kit tem mudança local. Guarde ou desfaça a mudança, ou apague a pasta do kit, e rode de novo; o script não mexe nela."
     info "buscando as versões em $repo"
-    git -C "$kit" fetch --quiet --tags origin || recusa "não foi possível buscar as versões em $repo."
+    # Sem --quiet: se o git recusar, como numa tag que mudou no repositório, ele diz a causa.
+    git -C "$kit" fetch --tags origin || recusa "não foi possível buscar as versões em $repo. A causa está na mensagem do git, acima."
   fi
 
   commit=$(git -C "$kit" rev-parse --verify --quiet "refs/tags/$versao^{commit}") ||
