@@ -49,10 +49,12 @@
     "docs/brand/**",
     "i18n/**",
     "install.sh",
+    "scripts/check-wiki.py",
     "scripts/install-kit.py",
     "scripts/install-manifest.json",
     "scripts/validate-kit.py",
-    "tests/**"
+    "tests/**",
+    "wiki/**"
   ],
   "adapters": [
     "adapters/*/*/**"

@@ -51,6 +51,16 @@ Os scripts ficam em `scripts/` e em `.claude/integrations/`, e os testes em `tes
 
 O `install.sh`, na raiz, é um arquivo sensível: as pessoas o rodam direto do GitHub, com `curl | sh`. Mantenha-o pequeno, em `sh` portátil, e cubra cada mudança em `tests/test_install_sh.py`. No corte de uma versão, a versão padrão do script (`DEFAULT_VERSION`) e o comando de uma linha dos READMEs sobem junto com o CHANGELOG. Os testes conferem que a versão padrão é a mais nova do CHANGELOG e que o comando, quando aparece nos READMEs, aponta para essa mesma tag. Eles não conferem que o comando esteja lá.
 
+### Wiki
+
+O Wiki do repositório é um espelho da pasta [`wiki/`](wiki/). Para mudar uma página, edite o arquivo em `wiki/` e abra um PR, como nas outras mudanças. Uma edição feita direto no Wiki é sobrescrita na publicação seguinte.
+
+- Depois do merge na `main`, o workflow [`wiki.yml`](.github/workflows/wiki.yml) copia os arquivos de `wiki/` para o Wiki como estão, sem converter nada.
+- Por isso, os links usam o endereço completo: `https://github.com/Ghostavio/Symbiote-AI/wiki/<Página>` para outra página e `https://github.com/Ghostavio/Symbiote-AI/blob/main/<caminho>` para um arquivo do repositório, ou `tree` no lugar de `blob` para uma pasta.
+- Os testes rodam o [`scripts/check-wiki.py`](scripts/README.md#conferidor-do-wiki-check-wikipy). Ele confere os nomes das páginas, a barra lateral e os endereços `https://github.com/Ghostavio/Symbiote-AI/` de página, arquivo ou pasta, e reprova link relativo, até dentro de bloco de código.
+- Antes de publicar, um job que só lê roda o conferidor no commit. O job que escreve no Wiki publica exatamente esse commit e não roda nada do repositório. Uma mudança no `wiki.yml` pede revisão atenta, porque o token dele também escreve no código.
+- Para publicar de novo, use Run workflow na `main` (aba Actions, workflow Wiki). Toda execução publica o `wiki/` da `main` do momento em que roda, e não o do commit que a disparou, porque o GitHub não garante a ordem da fila. Por isso Re-run all jobs numa execução antiga publica o `wiki/` atual. Reexecutar só o job que escreve, como faz Re-run failed jobs quando só ele falhou, reusa a conferência antiga: ele só publica se o `wiki/` conferido ainda é o da `main`, e senão recusa.
+
 ### Lista de instalação
 
 O [`scripts/install-manifest.json`](scripts/install-manifest.json) diz o que o instalador leva para o projeto que adota o kit. Quem cria um arquivo no kit precisa classificá-lo numa das listas:
@@ -174,6 +184,16 @@ This guide and [`SECURITY.md`](SECURITY.md#security-policy) keep both versions i
 Scripts live in `scripts/` and `.claude/integrations/`, and tests in `tests/`. Every `.sh` script needs a shebang and the executable bit. If you change a script, cover the change with a test in `tests/`.
 
 `install.sh`, at the root, is a sensitive file: people run it straight from GitHub, with `curl | sh`. Keep it small, in portable `sh`, and cover every change in `tests/test_install_sh.py`. When a version is cut, the script's default version (`DEFAULT_VERSION`) and the one-line command in the READMEs go up together with the CHANGELOG. The tests check that the default version is the newest one in the CHANGELOG and that the command, when it appears in the READMEs, points to that same tag. They do not check that the command is there.
+
+### Wiki
+
+The repository's Wiki is a mirror of the [`wiki/`](wiki/) folder. To change a page, edit its file in `wiki/` and open a pull request, like any other change. An edit made directly in the Wiki is overwritten by the next publish.
+
+- After the merge into `main`, the [`wiki.yml`](.github/workflows/wiki.yml) workflow copies the files in `wiki/` to the Wiki as they are, converting nothing.
+- So links use the full address: `https://github.com/Ghostavio/Symbiote-AI/wiki/<Page>` for another page and `https://github.com/Ghostavio/Symbiote-AI/blob/main/<path>` for a file in the repository, or `tree` instead of `blob` for a folder.
+- The tests run [`scripts/check-wiki.py`](scripts/README.md#conferidor-do-wiki-check-wikipy) (documented in Portuguese). It checks the page names, the sidebar, and the `https://github.com/Ghostavio/Symbiote-AI/` addresses of pages, files, and folders, and fails a relative link, even inside a code block.
+- Before publishing, a read-only job runs the checker on the commit. The job that writes to the Wiki publishes exactly that commit and runs nothing from the repository. A change to `wiki.yml` needs a careful review, because its token also writes to the code.
+- To publish again, use Run workflow on `main` (Actions tab, Wiki workflow). Every run publishes the `wiki/` of `main` as it is when the run happens, not the one of the commit that triggered it, because GitHub does not guarantee the order of its queue. So Re-run all jobs on an old run publishes the current `wiki/`. Re-running only the job that writes, as Re-run failed jobs does when only that job failed, reuses the old check: that job publishes only if the checked `wiki/` is still the one on `main`, and refuses otherwise.
 
 ### Install list
 

@@ -167,7 +167,8 @@ Symbiote-AI/
 │   └── skills/<skill>/SKILL.md   ← padrão aberto Agent Skills (Antigravity, Gemini CLI, Codex)
 ├── .github/
 │   ├── copilot-instructions.md   ← wrapper VSCode + Copilot
-│   └── workflows/ci.yml          ← validação automática em Linux e macOS
+│   ├── workflows/ci.yml          ← validação automática em Linux e macOS
+│   └── workflows/wiki.yml        ← copia a pasta wiki/ para o Wiki do GitHub depois do merge na main
 ├── .claude/                      ← Claude Code: skills, integrações, settings
 │   ├── PROJECT_REFERENCE.md      ← referência do projeto (modelo a preencher)
 │   ├── settings.json             ← permissões
@@ -182,8 +183,9 @@ Symbiote-AI/
 ├── i18n/                         ← manifesto multilíngue (i18n.json) e guias traduzidos (ex.: en/)
 ├── templates/                    ← spec-template, story.template, project-reference (template), convencoes-work-items.exemplo
 ├── docs/                         ← workflow, discovery (modelo a preencher), e2e, integracoes, processo-work-items, aprendizados
-├── scripts/                      ← validador (`validate-kit.py`), instalador (`install-kit.py` e `install-manifest.json`), checagem de escopo (`check-scope.py`) e timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
-└── tests/                        ← testes automatizados do validador, do instalador, da checagem de escopo, dos adaptadores, do i18n e dos scripts de timesync
+├── wiki/                         ← fonte das páginas do Wiki do GitHub, revisadas por PR (o Wiki é só um espelho)
+├── scripts/                      ← validador (`validate-kit.py`), instalador (`install-kit.py` e `install-manifest.json`), checagem de escopo (`check-scope.py`), conferidor do Wiki (`check-wiki.py`) e timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
+└── tests/                        ← testes automatizados do validador, do instalador, da checagem de escopo, do conferidor e do workflow do Wiki, dos adaptadores, do i18n e dos scripts de timesync
 ```
 
 ## Ferramentas e integrações
