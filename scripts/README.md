@@ -120,7 +120,7 @@ Sem caminho, o projeto é a pasta atual. As opções do instalador, como `--adap
 4. Confere que a tag existe e, com `SYMBIOTE_AI_COMMIT`, que ela aponta para esse commit. Depois, põe o clone na tag, com o HEAD destacado.
 5. Diz a versão, o commit e a pasta do kit e roda `python3 -I -B <kit>/scripts/install-kit.py` com o projeto e as opções. O `-I` deixa de fora os módulos da pasta do clone e as variáveis `PYTHON*`, e o `-B` não deixa `__pycache__` no clone. O código de saída é o do instalador.
 
-O script não usa sudo, não mexe no PATH nem no perfil do shell e só grava na pasta do kit, onde o git põe o clone na versão pedida. Ele mesmo nunca apaga nada. Uma pasta do kit que é link simbólico, que não é um clone, que tem outra origin ou que tem mudança local fica como está: o script para e diz o que fazer. As mensagens dele vão para a saída de erro, com o prefixo `symbiote-ai:`, e a saída padrão fica só com a do instalador, inclusive com `--json`. Uma recusa sai com o código 2, antes de rodar qualquer coisa do kit.
+O script não usa sudo, não mexe no PATH nem no perfil do shell e só grava na pasta do kit, onde o git põe o clone na versão pedida. Ele mesmo nunca apaga nada. Uma pasta do kit que é link simbólico, que não é um clone, que tem outra origin ou que tem mudança local fica como está: o script para e diz o que fazer. As mensagens dele vão para a saída de erro, com o prefixo `symbiote-ai:`, e a saída padrão fica só com a do instalador, inclusive com `--json`. Uma recusa sai com o código 2, antes de rodar o instalador.
 
 ### Variáveis
 
@@ -131,7 +131,7 @@ O script não usa sudo, não mexe no PATH nem no perfil do shell e só grava na 
 | `SYMBIOTE_AI_HOME` | `${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai` | a pasta base; o kit fica em `kit/`, dentro dela. Um `XDG_DATA_HOME` relativo é ignorado, e sem `HOME` esta variável é obrigatória |
 | `SYMBIOTE_AI_REPO` | `https://github.com/Ghostavio/Symbiote-AI.git` | outro endereço, como um espelho ou um fork |
 
-A variável vai antes do `sh`, que é quem roda o script: `curl -fsSL <endereço> | SYMBIOTE_AI_COMMIT=<commit> sh -s -- /caminho/do/projeto`. O commit de uma tag aparece com `git ls-remote https://github.com/Ghostavio/Symbiote-AI.git 'refs/tags/vX.Y.Z^{}'`. A trava confere o kit que o script põe no lugar, e não o próprio `install.sh` que o curl baixou: para conferir o script também, use a forma em dois passos e leia-o antes de rodar.
+A variável vai antes do `sh`, que é quem roda o script: `curl -fsSL <endereço> | SYMBIOTE_AI_COMMIT=<commit> sh -s -- /caminho/do/projeto`. O commit de uma tag aparece com `git ls-remote https://github.com/Ghostavio/Symbiote-AI.git 'refs/tags/vX.Y.Z^{}'`. A trava confere o commit da tag que o script põe no lugar, e não o próprio `install.sh` que o curl baixou: para conferir o script também, use a forma em dois passos e leia-o antes de rodar. A trava também não protege de quem já grava na pasta do kit, que é confiada como o resto da sua conta. A configuração e os ganchos do `.git` do clone, como um `core.fsmonitor`, um gancho `post-checkout` ou um arquivo marcado com `git update-index --assume-unchanged`, valem como o git manda, antes ou depois da trava. Quem consegue gravar ali já consegue rodar código como você.
 
 ### Onde o kit fica e como atualizar
 
