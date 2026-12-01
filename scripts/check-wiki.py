@@ -41,11 +41,11 @@ OBRIGATORIAS = ("Home.md", "_Sidebar.md", "_Footer.md")
 PERMITIDOS = ("https://", "http://", "mailto:", "#")
 FORMA_DO_REPOSITORIO = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
 
-# Os destinos de link, achados no texto cru: link ou imagem em linha, definição
-# de referência (não a nota de rodapé [^1]:), com o rótulo que pode ter escape
-# e quebra de linha, e os atributos href, src e srcset.
+# Os destinos de link no texto cru: link ou imagem em linha, atributos href, src e srcset, e definição
+# de referência, que começa a linha depois só de espaço, > ou marcador de lista, com rótulo que pode ter
+# escape e quebra de linha. A nota de rodapé [^1]: não é link.
 EM_LINHA = re.compile(r"\]\(\s*(<[^>\n]*>|[^\s)]*)")
-REFERENCIA = re.compile(r"\[(?!\^)(?:\\.|[^\\\[\]])+\]:[ \t]*\n?[ \t>]*(<[^>\n]*>|\S+)")
+REFERENCIA = re.compile(r"(?m)^(?:[ \t>]|[-+*][ \t]|\d{1,9}[.)][ \t])*\[(?!\^)(?:\\.|[^\\\[\]])+\]:[ \t]*\n?[ \t>]*(<[^>\n]*>|\S+)")
 ATRIBUTO = re.compile(r"""\b(href|srcset|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", re.IGNORECASE)
 LINK_DO_WIKI = re.compile(r"\[\[[^\n]*?\]\]")
 CODIGO = "A conferência lê o texto cru, e isso vale também dentro de bloco de código."
@@ -153,21 +153,26 @@ def conferir_texto(raiz: Path, paginas: dict, repo: str, nome: str, texto: str, 
     for achado in LINK_DO_WIKI.finditer(texto):
         anotar(caminho, linha_de(texto, achado.start()),
                f'link do Wiki "{achado.group()}": use o endereço completo, num link [texto](https://...). {CODIGO}')
-    for achado in endereco_do_repo(repo).finditer(texto):
-        problema = conferir_endereco(raiz, paginas, repo, achado.group(1).rstrip(".,;:!?"))
+    for posicao, resto in enderecos_do_repo(repo, texto):
+        problema = conferir_endereco(raiz, paginas, repo, resto)
         if problema:
-            anotar(caminho, linha_de(texto, achado.start()), problema)
+            anotar(caminho, linha_de(texto, posicao), problema)
 
 
-def endereco_do_repo(repo: str) -> re.Pattern:
-    """Os endereços do repositório no texto; o dono e o nome valem com qualquer caixa, como no GitHub."""
-    return re.compile(r"https://github\.com/(?i:" + re.escape(repo) + r")/([^\s<>()\[\]\"'`]*)")
+def enderecos_do_repo(repo: str, texto: str):
+    """Cada endereço https://github.com/<repo>/ do texto, com a posição e o resto do caminho.
+
+    Como no GitHub, o dono e o nome valem com qualquer caixa, a barra de tabela separa
+    a célula, e a pontuação e os *, _ e ~ do fim ficam fora do endereço."""
+    padrao = re.compile(r"https://github\.com/(?i:" + re.escape(repo) + r")/([^\s<>()\[\]\"'`|]*)")
+    for achado in padrao.finditer(texto):
+        yield achado.start(), achado.group(1).rstrip(".,;:!?*_~")
 
 
 def paginas_na_barra(repo: str, texto: str) -> set[str]:
     nomes = set()
-    for achado in endereco_do_repo(repo).finditer(texto):
-        caminho = re.split(r"[?#]", achado.group(1).rstrip(".,;:!?"), maxsplit=1)[0]
+    for _, resto in enderecos_do_repo(repo, texto):
+        caminho = re.split(r"[?#]", resto, maxsplit=1)[0]
         tipo, barra, depois = caminho.partition("/")
         if tipo == "wiki":
             nomes.add(f"{unquote(depois) if barra else 'Home'}.md")

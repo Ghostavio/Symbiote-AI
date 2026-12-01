@@ -206,6 +206,13 @@ class AddressTests(TestCase):
         self.assertEqual([line.split(": ", 1)[0] for line in found], ["wiki/Pagina.md:1", "wiki/Pagina.md:4"])
         self.assertIn('"Falta"', found[0])
 
+    def test_a_bare_address_in_bold_italic_or_a_table_cell_is_checked_without_the_marks(self):
+        # Como no GitHub, *, _ e ~ do fim não fazem parte do endereço, e a barra da tabela separa a célula.
+        for mark in ("**{}**", "_{}_", "~~{}~~", "|{}|"):
+            with self.subTest(mark=mark):
+                self.assertEqual(self.page(mark.format(f"{BASE}/wiki/Pagina") + "\n"), [])
+                self.assertIn('"Falta"', self.page(mark.format(f"{BASE}/wiki/Falta") + "\n")[0])
+
     def test_pages_that_do_not_exist_fail_with_exact_case(self):
         for target in ("wiki/Outra", "wiki/pagina", "wiki/Pagina.md", "wiki/", "wiki/_history"):
             with self.subTest(target=target):
@@ -267,6 +274,8 @@ class RelativeLinkTests(TestCase):
         "referência": ("[r]: Home.md", 3, '"Home.md"'),
         "referência na linha seguinte": ("[r]:\n   Home.md", 4, '"Home.md"'),
         "referência em citação": ("> [r]: <Home.md>", 3, '"Home.md"'),
+        "referência em lista": ("- [r]: Home.md", 3, '"Home.md"'),
+        "referência em lista numerada": ("  2. [r]: Home.md", 3, '"Home.md"'),
         "referência com escape no rótulo": ("[a\\]b]: Home.md", 3, '"Home.md"'),
         "referência com rótulo em duas linhas": ("[a\nb]: Home.md", 4, '"Home.md"'),
         "referência com CRLF": ("[r]:\r\nHome.md", 4, '"Home.md"'),
@@ -300,6 +309,11 @@ class RelativeLinkTests(TestCase):
             "Texto com nota[^1].\n\n[^1]: A nota não é link.\n"
             '<a href="https://exemplo.invalid">a</a> <img src="#x">\n'
         )
+        self.assertEqual(self.page(text), [])
+
+    def test_brackets_and_a_colon_in_the_middle_of_a_line_pass(self):
+        # A definição de referência só começa no começo da linha; no meio da frase, o GitHub mostra texto.
+        text = "Escolha a opção [a]: Nova feature.\nO campo [opcional]: pode ficar vazio.\n\n[^1]: Ver [a]: b.\n"
         self.assertEqual(self.page(text), [])
 
 
