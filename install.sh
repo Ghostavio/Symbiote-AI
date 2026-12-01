@@ -1,0 +1,121 @@
+#!/bin/sh
+# install.sh: instalação de uma linha do Symbiote-AI.
+#
+# Deixa o kit na máquina, numa versão lançada, e roda o instalador do kit,
+# scripts/install-kit.py, no projeto, com as opções recebidas. Não é um
+# segundo instalador. Sem --aplicar, o instalador só mostra o plano e não
+# grava nada no projeto. Sem argumento, o projeto é a pasta atual.
+#
+# Uso, com a versão lançada no lugar de vX.Y.Z:
+#   curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/vX.Y.Z/install.sh | sh -s -- /caminho/do/projeto
+# Ou baixe, leia e rode:
+#   curl -fsSLO https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/vX.Y.Z/install.sh
+#   sh install.sh /caminho/do/projeto
+#
+# Variáveis de ambiente:
+#   SYMBIOTE_AI_VERSION  a tag que o script instala, no formato vMAIOR.MENOR.CORREÇÃO
+#   SYMBIOTE_AI_COMMIT   o commit, com 40 dígitos hexadecimais, que a tag precisa ter
+#   SYMBIOTE_AI_HOME     a pasta base; o kit fica em $SYMBIOTE_AI_HOME/kit
+#                        (padrão: ${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai)
+#   SYMBIOTE_AI_REPO     o endereço do repositório, para um espelho ou um fork
+#
+# O kit é um clone completo, com histórico, para o modo de atualizar do
+# instalador funcionar. O script não usa sudo, não mexe no PATH nem no perfil
+# do shell, nunca apaga nada e só grava na pasta do kit. As mensagens dele vão
+# para a saída de erro; a saída padrão fica só com a do instalador.
+#
+# Tudo roda dentro de uma função, chamada na última linha: um download
+# cortado no meio não roda pela metade.
+
+set -eu
+
+# A versão que o script instala por padrão. Sobe com o CHANGELOG no corte de
+# cada versão; os testes conferem.
+DEFAULT_VERSION="v0.4.0"
+DEFAULT_REPO="https://github.com/Ghostavio/Symbiote-AI.git"
+
+info() { printf 'symbiote-ai: %s\n' "$1" >&2; }
+recusa() {
+  printf 'symbiote-ai: erro: %s\n' "$1" >&2
+  exit 2
+}
+# Põe o texto entre aspas simples para o shell: cada ' vira '\''.
+aspas() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+
+instalar() {
+  command -v git >/dev/null 2>&1 || recusa "falta o git. Instale o git e rode de novo."
+  command -v python3 >/dev/null 2>&1 || recusa "falta o python3. Instale o Python 3 e rode de novo."
+
+  versao=${SYMBIOTE_AI_VERSION:-$DEFAULT_VERSION}
+  case $versao in
+    *[!v0-9.]* | *v*v* | v.* | *..* | *. | *.*.*.*) versao_ok=nao ;;
+    v[0-9]*.[0-9]*.[0-9]*) versao_ok=sim ;;
+    *) versao_ok=nao ;;
+  esac
+  [ "$versao_ok" = sim ] ||
+    recusa "SYMBIOTE_AI_VERSION precisa ser uma tag de versão, como v1.2.3. Ramo, commit e outros nomes não valem."
+  trava=${SYMBIOTE_AI_COMMIT:-}
+  sobre_trava="SYMBIOTE_AI_COMMIT precisa ter 40 dígitos hexadecimais, em minúsculas."
+  case $trava in *[!0-9a-f]*) recusa "$sobre_trava" ;; esac
+  [ -z "$trava" ] || [ "${#trava}" -eq 40 ] || recusa "$sobre_trava"
+
+  repo=${SYMBIOTE_AI_REPO:-$DEFAULT_REPO}
+  base=${SYMBIOTE_AI_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai}
+  # Caminhos relativos viram absolutos: o git grava a origin assim, e o
+  # comando de aplicar funciona de qualquer pasta.
+  case $repo in /* | *:*) ;; *) repo=$PWD/$repo ;; esac
+  case $base in /*) ;; *) base=$PWD/$base ;; esac
+  kit=$base/kit
+
+  # O git não sai da pasta do kit: nada de variável que aponte para outro
+  # repositório, nem de busca por um .git acima da pasta base.
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
+  GIT_CEILING_DIRECTORIES=$base
+  export GIT_CEILING_DIRECTORIES
+
+  if [ -L "$kit" ]; then
+    recusa "$kit é um link simbólico. Use uma pasta de verdade ou escolha outra com SYMBIOTE_AI_HOME."
+  elif [ ! -e "$kit" ]; then
+    info "clonando $repo em $kit"
+    git clone --quiet -- "$repo" "$kit" || recusa "não foi possível clonar $repo."
+  else
+    { [ -d "$kit/.git" ] && [ ! -L "$kit/.git" ]; } ||
+      recusa "$kit existe e não é um clone do kit. Mova a pasta ou escolha outra com SYMBIOTE_AI_HOME."
+    [ "$(git -C "$kit" config --get remote.origin.url)" = "$repo" ] ||
+      recusa "a origin do clone em $kit não é $repo. Confira SYMBIOTE_AI_REPO ou escolha outra pasta com SYMBIOTE_AI_HOME."
+    estado=$(git -C "$kit" status --porcelain) || recusa "o git não conseguiu ler o clone em $kit."
+    [ -z "$estado" ] ||
+      recusa "o clone em $kit tem mudança local. Guarde ou desfaça a mudança e rode de novo; o script não mexe nela."
+    info "buscando as versões em $repo"
+    git -C "$kit" fetch --quiet --tags origin || recusa "não foi possível buscar as versões em $repo."
+  fi
+
+  commit=$(git -C "$kit" rev-parse --verify --quiet "refs/tags/$versao^{commit}") ||
+    recusa "a versão $versao não existe em $repo."
+  [ -z "$trava" ] || [ "$commit" = "$trava" ] ||
+    recusa "a tag $versao aponta para $commit, e não para o SYMBIOTE_AI_COMMIT $trava. Nada do kit foi rodado."
+  git -C "$kit" checkout --quiet --detach "$commit" || recusa "não foi possível pôr o clone em $kit na versão $versao."
+  info "Symbiote-AI $versao, commit $commit, kit em $kit"
+
+  instalador=$kit/scripts/install-kit.py
+  [ -f "$instalador" ] ||
+    recusa "a versão $versao não tem o scripts/install-kit.py, que chegou na v0.4.0. Use a v0.4.0 ou uma mais nova."
+
+  [ "$#" -gt 0 ] || set -- .
+  comando="python3 -B -- $(aspas "$instalador")"
+  dica=sim
+  for arg in "$@"; do
+    case $arg in --aplicar | -h | --help) dica=nao ;; esac
+    comando="$comando $(aspas "$arg")"
+  done
+
+  codigo=0
+  python3 -B -- "$instalador" "$@" || codigo=$?
+  if [ "$codigo" -eq 0 ] && [ "$dica" = sim ]; then
+    info "para aplicar o plano, rode:"
+    printf '  %s --aplicar\n' "$comando" >&2
+  fi
+  exit "$codigo"
+}
+
+instalar "$@"
