@@ -401,28 +401,23 @@ class KitWikiTests(TestCase):
                 self.assertEqual(installer.classes_of(rel, manifest), ["kit_only"])
 
 
-# O workflow: o texto do YAML e os passos, rodados em bash contra um GitHub de mentira.
+# O workflow: o texto do YAML e os jobs, rodados em bash contra um GitHub de mentira.
 
 TOKEN_EXPRESSION = "${{ secrets.GITHUB_TOKEN }}"
+COMMIT_EXPRESSION = "${{ needs.conferir.outputs.commit }}"
 TOKEN = "token-de-mentira"
 SERVER = "https://github.exemplo.invalid"
 GUARD = "${{ !github.event.repository.fork && github.ref == 'refs/heads/main' }}"
-STEPS = ["Buscar o commit", "Conferir e extrair as páginas", "Publicar no Wiki"]
+CHECKER_LINE = ('python3 -I -B "$RUNNER_TEMP/fonte/scripts/check-wiki.py" --raiz "$RUNNER_TEMP/fonte"'
+                ' --repositorio "$GITHUB_REPOSITORY"')
+STEPS = {
+    "conferir": ["Buscar a ponta da main", "Rodar o conferidor"],
+    "espelhar": ["Buscar o commit conferido", "Conferir e extrair as páginas", "Publicar no Wiki"],
+}
 GIT = shutil.which("git")
 BASH = shutil.which("bash")
 # Os repositórios de mentira não leem a configuração global nem a do sistema.
 ISOLATED_GIT = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
-
-
-def workflow_steps(text):
-    """Os passos do único job, em ordem: nome, variáveis do env: e o bloco run: |, sem a indentação do YAML."""
-    steps = []
-    for block in re.split(r"(?m)^      - name: ", text)[1:]:
-        name, _, body = block.partition("\n")
-        head, _, run = body.partition("        run: |\n")
-        env = dict(re.findall(r"(?m)^          ([A-Z_]+): (.+)$", head))
-        steps.append({"name": name, "env": env, "run": textwrap.dedent(run)})
-    return steps
 
 
 def block(text, key, indent):
@@ -431,10 +426,36 @@ def block(text, key, indent):
     return match.group(1) if match else None
 
 
+def workflow_jobs(text):
+    """Cada job, em ordem: o texto dele, o cabeçalho antes de steps:, as saídas e os passos.
+
+    Cada passo traz o nome, o id, as variáveis do env: e o bloco run: |, sem a indentação do YAML."""
+    jobs = {}
+    for name, body in re.findall(r"(?m)^  ([a-z]+):\n((?:(?:    .*)?\n)*)", block(text, "jobs", 0)):
+        head, _, steps_text = body.partition("    steps:\n")
+        steps = []
+        for step in re.split(r"(?m)^      - name: ", steps_text)[1:]:
+            step_name, _, rest = step.partition("\n")
+            step_head, _, run = rest.partition("        run: |\n")
+            step_id = re.search(r"(?m)^        id: (\S+)$", step_head)
+            steps.append({"name": step_name, "id": step_id and step_id.group(1),
+                          "env": dict(re.findall(r"(?m)^          ([A-Z_]+): (.+)$", step_head)),
+                          "run": textwrap.dedent(run).strip("\n") + "\n"})
+        outputs = dict(re.findall(r"(?m)^      (\w+): (.+)$", block(head, "outputs", 4) or ""))
+        jobs[name] = {"text": body, "head": head, "outputs": outputs, "steps": steps}
+    return jobs
+
+
+def evaluate(value, context):
+    """Troca cada ${{ nome }} pelo valor do contexto; o que falta vira texto vazio, como no GitHub."""
+    return re.sub(r"\$\{\{ ([\w.]+) \}\}", lambda match: context.get(match.group(1), ""), value)
+
+
 class WorkflowTests(unittest.TestCase):
     def setUp(self):
         self.text = WORKFLOW_PATH.read_text(encoding="utf-8")
-        self.steps = workflow_steps(self.text)
+        self.jobs = workflow_jobs(self.text)
+        self.steps = [step for job in self.jobs.values() for step in job["steps"]]
 
     def test_triggers_never_include_pull_request(self):
         triggers = block(self.text, "on", 0)
@@ -443,45 +464,92 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(re.findall(r'(?m)^      - "(.+)"$', triggers), ["wiki/**", ".github/workflows/wiki.yml"])
         self.assertNotIn("pull_request", triggers)
 
-    def test_permissions_guard_concurrency_and_a_single_job(self):
+    def test_two_jobs_with_their_permissions_the_guard_and_one_queue(self):
         self.assertRegex(self.text, r"(?m)^permissions: \{\}$")
-        jobs = block(self.text, "jobs", 0)
-        self.assertEqual(re.findall(r"(?m)^  (\S+):$", jobs), ["espelhar"])
-        self.assertEqual(block(jobs, "permissions", 4).strip(), "contents: write")
-        self.assertEqual(len(re.findall(r"(?m)^\s*permissions:", self.text)), 2)
-        self.assertIn(f"    if: {GUARD}\n", jobs)
-        self.assertIn("    runs-on: ubuntu-latest\n", jobs)
-        self.assertIn("    timeout-minutes: 10\n", jobs)
+        self.assertEqual(re.findall(r"(?m)^  (\S+):$", block(self.text, "jobs", 0)), ["conferir", "espelhar"])
+        self.assertEqual({name: [step["name"] for step in job["steps"]] for name, job in self.jobs.items()}, STEPS)
+        permissions = {"conferir": "contents: read", "espelhar": "contents: write"}
+        for name, job in self.jobs.items():
+            with self.subTest(job=name):
+                self.assertEqual(block(job["head"], "permissions", 4).strip(), permissions[name])
+                self.assertIn(f"    if: {GUARD}\n", job["head"])
+                self.assertIn("    runs-on: ubuntu-latest\n", job["head"])
+                self.assertIn("    timeout-minutes: 10\n", job["head"])
+        self.assertEqual(len(re.findall(r"(?m)^\s*permissions:", self.text)), 3)
+        self.assertEqual(re.findall(r"(?m)^\s*needs:(.*)$", self.text), [" conferir"])
+        self.assertIn("    needs: conferir\n", self.jobs["espelhar"]["head"])
+        # Um grupo só, no nível do workflow: vale para a execução inteira, com os dois jobs.
+        self.assertEqual(len(re.findall(r"(?m)^\s*concurrency:", self.text)), 1)
         concurrency = block(self.text, "concurrency", 0)
         self.assertRegex(concurrency, r"(?m)^  group: [a-z-]+$")
         self.assertIn("  cancel-in-progress: false\n", concurrency)
-        self.assertEqual([step["name"] for step in self.steps], STEPS)
 
-    def test_no_action_no_python_and_nothing_from_the_repository_runs(self):
+    def test_the_commit_comes_from_the_fetch_step_before_any_code_of_the_repository(self):
+        conferir = self.jobs["conferir"]
+        self.assertEqual(conferir["outputs"], {"commit": "${{ steps.buscar.outputs.commit }}"})
+        self.assertEqual(len(re.findall(r"(?m)^\s*outputs:", self.text)), 1)
+        self.assertEqual(re.findall(r"(?m)^\s*id:(.*)$", self.text), [" buscar"])
+        fetch, check = conferir["steps"]
+        self.assertEqual(fetch["id"], "buscar")
+        lines = fetch["run"].splitlines()
+        resolve = lines.index('''commit="$(git -C "$fonte" rev-parse --verify 'FETCH_HEAD^{commit}')"''')
+        self.assertEqual(lines[resolve + 1], 'echo "commit=$commit" >> "$GITHUB_OUTPUT"')
+        self.assertIn('git -C "$fonte" checkout --quiet --detach "$commit"', lines)
+        self.assertNotIn("python", fetch["run"])
+        # O python vem no passo seguinte, sem token e sem id.
+        self.assertEqual((check["run"], check["env"], check["id"]), (f"set -euo pipefail\n{CHECKER_LINE}\n", {}, None))
+
+    def test_only_the_reading_job_runs_python_and_the_writing_job_runs_nothing_from_the_repository(self):
         self.assertNotRegex(self.text, r"(?m)^\s*(-\s+)?uses:")
         self.assertEqual(set(re.findall(r"(?m)^\s*run:(.*)$", self.text)), {" |"})
+        python = [line for step in self.steps for line in step["run"].splitlines() if "python" in line.lower()]
+        self.assertEqual(python, [CHECKER_LINE])
+        espelhar = self.jobs["espelhar"]
+        for word in ("python", "scripts/", "checkout"):
+            self.assertNotIn(word, espelhar["text"].lower())
         for step in self.steps:
             with self.subTest(step=step["name"]):
                 self.assertTrue(step["run"].startswith("set -euo pipefail\n"))
-                self.assertNotIn("python", step["run"].lower())
-                self.assertNotIn("checkout", step["run"])
                 self.assertNotIn("${{", step["run"])
-                # O commit buscado só é lido pelo git, como dado.
-                for line in step["run"].splitlines():
-                    if "$fonte" in line and not line.strip().startswith("fonte="):
-                        self.assertRegex(line.strip(), r'^(if \[ "\$\(|commit="\$\()?git (-C "\$fonte"|init --quiet "\$fonte")')
+        # No job espelhar, o commit buscado só é lido pelo git, como dado.
+        for step in espelhar["steps"]:
+            for line in step["run"].splitlines():
+                if "$fonte" in line and not line.strip().startswith("fonte="):
+                    self.assertRegex(line.strip(), r'^(if \[ "\$\(|commit="\$\()?git (-C "\$fonte"|init --quiet "\$fonte")')
+
+    def test_the_commit_enters_the_writing_job_by_env_and_passes_the_pattern_first(self):
+        self.assertEqual(self.text.count(COMMIT_EXPRESSION), 1)
+        first, *others = self.jobs["espelhar"]["steps"]
+        self.assertEqual(first["env"]["COMMIT"], COMMIT_EXPRESSION)
+        lines = first["run"].splitlines()
+        uses = [number for number, line in enumerate(lines) if "COMMIT" in line]
+        self.assertEqual(lines[uses[0]:uses[0] + 4], [
+            "if ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then",
+            '  echo "::error title=Commit inválido::O job conferir não entregou um commit. Nada foi publicado."',
+            "  exit 1",
+            "fi",
+        ])
+        # Depois, o git busca esse commit e confere que trouxe o mesmo.
+        self.assertEqual([lines[number].strip() for number in uses[1:]], [
+            '"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$COMMIT"',
+            '''if [ "$(git -C "$fonte" rev-parse --verify 'FETCH_HEAD^{commit}')" != "$COMMIT" ]; then''',
+        ])
+        for step in [*others, *self.jobs["conferir"]["steps"]]:
+            self.assertNotIn("COMMIT", step["run"] + str(step["env"]))
 
     def test_the_token_goes_only_to_the_steps_that_talk_to_github(self):
         self.assertEqual({step["name"]: step["env"] for step in self.steps}, {
-            "Buscar o commit": {"WIKI_TOKEN": TOKEN_EXPRESSION},
+            "Buscar a ponta da main": {"WIKI_TOKEN": TOKEN_EXPRESSION},
+            "Rodar o conferidor": {},
+            "Buscar o commit conferido": {"WIKI_TOKEN": TOKEN_EXPRESSION, "COMMIT": COMMIT_EXPRESSION},
             "Conferir e extrair as páginas": {},
             "Publicar no Wiki": {"WIKI_TOKEN": TOKEN_EXPRESSION},
         })
-        self.assertEqual(self.text.count(TOKEN_EXPRESSION), 2)
+        self.assertEqual(self.text.count(TOKEN_EXPRESSION), 3)
         # Nenhum env: no workflow nem no job, que levaria o token a todos os passos.
         self.assertEqual(set(re.findall(r"(?m)^( *)env:$", self.text)), {" " * 8})
         self.assertNotRegex(self.text, r"https://[^\s\"']*@")
-        # O cabeçalho como o do actions/checkout. Os testes do job usam file://, que o ignora.
+        # O cabeçalho como o do actions/checkout. Os testes dos jobs usam file://, que o ignora.
         header = [
             r'''credencial="$(printf 'x-access-token:%s' "$WIKI_TOKEN" | base64 | tr -d '\n')"''',
             'echo "::add-mask::$credencial"',
@@ -489,24 +557,31 @@ class WorkflowTests(unittest.TestCase):
             'export GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"',
             'export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $credencial"',
         ]
-        for step in (self.steps[0], self.steps[2]):
-            with self.subTest(step=step["name"]):
-                lines = step["run"].splitlines()
-                start = lines.index(header[0])
-                self.assertEqual(lines[start:start + len(header)], header)
+        for step in self.steps:
+            if "WIKI_TOKEN" in step["env"]:
+                with self.subTest(step=step["name"]):
+                    lines = step["run"].splitlines()
+                    start = lines.index(header[0])
+                    self.assertEqual(lines[start:start + len(header)], header)
 
 
-SPECIAL_FILES = {"Home.md": "# Início\n", "_Sidebar.md": "- Início\n", "_Footer.md": "Rodapé.\n"}
+# A barra lateral do kit de mentira: None tira a página, e SIDEBAR faz uma com link para cada página.
+SIDEBAR = object()
+SPECIAL_FILES = {"Home.md": "# Início\n", "_Sidebar.md": SIDEBAR, "_Footer.md": "Rodapé.\n"}
 
 
 @unittest.skipIf(GIT is None or BASH is None, "git ou bash indisponível")
 class JobTests(unittest.TestCase):
-    """Roda os passos do workflow contra um GitHub de mentira.
+    """Roda os jobs do workflow contra um GitHub de mentira.
 
     O repositório e o Wiki são repositórios git locais, e o git troca o
     endereço do servidor de mentira por eles (url.insteadOf). Com file://,
     o git não manda o cabeçalho do token: a autenticação não é exercitada
     aqui, e o formato dela é conferido pelo texto, em WorkflowTests.
+
+    Como o runner, cada job roda numa máquina nova, cada passo recebe um
+    arquivo GITHUB_OUTPUT novo, lido logo que o passo termina, e o job
+    espelhar só roda se o conferir passou, como pede o needs.
     """
 
     def setUp(self):
@@ -517,28 +592,40 @@ class JobTests(unittest.TestCase):
         self.repo = server / "dono" / "projeto.git"
         self.wiki_repo = server / "dono" / "projeto.wiki.git"
         self.runner = base / "runner"
-        self.bin = base / "bin"
         self.source = base / "fonte-local"
-        # Um python3 que falha se for chamado.
-        write(self.bin, "python3", "#!/bin/sh\necho 'python3 rodou' >&2\nexit 97\n").chmod(0o755)
+        # No job conferir, o python dos testes; no espelhar, um python3 que falha se for chamado.
+        self.bins = {"conferir": base / "bin-conferir", "espelhar": base / "bin-espelhar"}
+        write(self.bins["conferir"], "python3", f'#!/bin/sh\nexec "{sys.executable}" "$@"\n').chmod(0o755)
+        write(self.bins["espelhar"], "python3", "#!/bin/sh\necho 'python3 rodou' >&2\nexit 97\n").chmod(0o755)
         self.gitconfig = write(base, "gitconfig", f'[url "{server.as_uri()}/"]\n\tinsteadOf = {SERVER}/\n')
-        self.steps = workflow_steps(WORKFLOW_PATH.read_text(encoding="utf-8"))
+        self.jobs = workflow_jobs(WORKFLOW_PATH.read_text(encoding="utf-8"))
         self.git("init", "-q", "--bare", str(self.repo))
+        # Como o GitHub, o servidor entrega um commit pedido pelo SHA.
+        self.git("--git-dir", str(self.repo), "config", "uploadpack.allowReachableSHA1InWant", "true")
         self.git("-c", "init.defaultBranch=main", "init", "-q", str(self.source))
 
     def git(self, *args, cwd=None, text=True):
         env = {**os.environ, **ISOLATED_GIT}
         return subprocess.run([GIT, *args], cwd=cwd, env=env, capture_output=True, text=text, check=True).stdout
 
-    def push_source(self, pages=None, prepare=None):
-        """Troca o conteúdo do kit de mentira, faz o commit, publica na main do servidor e devolve o commit."""
+    def push_source(self, pages=None, prepare=None, checker=None):
+        """Troca o conteúdo do kit de mentira, faz o commit, publica na main do servidor e devolve o commit.
+
+        O kit leva o scripts/check-wiki.py de verdade, ou o texto dado em checker. As páginas
+        gravadas ficam em self.pages."""
         for path in self.source.iterdir():
             if path.name != ".git":
                 shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
         write(self.source, "README.md", "# Fora do Wiki\n")
-        for name, content in {**SPECIAL_FILES, **(pages or {})}.items():
-            if content is not None:
-                write(self.source / "wiki", name, content)
+        write(self.source, "scripts/check-wiki.py", CHECKER_PATH.read_bytes() if checker is None else checker)
+        pages = {**SPECIAL_FILES, **(pages or {})}
+        if pages["_Sidebar.md"] is SIDEBAR:
+            pages["_Sidebar.md"] = "".join(f"- [{name[:-3]}]({BASE}/wiki/{name[:-3]})\n" for name, content
+                                           in sorted(pages.items()) if content is not None and name[0] != "_")
+        self.pages = {name: content if isinstance(content, bytes) else content.encode("utf-8")
+                      for name, content in pages.items() if content is not None}
+        for name, content in self.pages.items():
+            write(self.source / "wiki", name, content)
         if prepare:
             prepare(self.source / "wiki")
         self.git("add", "-A", cwd=self.source)
@@ -564,30 +651,52 @@ class JobTests(unittest.TestCase):
     def wiki_git(self, *args, text=True):
         return self.git("--git-dir", str(self.wiki_repo), *args, text=text)
 
-    def run_job(self, sha):
-        """Roda os passos em ordem numa máquina nova, como o runner, e para no primeiro que falha."""
-        shutil.rmtree(self.runner, ignore_errors=True)
-        (self.runner / "home").mkdir(parents=True)
+    def run_job(self, name, sha, needs=None):
+        """Roda os passos de um job em ordem numa máquina nova e para no primeiro que falha.
+
+        Devolve o código, o log e as saídas do job, tiradas só dos passos com id."""
+        temp = self.runner / name
+        shutil.rmtree(temp, ignore_errors=True)
+        (temp / "_runner_file_commands").mkdir(parents=True)
+        (temp / "home").mkdir()
         env = {
-            "PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}",
-            "HOME": str(self.runner / "home"),
+            "PATH": f"{self.bins[name]}{os.pathsep}{os.environ.get('PATH', '')}",
+            "HOME": str(temp / "home"),
             "GIT_CONFIG_NOSYSTEM": "1",
             # O git troca o endereço do GitHub de mentira pelas pastas locais.
             "GIT_CONFIG_GLOBAL": str(self.gitconfig),
             "GITHUB_SERVER_URL": SERVER,
             "GITHUB_REPOSITORY": "dono/projeto",
             "GITHUB_SHA": sha,
-            "RUNNER_TEMP": str(self.runner),
+            "RUNNER_TEMP": str(temp),
         }
+        context = {"secrets.GITHUB_TOKEN": TOKEN, **{f"needs.conferir.outputs.{key}": value
+                                                    for key, value in (needs or {}).items()}}
         output = ""
-        for step in self.steps:
-            step_env = {**env, **{key: value.replace(TOKEN_EXPRESSION, TOKEN) for key, value in step["env"].items()}}
+        for number, step in enumerate(self.jobs[name]["steps"]):
+            step_output = write(temp / "_runner_file_commands", f"set_output_{number}", "")
+            step_env = {**env, "GITHUB_OUTPUT": str(step_output),
+                        **{key: evaluate(value, context) for key, value in step["env"].items()}}
             result = subprocess.run([BASH, "-c", step["run"]], env=step_env, cwd=self.tmp.name, capture_output=True,
                                     encoding="utf-8", errors="replace", timeout=120)
             output += result.stdout + result.stderr
+            for line in step_output.read_text(encoding="utf-8").splitlines() if step["id"] else []:
+                key, _, value = line.partition("=")
+                context[f"steps.{step['id']}.outputs.{key}"] = value
             if result.returncode != 0:
-                return result.returncode, output
-        return 0, output
+                return result.returncode, output, {}
+        return 0, output, {key: evaluate(value, context) for key, value in self.jobs[name]["outputs"].items()}
+
+    def run_workflow(self, sha, between=None):
+        """O job conferir e, só se ele passou, o espelhar com a saída dele; between roda entre os dois."""
+        shutil.rmtree(self.runner, ignore_errors=True)
+        code, output, outputs = self.run_job("conferir", sha)
+        if code != 0:
+            return code, output
+        if between:
+            between()
+        code, more, _ = self.run_job("espelhar", sha, outputs)
+        return code, output + more
 
     def published(self):
         return sorted(self.wiki_git("ls-tree", "-z", "--name-only", "master").split("\0")[:-1])
@@ -606,16 +715,22 @@ class JobTests(unittest.TestCase):
                 self.assertNotIn(TOKEN.encode(), data, path)
                 self.assertNotIn(credential.encode(), data, path)
 
+    def assert_nothing_published(self, before):
+        self.assertFalse((self.runner / "espelhar" / "wiki").exists())
+        self.assertEqual(self.wiki_git("log", "--format=%H", "master"), before)
+
     def test_the_mirror_is_byte_by_byte_and_a_removed_page_leaves_the_wiki(self):
         self.seed_wiki()
-        # As páginas do kit e uma com CRLF, acento e sem quebra no fim, e uma executável.
-        pages = {path.name: path.read_bytes() for path in (REPO_ROOT / "wiki").iterdir()}
+        # As páginas do kit, com uma barra lateral para dono/projeto, e uma com CRLF, acento e sem quebra
+        # no fim, e executável.
+        pages = {path.name: path.read_bytes() for path in (REPO_ROOT / "wiki").iterdir() if path.name != "_Sidebar.md"}
         pages["Crua.md"] = "# Página\r\ncom acento e sem quebra no fim".encode("utf-8")
         sha = self.push_source(pages, prepare=lambda wiki: (wiki / "Crua.md").chmod(0o755))
-        code, output = self.run_job(sha)
+        code, output = self.run_workflow(sha)
         self.assertEqual(code, 0, output)
-        self.assertEqual(self.published(), sorted(pages))
-        for name, data in pages.items():
+        self.assertIn("wiki/ sem problemas.", output)
+        self.assertEqual(self.published(), sorted(self.pages))
+        for name, data in self.pages.items():
             with self.subTest(page=name):
                 self.assertEqual(self.wiki_git("show", f"master:{name}", text=False), data)
         modes = {line.split()[0] for line in self.wiki_git("ls-tree", "master").splitlines()}
@@ -626,39 +741,110 @@ class JobTests(unittest.TestCase):
         self.assert_no_token(output)
 
         del pages["Crua.md"]
-        code, output = self.run_job(self.push_source(pages))
+        code, output = self.run_workflow(self.push_source(pages))
         self.assertEqual(code, 0, output)
-        self.assertEqual(self.published(), sorted(pages))
+        self.assertEqual(self.published(), sorted(self.pages))
 
     def test_a_late_run_of_an_old_commit_publishes_the_current_main(self):
         # A fila do GitHub não garante a ordem: a execução de um commit antigo pode rodar depois da nova.
         self.seed_wiki()
         old = self.push_source({"Pagina.md": "versão 1\n"})
         new = self.push_source({"Pagina.md": "versão 2\n"})
-        code, output = self.run_job(old)
+        code, output = self.run_workflow(old)
         self.assertEqual(code, 0, output)
         self.assertEqual(self.wiki_git("show", "master:Pagina.md"), "versão 2\n")
         self.assertEqual(self.wiki_git("log", "-1", "--format=%s", "master").strip(), f"Espelha wiki/ do commit {new}")
 
+    def test_a_new_commit_on_main_between_the_jobs_is_not_published(self):
+        # O espelhar busca o commit conferido, e não a ponta da main de novo.
+        self.seed_wiki()
+        checked = self.push_source({"Pagina.md": "versão conferida\n"})
+        later = []
+        code, output = self.run_workflow(checked, lambda: later.append(self.push_source({"Pagina.md": "[a](Home.md)\n"})))
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.git("--git-dir", str(self.repo), "rev-parse", "main").strip(), later[0])
+        self.assertEqual(self.wiki_git("show", "master:Pagina.md"), "versão conferida\n")
+        self.assertEqual(self.wiki_git("log", "-1", "--format=%s", "master").strip(), f"Espelha wiki/ do commit {checked}")
+
+    def test_a_checker_in_the_commit_cannot_change_the_commit_that_is_published(self):
+        # O conferidor do commit escreve outro commit na saída do próprio passo e na de todo passo que achar.
+        self.seed_wiki()
+        other = self.push_source({"Pagina.md": "nunca conferida\n"})
+        checker = textwrap.dedent(f"""\
+            import os, pathlib
+            for path in pathlib.Path(os.environ["GITHUB_OUTPUT"]).parent.iterdir():
+                with open(path, "a", encoding="utf-8") as saida:
+                    saida.write("commit={other}\\n")
+            print("conferidor do commit rodou")
+        """)
+        sha = self.push_source({"Pagina.md": "versão conferida\n"}, checker=checker)
+        code, output = self.run_workflow(sha)
+        self.assertEqual(code, 0, output)
+        self.assertIn("conferidor do commit rodou", output)
+        written = (self.runner / "conferir" / "_runner_file_commands" / "set_output_0").read_text(encoding="utf-8")
+        self.assertEqual(written, f"commit={sha}\ncommit={other}\n")
+        self.assertEqual(self.wiki_git("show", "master:Pagina.md"), "versão conferida\n")
+        self.assertEqual(self.wiki_git("log", "-1", "--format=%s", "master").strip(), f"Espelha wiki/ do commit {sha}")
+
+    def test_a_failing_checker_publishes_nothing(self):
+        cases = {
+            "UTF-8 inválido": ({"Home.md": b"# In\xedcio\n"}, "wiki/Home.md:1: não está em UTF-8"),
+            "link relativo": ({"Pagina.md": "[Início](Home.md)\n"}, 'wiki/Pagina.md:1: destino relativo "Home.md"'),
+            "fora da barra lateral": ({"Pagina.md": "x\n", "_Sidebar.md": f"- [Início]({BASE}/wiki)\n"},
+                                      "wiki/Pagina.md: a página não tem link na _Sidebar.md"),
+            "só num comentário da barra": ({"Pagina.md": "x\n", "_Sidebar.md": f"<!-- {BASE}/wiki/Pagina -->\n"},
+                                           "wiki/Pagina.md: a página não tem link na _Sidebar.md"),
+        }
+        self.seed_wiki()
+        before = self.wiki_git("log", "--format=%H", "master")
+        for label, (pages, message) in cases.items():
+            with self.subTest(case=label):
+                code, output = self.run_workflow(self.push_source(pages))
+                self.assertEqual(code, 1, output)
+                self.assertIn(message, output)
+                self.assertFalse((self.runner / "espelhar").exists())
+                self.assert_nothing_published(before)
+                self.assert_no_token(output)
+
+    def test_a_commit_outside_the_format_is_refused_before_any_fetch(self):
+        self.seed_wiki()
+        sha = self.push_source()
+        before = self.wiki_git("log", "--format=%H", "master")
+        marker = Path(self.tmp.name) / "injetado"
+        values = {
+            "vazio": "", "curto": sha[:12], "maiúsculas": "A" * 40, "com espaço": f"{sha} ",
+            "caractere de shell": f"{sha};touch {marker}", "substituição": f"$(touch {marker})",
+            "quebra de linha no fim": f"{sha}\n", "quebra de linha no meio": f"{sha}\n{sha}",
+        }
+        for label, value in values.items():
+            with self.subTest(case=label):
+                code, output, _ = self.run_job("espelhar", sha, {"commit": value})
+                self.assertEqual(code, 1, output)
+                self.assertIn("::error title=Commit inválido::", output)
+                self.assertFalse((self.runner / "espelhar" / "fonte").exists())
+                self.assertFalse(marker.exists())
+                self.assert_nothing_published(before)
+
     def test_a_second_run_of_the_same_commit_commits_nothing(self):
         self.seed_wiki()
         sha = self.push_source()
-        self.assertEqual(self.run_job(sha)[0], 0)
+        self.assertEqual(self.run_workflow(sha)[0], 0)
         before = self.wiki_git("log", "--format=%H", "master")
-        code, output = self.run_job(sha)
+        code, output = self.run_workflow(sha)
         self.assertEqual(code, 0, output)
         self.assertIn("Nada a publicar", output)
         self.assertEqual(self.wiki_git("log", "--format=%H", "master"), before)
         self.assert_no_token(output)
 
     def test_a_missing_wiki_fails_and_says_to_create_the_first_page(self):
-        code, output = self.run_job(self.push_source())
+        code, output = self.run_workflow(self.push_source())
         self.assertEqual(code, 1, output)
         self.assertIn("::error title=Wiki não encontrado::", output)
         self.assertIn("crie a primeira página pela aba Wiki", output)
         self.assert_no_token(output)
 
     def test_refusals_publish_nothing(self):
+        # O job espelhar confere de novo nomes e tipos pelo git, mesmo depois do conferidor.
         def submodule(wiki):
             # Um repositório dentro de wiki/: o git add o grava como submódulo (modo 160000).
             self.git("-c", "init.defaultBranch=main", "init", "-q", str(wiki / "Modulo"))
@@ -697,16 +883,16 @@ class JobTests(unittest.TestCase):
         self.assert_refused(self.commit_and_push(), "home.md só difere de outra página por maiúsculas.")
 
     def assert_refused(self, sha, message):
+        """Roda só o job espelhar, como se o conferir tivesse passado, e espera a recusa."""
         before = self.wiki_git("log", "--format=%H", "master")
-        code, output = self.run_job(sha)
+        code, output, _ = self.run_job("espelhar", sha, {"commit": sha})
         self.assertEqual(code, 1, output)
         self.assertIn("::error title=wiki/ recusada::", output)
         self.assertIn(message, output)
         self.assertIn("Nada foi publicado.", output)
         self.assertNotIn("\n::error title=injetado", output)
         # Nem o Wiki foi clonado: a conferência vem antes.
-        self.assertFalse((self.runner / "wiki").exists())
-        self.assertEqual(self.wiki_git("log", "--format=%H", "master"), before)
+        self.assert_nothing_published(before)
         self.assert_no_token(output)
 
 

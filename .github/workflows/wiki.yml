@@ -1,8 +1,8 @@
 name: Wiki
 
-# Espelha a pasta wiki/ no Wiki do GitHub, byte a byte. A fonte é wiki/,
-# revisada por PR e conferida pelo scripts/check-wiki.py nos testes do CI;
-# o Wiki é só a cópia publicada, e o histórico git dele guarda as versões.
+# Espelha wiki/, revisada por PR, no Wiki do GitHub, byte a byte. O job
+# conferir, que só lê, roda o scripts/check-wiki.py no commit; o job espelhar,
+# que escreve, publica exatamente esse commit e não roda nada do repositório.
 # Nunca roda em pull_request: só depois do merge na main ou à mão.
 on:
   push:
@@ -14,29 +14,31 @@ on:
 
 permissions: {}
 
-# Uma publicação por vez. Uma nova espera a que está rodando; se chegar outra,
-# a que esperava é cancelada. O GitHub não garante a ordem da fila, por isso
-# cada execução publica a main do momento, e não o commit que a disparou.
+# Uma execução por vez, com os dois jobs; se chegar outra, a que esperava é
+# cancelada. O GitHub não garante a ordem da fila: cada execução publica a
+# main do momento em que o job conferir começa, e não o commit que a disparou.
 concurrency:
   group: wiki-espelho
   cancel-in-progress: false
 
-# O GitHub não tem permissão só para o Wiki: contents: write também escreve
-# no código do repositório. Por isso este job não roda nada do repositório:
-# nenhuma ação, nenhum script e nenhum python, e nem faz checkout. Ele usa só
-# o git e o bash escritos aqui, e lê wiki/ do commit como dado.
 jobs:
-  espelhar:
-    name: Espelhar wiki/ no Wiki
+  conferir:
+    name: Conferir wiki/
     # Não roda num fork nem a partir de outro ramo pelo workflow_dispatch.
     if: ${{ !github.event.repository.fork && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
+    # O commit sai do passo buscar, que roda antes de qualquer código do
+    # repositório. Cada passo tem o próprio arquivo GITHUB_OUTPUT, então o
+    # python do passo seguinte não consegue trocar esse valor.
+    outputs:
+      commit: ${{ steps.buscar.outputs.commit }}
 
     steps:
-      - name: Buscar o commit
+      - name: Buscar a ponta da main
+        id: buscar
         env:
           WIKI_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -52,11 +54,61 @@ jobs:
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $credencial"
           export GIT_TERMINAL_PROMPT=0
 
-          # Só os objetos da ponta da main, sem árvore de trabalho. Os passos
-          # seguintes leem esse commit pelo FETCH_HEAD.
           git init --quiet "$fonte"
           git -C "$fonte" fetch --quiet --depth 1 --no-tags \
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/main
+          commit="$(git -C "$fonte" rev-parse --verify 'FETCH_HEAD^{commit}')"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          # A árvore do commit, que o conferidor lê.
+          git -C "$fonte" checkout --quiet --detach "$commit"
+
+      - name: Rodar o conferidor
+        run: |
+          set -euo pipefail
+          python3 -I -B "$RUNNER_TEMP/fonte/scripts/check-wiki.py" --raiz "$RUNNER_TEMP/fonte" --repositorio "$GITHUB_REPOSITORY"
+
+  # O GitHub não tem permissão só para o Wiki: contents: write também escreve
+  # no código. Por isso este job não roda nada do repositório, nem ação, nem
+  # script, nem checkout: só o git e o bash daqui, que leem wiki/ como dado.
+  espelhar:
+    name: Espelhar wiki/ no Wiki
+    needs: conferir
+    if: ${{ !github.event.repository.fork && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Buscar o commit conferido
+        env:
+          WIKI_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMIT: ${{ needs.conferir.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error title=Commit inválido::O job conferir não entregou um commit. Nada foi publicado."
+            exit 1
+          fi
+          fonte="$RUNNER_TEMP/fonte"
+
+          # O token vai no cabeçalho, como no job conferir.
+          credencial="$(printf 'x-access-token:%s' "$WIKI_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::$credencial"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $credencial"
+          export GIT_TERMINAL_PROMPT=0
+
+          # Só os objetos do commit conferido, e não a ponta da main de novo,
+          # sem árvore de trabalho. Os passos seguintes o leem pelo FETCH_HEAD.
+          git init --quiet "$fonte"
+          git -C "$fonte" fetch --quiet --depth 1 --no-tags \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$COMMIT"
+          if [ "$(git -C "$fonte" rev-parse --verify 'FETCH_HEAD^{commit}')" != "$COMMIT" ]; then
+            echo "::error title=Commit trocado::O git trouxe outro commit. Nada foi publicado."
+            exit 1
+          fi
 
       - name: Conferir e extrair as páginas
         run: |
@@ -67,19 +119,17 @@ jobs:
           entradas="$RUNNER_TEMP/entradas"
           paginas="$RUNNER_TEMP/paginas"
           lista="$RUNNER_TEMP/lista"
-          # A regra de nome do scripts/check-wiki.py: letras sem acento,
-          # números e hífen, começando por letra ou número, mais _Sidebar e
-          # _Footer, e .md no fim.
+          # A regra de nome do conferidor: letras sem acento, números e hífen,
+          # começando por letra ou número, mais _Sidebar e _Footer, e .md no fim.
           regra='^([A-Za-z0-9][A-Za-z0-9-]*|_Sidebar|_Footer)[.]md$'
 
           recusar() {
             echo "::error title=wiki/ recusada::$1 Nada foi publicado."
             exit 1
           }
-          # Um nome que ainda não passou pela regra aparece no log só com
-          # letras sem acento, números, ponto, hífen e sublinhado; o resto
-          # vira ?. Assim uma quebra de linha ou um :: no nome não vira
-          # comando do workflow.
+          # Um nome ainda não conferido aparece no log só com letras sem acento,
+          # números, ponto, hífen e sublinhado; o resto vira ?. Assim uma quebra
+          # de linha ou um :: no nome não vira comando do workflow.
           mostrar() {
             printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '?'
           }
@@ -132,8 +182,7 @@ jobs:
           copia="$RUNNER_TEMP/wiki"
           endereco="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.wiki.git"
 
-          # O token vai num cabeçalho passado pelo ambiente do git: fica fora
-          # da URL, da linha de comando, dos arquivos de configuração e do log.
+          # O token vai no cabeçalho, como no job conferir.
           credencial="$(printf 'x-access-token:%s' "$WIKI_TOKEN" | base64 | tr -d '\n')"
           echo "::add-mask::$credencial"
           export GIT_CONFIG_COUNT=1
