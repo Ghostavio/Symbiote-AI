@@ -945,6 +945,23 @@ class JobTests(unittest.TestCase):
                 self.assert_nothing_published(before)
                 self.assert_no_token(output)
 
+    def test_a_page_the_checkout_does_not_create_publishes_nothing_and_blames_no_rule(self):
+        # Um nome de 300 bytes cabe na árvore do git, mas não no disco: o checkout avisa e sai com 0.
+        self.seed_wiki()
+        before = self.wiki_git("log", "--format=%H", "master")
+        self.push_source()
+        name = "A" * 300 + ".md"
+        blob = self.git("hash-object", "-w", "wiki/Home.md", cwd=self.source).strip()
+        self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},wiki/{name}", cwd=self.source)
+        code, output = self.run_workflow(self.commit_and_push())
+        self.assertEqual(code, 1, output)
+        self.assertIn(f"::error title=Página não criada::O checkout não criou wiki/{name}: confira o erro do git"
+                      " logo acima. Nada foi publicado.", output)
+        self.assertNotIn("Página transformada", output)
+        self.assertNotIn("wiki/ sem problemas.", output)
+        self.assert_nothing_published(before)
+        self.assert_no_token(output)
+
     def test_a_gitattributes_rule_that_keeps_the_pages_publishes(self):
         rules = {"outro arquivo": "README.md text eol=crlf\n", "texto automático": "* text=auto\n"}
         self.seed_wiki()

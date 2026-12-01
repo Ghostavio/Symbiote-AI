@@ -74,9 +74,10 @@ jobs:
             caminho="${entrada#*$'\t'}"
             read -r modo tipo objeto <<< "${entrada%%$'\t'*}"
             case "$modo $tipo" in "100644 blob" | "100755 blob") ;; *) continue ;; esac
-            # Arquivo que falta dá vazio e reprova; o nome sai limpo, como no espelhar.
+            # Arquivo que falta dá vazio e reprova, com outra mensagem; o nome sai limpo, como no espelhar.
             if [ "$(git -C "$fonte" hash-object --no-filters -- "$caminho" 2> /dev/null)" != "$objeto" ]; then
               nome="$(printf '%s' "${caminho#wiki/}" | LC_ALL=C tr -c 'A-Za-z0-9._-' '?')"
+              [ -f "$fonte/$caminho" ] || { echo "::error title=Página não criada::O checkout não criou wiki/$nome: confira o erro do git logo acima. Nada foi publicado."; exit 1; }
               echo "::error title=Página transformada::O checkout transformou wiki/$nome: uma regra de .gitattributes muda os bytes da página, e o Wiki recebe o arquivo como está no commit. Tire a regra. Nada foi publicado."
               exit 1
             fi
