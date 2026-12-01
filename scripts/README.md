@@ -128,14 +128,14 @@ O script não usa sudo, não mexe no PATH nem no perfil do shell e só grava na 
 | --- | --- | --- |
 | `SYMBIOTE_AI_VERSION` | a versão gravada no script | instalar outra versão lançada, como `v0.4.0` |
 | `SYMBIOTE_AI_COMMIT` | nenhum | trava: o commit, com 40 dígitos hexadecimais, que a tag precisa ter |
-| `SYMBIOTE_AI_HOME` | `${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai` | a pasta base; o kit fica em `kit/`, dentro dela |
+| `SYMBIOTE_AI_HOME` | `${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai` | a pasta base; o kit fica em `kit/`, dentro dela. Um `XDG_DATA_HOME` relativo é ignorado, e sem `HOME` esta variável é obrigatória |
 | `SYMBIOTE_AI_REPO` | `https://github.com/Ghostavio/Symbiote-AI.git` | outro endereço, como um espelho ou um fork |
 
 A variável vai antes do `sh`, que é quem roda o script: `curl -fsSL <endereço> | SYMBIOTE_AI_COMMIT=<commit> sh -s -- /caminho/do/projeto`. O commit de uma tag aparece com `git ls-remote https://github.com/Ghostavio/Symbiote-AI.git 'refs/tags/vX.Y.Z^{}'`. A trava confere o kit que o script põe no lugar, e não o próprio `install.sh` que o curl baixou: para conferir o script também, use a forma em dois passos e leia-o antes de rodar.
 
 ### Onde o kit fica e como atualizar
 
-O kit fica em `~/.local/share/symbiote-ai/kit`, ou em `$XDG_DATA_HOME/symbiote-ai/kit`, ou em `$SYMBIOTE_AI_HOME/kit`. Para atualizar um projeto que já tem o kit, rode o `install.sh` de novo com a versão nova e `--atualizar`: primeiro o plano, depois com `--atualizar --aplicar`. O script reaproveita o clone, busca as tags e o põe na versão nova. Os detalhes estão em [O modo de atualizar](#o-modo-de-atualizar). Para tirar o kit da máquina, apague a pasta à mão: o script nunca apaga.
+O kit fica em `~/.local/share/symbiote-ai/kit`, ou em `$XDG_DATA_HOME/symbiote-ai/kit` quando esse caminho é absoluto, ou em `$SYMBIOTE_AI_HOME/kit`. Para atualizar um projeto que já tem o kit, rode o `install.sh` de novo com a versão nova e `--atualizar`: primeiro o plano, depois com `--atualizar --aplicar`. O script reaproveita o clone, busca as tags e o põe na versão nova. Os detalhes estão em [O modo de atualizar](#o-modo-de-atualizar). Para tirar o kit da máquina, apague a pasta à mão: o script nunca apaga.
 
 ## Instalador do kit (`install-kit.py`)
 

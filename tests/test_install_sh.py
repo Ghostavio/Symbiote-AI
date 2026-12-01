@@ -178,8 +178,10 @@ class InstallShRunTest(unittest.TestCase):
 
     def test_first_run_clones_the_tag_and_only_shows_the_plan(self):
         # Sem SYMBIOTE_AI_VERSION nem SYMBIOTE_AI_HOME: a versão padrão, na pasta padrão.
-        result = self.run_sh(str(self.project), version=None, base=False)
+        # Um XDG_DATA_HOME relativo não vale, como manda a especificação XDG.
+        result = self.run_sh(str(self.project), version=None, base=False, extra={"XDG_DATA_HOME": "relativo"})
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.tmp / "relativo").exists())
         kit = self.home / ".local" / "share" / "symbiote-ai" / "kit"
         self.assertEqual(git(kit, "rev-parse", "HEAD"), self.commit1)
         self.assertEqual(subprocess.run([GIT, "-C", str(kit), "symbolic-ref", "-q", "HEAD"]).returncode, 1)
@@ -233,6 +235,11 @@ class InstallShRunTest(unittest.TestCase):
             with self.subTest(value=value):
                 self.assert_refused(self.run_sh(str(self.project), version=value), "SYMBIOTE_AI_VERSION")
                 self.assertFalse(self.base.exists(), "nada pode ser clonado")
+
+    def test_refuses_an_empty_home_without_symbiote_ai_home(self):
+        for value in (None, ""):
+            with self.subTest(home=value):
+                self.assert_refused(self.run_sh(str(self.project), base=False, extra={"HOME": value}), "HOME")
 
     def test_refuses_a_tag_that_does_not_exist(self):
         self.assert_refused(self.run_sh(str(self.project), version="v9.9.8"), "v9.9.8")

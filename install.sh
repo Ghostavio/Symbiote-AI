@@ -16,7 +16,8 @@
 #   SYMBIOTE_AI_VERSION  a tag que o script instala, no formato vMAIOR.MENOR.CORREÇÃO
 #   SYMBIOTE_AI_COMMIT   o commit, com 40 dígitos hexadecimais, que a tag precisa ter
 #   SYMBIOTE_AI_HOME     a pasta base; o kit fica em $SYMBIOTE_AI_HOME/kit
-#                        (padrão: ${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai)
+#                        (padrão: ${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai,
+#                        sem um XDG_DATA_HOME relativo; sem HOME, ela é obrigatória)
 #   SYMBIOTE_AI_REPO     o endereço do repositório, para um espelho ou um fork
 #
 # O kit é um clone completo, com histórico, para o modo de atualizar do
@@ -65,7 +66,11 @@ instalar() {
   [ -z "$trava" ] || [ "${#trava}" -eq 40 ] || recusa "$sobre_trava"
 
   repo=${SYMBIOTE_AI_REPO:-$DEFAULT_REPO}
-  base=${SYMBIOTE_AI_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai}
+  # Pela especificação XDG, um XDG_DATA_HOME relativo não vale.
+  case ${XDG_DATA_HOME:-} in /*) dados=$XDG_DATA_HOME ;; *) dados=${HOME:-}/.local/share ;; esac
+  [ -n "${SYMBIOTE_AI_HOME:-}${HOME:-}" ] ||
+    recusa "a variável HOME está vazia. Defina HOME ou escolha a pasta com SYMBIOTE_AI_HOME."
+  base=${SYMBIOTE_AI_HOME:-$dados/symbiote-ai}
   # Caminhos relativos viram absolutos: o git grava a origin assim, e o
   # comando de aplicar funciona de qualquer pasta.
   case $repo in /* | *:*) ;; *) repo=$PWD/$repo ;; esac
