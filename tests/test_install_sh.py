@@ -265,15 +265,20 @@ class InstallShRunTest(unittest.TestCase):
     def test_an_old_apply_command_applies_the_commit_of_its_plan(self):
         # O roteiro da revisão: o plano com a trava, outro plano com outra versão no mesmo clone e o
         # comando do primeiro colado depois. As variáveis do git do shell de quem cola apontam para
-        # outro clone, que fica como estava.
+        # outro clone, que fica como estava, e o GIT_COMMON_DIR e o GIT_OBJECT_DIRECTORY, para um
+        # repositório vazio, sem o commit do plano: com qualquer um dos dois, o checkout falharia.
         first = self.run_sh(str(self.project), extra={"SYMBIOTE_AI_COMMIT": self.commit1})
         self.assertEqual(first.returncode, 0, first.stderr)
         self.assertEqual(self.run_sh(str(self.project), version="v9.9.10").returncode, 0)
         other = self.tmp / "fora"
         self.clone_kit(other)
-        values = (other / ".git", other, other / ".git" / "index", other / ".git", other / ".git" / "objects")
+        empty = self.tmp / "vazio"
+        git(self.tmp, "init", "-q", str(empty))
+        values = (other / ".git", other, other / ".git" / "index", empty / ".git", empty / ".git" / "objects")
         applied = self.paste(first, self.home, extra=dict(zip(GIT_REDIRECT_VARS, map(str, values))))
         self.assertEqual(applied.returncode, 0, applied.stderr)
+        # O checkout, com --quiet, não escreve nada, e o instalador só escreve na saída padrão.
+        self.assertEqual(applied.stderr, "")
         record = json.loads((self.project / RECORD).read_text(encoding="utf-8"))
         self.assertEqual(record["kit"]["commit"], self.commit1)
         self.assertNotIn("Segunda versão", (self.project / "docs" / "aprendizados.md").read_text(encoding="utf-8"))
