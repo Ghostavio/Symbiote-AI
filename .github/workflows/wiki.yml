@@ -1,0 +1,161 @@
+name: Wiki
+
+# Espelha a pasta wiki/ no Wiki do GitHub, byte a byte. A fonte é wiki/,
+# revisada por PR e conferida pelo scripts/check-wiki.py nos testes do CI;
+# o Wiki é só a cópia publicada, e o histórico git dele guarda as versões.
+# Nunca roda em pull_request: só depois do merge na main ou à mão.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "wiki/**"
+      - ".github/workflows/wiki.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+# Uma publicação por vez. Uma nova espera a que está rodando.
+concurrency:
+  group: wiki-espelho
+  cancel-in-progress: false
+
+# O GitHub não tem permissão só para o Wiki: contents: write também escreve
+# no código do repositório. Por isso este job não roda nada do repositório:
+# nenhuma ação, nenhum script e nenhum python, e nem faz checkout. Ele usa só
+# o git e o bash escritos aqui, e lê wiki/ do commit como dado.
+jobs:
+  espelhar:
+    name: Espelhar wiki/ no Wiki
+    # Não roda num fork nem a partir de outro ramo pelo workflow_dispatch.
+    if: ${{ !github.event.repository.fork && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Buscar o commit
+        env:
+          WIKI_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          fonte="$RUNNER_TEMP/fonte"
+
+          # O token vai num cabeçalho passado pelo ambiente do git: fica fora
+          # da URL, da linha de comando, dos arquivos de configuração e do log.
+          credencial="$(printf 'x-access-token:%s' "$WIKI_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::$credencial"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $credencial"
+          export GIT_TERMINAL_PROMPT=0
+
+          # Só os objetos do commit, sem árvore de trabalho.
+          git init --quiet "$fonte"
+          git -C "$fonte" fetch --quiet --depth 1 --no-tags \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+
+      - name: Conferir e extrair as páginas
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          fonte="$RUNNER_TEMP/fonte"
+          entradas="$RUNNER_TEMP/entradas"
+          paginas="$RUNNER_TEMP/paginas"
+          lista="$RUNNER_TEMP/lista"
+          # A regra de nome do scripts/check-wiki.py: letras sem acento,
+          # números e hífen, começando por letra ou número, mais _Sidebar e
+          # _Footer, e .md no fim.
+          regra='^([A-Za-z0-9][A-Za-z0-9-]*|_Sidebar|_Footer)[.]md$'
+
+          recusar() {
+            echo "::error title=wiki/ recusada::$1 Nada foi publicado."
+            exit 1
+          }
+          # Um nome que ainda não passou pela regra aparece no log só com
+          # letras sem acento, números, ponto, hífen e sublinhado; o resto
+          # vira ?. Assim uma quebra de linha ou um :: no nome não vira
+          # comando do workflow.
+          mostrar() {
+            printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '?'
+          }
+
+          if [ "$(git -C "$fonte" cat-file -t "$GITHUB_SHA:wiki" 2> /dev/null)" != tree ]; then
+            recusar "O commit não tem a pasta wiki/."
+          fi
+          # As entradas de wiki/ direto do commit, separadas por NUL.
+          git -C "$fonte" ls-tree -z "$GITHUB_SHA:wiki" > "$entradas"
+          mkdir "$paginas"
+          : > "$lista"
+          while IFS= read -r -d '' entrada; do
+            nome="${entrada#*$'\t'}"
+            read -r modo tipo objeto <<< "${entrada%%$'\t'*}"
+            case "$modo $tipo" in
+              "100644 blob" | "100755 blob") ;;
+              "120000 blob") recusar "$(mostrar "$nome") é um link simbólico. O Wiki só recebe arquivos comuns." ;;
+              "040000 tree") recusar "$(mostrar "$nome") é uma pasta. As páginas ficam na raiz de wiki/." ;;
+              "160000 commit") recusar "$(mostrar "$nome") é um submódulo. O Wiki só recebe arquivos comuns." ;;
+              *) recusar "$(mostrar "$nome") não é um arquivo comum." ;;
+            esac
+            if ! [[ $nome =~ $regra ]]; then
+              recusar "$(mostrar "$nome") não é nome de página. Use letras sem acento, números e hífen, começando por letra ou número, e .md no fim."
+            fi
+            case "$(printf '%s' "${nome%.md}" | tr 'A-Z' 'a-z')" in
+              con | prn | aux | nul | com[1-9] | lpt[1-9])
+                recusar "$nome usa um nome que o Windows reserva." ;;
+            esac
+            # Só o conteúdo, gravado pelo nome já conferido.
+            git -C "$fonte" cat-file blob "$objeto" > "$paginas/$nome"
+            printf '%s\n' "$nome" >> "$lista"
+          done < "$entradas"
+          for pagina in Home.md _Sidebar.md _Footer.md; do
+            grep -qxF "$pagina" "$lista" || recusar "Falta $pagina em wiki/."
+          done
+          echo "Páginas conferidas: $(wc -l < "$lista" | tr -d ' ')."
+
+      - name: Publicar no Wiki
+        env:
+          WIKI_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          paginas="$RUNNER_TEMP/paginas"
+          lista="$RUNNER_TEMP/lista"
+          copia="$RUNNER_TEMP/wiki"
+          endereco="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.wiki.git"
+
+          # O token vai num cabeçalho passado pelo ambiente do git: fica fora
+          # da URL, da linha de comando, dos arquivos de configuração e do log.
+          credencial="$(printf 'x-access-token:%s' "$WIKI_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::$credencial"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $credencial"
+          export GIT_TERMINAL_PROMPT=0
+
+          if ! git ls-remote --quiet "$endereco" > /dev/null; then
+            echo "::error title=Wiki não encontrado::Não consegui ler $endereco. Se o Wiki ainda não tem nenhuma página, crie a primeira página pela aba Wiki do repositório e rode este workflow de novo (aba Actions, workflow Wiki, Run workflow). Confira também se o Wiki está ligado em Settings, Features."
+            exit 1
+          fi
+          git clone --quiet "$endereco" "$copia"
+
+          # É espelho: o que saiu de wiki/ sai do Wiki. Entram as páginas
+          # conferidas, uma a uma, pelo nome.
+          find "$copia" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
+          while IFS= read -r nome; do
+            cat -- "$paginas/$nome" > "$copia/$nome"
+          done < "$lista"
+
+          git -C "$copia" add --all
+          if git -C "$copia" diff --cached --quiet; then
+            echo "O Wiki já está igual a wiki/ do commit $GITHUB_SHA. Nada a publicar."
+            exit 0
+          fi
+          git -C "$copia" \
+            -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet --no-verify -m "Espelha wiki/ do commit $GITHUB_SHA"
+          if ! git -C "$copia" push --quiet origin HEAD; then
+            echo "::error title=Push recusado::O Wiki recusou o push. Confira se o job tem contents: write e se o Wiki mudou enquanto o workflow rodava; nesse caso, rode o workflow de novo."
+            exit 1
+          fi
+          echo "Wiki atualizado a partir de wiki/ do commit $GITHUB_SHA."

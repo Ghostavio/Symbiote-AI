@@ -1,13 +1,17 @@
 """Testes do Wiki: o conferidor scripts/check-wiki.py e o workflow .github/workflows/wiki.yml."""
 
+import base64
 import contextlib
 import importlib.util
 import io
 import os
 from pathlib import Path
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -346,6 +350,277 @@ class KitWikiTests(TestCase):
         for rel in [*rels, "scripts/check-wiki.py", ".github/workflows/wiki.yml"]:
             with self.subTest(rel=rel):
                 self.assertEqual(installer.classes_of(rel, manifest), ["kit_only"])
+
+
+# O workflow: o texto do YAML e os passos, rodados em bash contra um GitHub de mentira.
+
+TOKEN_EXPRESSION = "${{ secrets.GITHUB_TOKEN }}"
+TOKEN = "token-de-mentira"
+SERVER = "https://github.exemplo.invalid"
+GUARD = "${{ !github.event.repository.fork && github.ref == 'refs/heads/main' }}"
+STEPS = ["Buscar o commit", "Conferir e extrair as páginas", "Publicar no Wiki"]
+GIT = shutil.which("git")
+BASH = shutil.which("bash")
+# Os repositórios de mentira não leem a configuração global nem a do sistema.
+ISOLATED_GIT = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+
+
+def workflow_steps(text):
+    """Os passos do único job, em ordem: nome, variáveis do env: e o bloco run: |, sem a indentação do YAML."""
+    steps = []
+    for block in re.split(r"(?m)^      - name: ", text)[1:]:
+        name, _, body = block.partition("\n")
+        head, _, run = body.partition("        run: |\n")
+        env = dict(re.findall(r"(?m)^          ([A-Z_]+): (.+)$", head))
+        steps.append({"name": name, "env": env, "run": textwrap.dedent(run)})
+    return steps
+
+
+def block(text, key, indent):
+    """As linhas de um mapa do YAML, como on: ou permissions:, até a próxima chave do mesmo nível."""
+    match = re.search(rf"(?m)^{' ' * indent}{key}:\n((?:{' ' * (indent + 2)}.*\n|\n)*)", text)
+    return match.group(1) if match else None
+
+
+class WorkflowTests(unittest.TestCase):
+    def setUp(self):
+        self.text = WORKFLOW_PATH.read_text(encoding="utf-8")
+        self.steps = workflow_steps(self.text)
+
+    def test_triggers_never_include_pull_request(self):
+        triggers = block(self.text, "on", 0)
+        self.assertEqual(re.findall(r"(?m)^  (\S+):", triggers), ["push", "workflow_dispatch"])
+        self.assertIn("    branches: [main]\n", triggers)
+        self.assertEqual(re.findall(r'(?m)^      - "(.+)"$', triggers), ["wiki/**", ".github/workflows/wiki.yml"])
+        self.assertNotIn("pull_request", triggers)
+
+    def test_permissions_guard_concurrency_and_a_single_job(self):
+        self.assertRegex(self.text, r"(?m)^permissions: \{\}$")
+        jobs = block(self.text, "jobs", 0)
+        self.assertEqual(re.findall(r"(?m)^  (\S+):$", jobs), ["espelhar"])
+        self.assertEqual(block(jobs, "permissions", 4).strip(), "contents: write")
+        self.assertEqual(len(re.findall(r"(?m)^\s*permissions:", self.text)), 2)
+        self.assertIn(f"    if: {GUARD}\n", jobs)
+        self.assertIn("    runs-on: ubuntu-latest\n", jobs)
+        self.assertIn("    timeout-minutes: 10\n", jobs)
+        concurrency = block(self.text, "concurrency", 0)
+        self.assertRegex(concurrency, r"(?m)^  group: [a-z-]+$")
+        self.assertIn("  cancel-in-progress: false\n", concurrency)
+        self.assertEqual([step["name"] for step in self.steps], STEPS)
+
+    def test_no_action_no_python_and_nothing_from_the_repository_runs(self):
+        self.assertNotRegex(self.text, r"(?m)^\s*(-\s+)?uses:")
+        self.assertEqual(set(re.findall(r"(?m)^\s*run:(.*)$", self.text)), {" |"})
+        for step in self.steps:
+            with self.subTest(step=step["name"]):
+                self.assertTrue(step["run"].startswith("set -euo pipefail\n"))
+                self.assertNotIn("python", step["run"].lower())
+                self.assertNotIn("checkout", step["run"])
+                self.assertNotIn("${{", step["run"])
+                # O commit buscado só é lido pelo git, como dado.
+                for line in step["run"].splitlines():
+                    if "$fonte" in line and not line.strip().startswith("fonte="):
+                        self.assertRegex(line.strip(), r'^(if \[ "\$\()?git (-C "\$fonte"|init --quiet "\$fonte")')
+
+    def test_the_token_goes_only_to_the_steps_that_talk_to_github(self):
+        self.assertEqual({step["name"]: step["env"] for step in self.steps}, {
+            "Buscar o commit": {"WIKI_TOKEN": TOKEN_EXPRESSION},
+            "Conferir e extrair as páginas": {},
+            "Publicar no Wiki": {"WIKI_TOKEN": TOKEN_EXPRESSION},
+        })
+        self.assertEqual(self.text.count(TOKEN_EXPRESSION), 2)
+        # Nenhum env: no workflow nem no job, que levaria o token a todos os passos.
+        self.assertEqual(set(re.findall(r"(?m)^( *)env:$", self.text)), {" " * 8})
+        self.assertNotRegex(self.text, r"https://[^\s\"']*@")
+        for step in (self.steps[0], self.steps[2]):
+            self.assertIn("extraheader", step["run"])
+            self.assertIn("::add-mask::", step["run"])
+
+
+SPECIAL_FILES = {"Home.md": "# Início\n", "_Sidebar.md": "- Início\n", "_Footer.md": "Rodapé.\n"}
+
+
+@unittest.skipIf(GIT is None or BASH is None, "git ou bash indisponível")
+class JobTests(unittest.TestCase):
+    """Roda os passos do workflow contra um GitHub de mentira.
+
+    O repositório e o Wiki são repositórios git locais, e o git troca o
+    endereço do servidor de mentira por eles (url.insteadOf).
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name)
+        server = base / "servidor"
+        self.repo = server / "dono" / "projeto.git"
+        self.wiki_repo = server / "dono" / "projeto.wiki.git"
+        self.runner = base / "runner"
+        self.bin = base / "bin"
+        self.source = base / "fonte-local"
+        # Um python3 que falha se for chamado.
+        write(self.bin, "python3", "#!/bin/sh\necho 'python3 rodou' >&2\nexit 97\n").chmod(0o755)
+        self.gitconfig = write(base, "gitconfig", f'[url "{server.as_uri()}/"]\n\tinsteadOf = {SERVER}/\n')
+        self.steps = workflow_steps(WORKFLOW_PATH.read_text(encoding="utf-8"))
+        self.git("init", "-q", "--bare", str(self.repo))
+        self.git("-c", "init.defaultBranch=main", "init", "-q", str(self.source))
+
+    def git(self, *args, cwd=None, text=True):
+        env = {**os.environ, **ISOLATED_GIT}
+        return subprocess.run([GIT, *args], cwd=cwd, env=env, capture_output=True, text=text, check=True).stdout
+
+    def push_source(self, pages=None, prepare=None):
+        """Troca o conteúdo do kit de mentira, faz o commit, publica na main do servidor e devolve o commit."""
+        for path in self.source.iterdir():
+            if path.name != ".git":
+                shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
+        write(self.source, "README.md", "# Fora do Wiki\n")
+        for name, content in {**SPECIAL_FILES, **(pages or {})}.items():
+            if content is not None:
+                write(self.source / "wiki", name, content)
+        if prepare:
+            prepare(self.source / "wiki")
+        self.git("add", "-A", cwd=self.source)
+        self.git("-c", "user.name=Teste", "-c", "user.email=teste@exemplo.invalid", "-c", "commit.gpgsign=false",
+                 "commit", "-q", "--allow-empty", "-m", "fonte", cwd=self.source)
+        self.git("push", "-q", str(self.repo), "HEAD:refs/heads/main", cwd=self.source)
+        return self.git("rev-parse", "HEAD", cwd=self.source).strip()
+
+    def seed_wiki(self):
+        seed = Path(self.tmp.name) / "semente"
+        self.git("-c", "init.defaultBranch=master", "init", "-q", str(seed))
+        write(seed, "Home.md", "Primeira página, criada pela aba Wiki.\n")
+        write(seed, "Antiga.md", "Página que saiu da fonte.\n")
+        self.git("add", "-A", cwd=seed)
+        self.git("-c", "user.name=Teste", "-c", "user.email=teste@exemplo.invalid", "-c", "commit.gpgsign=false",
+                 "commit", "-q", "-m", "primeira", cwd=seed)
+        self.git("init", "-q", "--bare", str(self.wiki_repo))
+        self.git("push", "-q", str(self.wiki_repo), "master", cwd=seed)
+
+    def wiki_git(self, *args, text=True):
+        return self.git("--git-dir", str(self.wiki_repo), *args, text=text)
+
+    def run_job(self, sha):
+        """Roda os passos em ordem numa máquina nova, como o runner, e para no primeiro que falha."""
+        shutil.rmtree(self.runner, ignore_errors=True)
+        (self.runner / "home").mkdir(parents=True)
+        env = {
+            "PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}",
+            "HOME": str(self.runner / "home"),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            # O git troca o endereço do GitHub de mentira pelas pastas locais.
+            "GIT_CONFIG_GLOBAL": str(self.gitconfig),
+            "GITHUB_SERVER_URL": SERVER,
+            "GITHUB_REPOSITORY": "dono/projeto",
+            "GITHUB_SHA": sha,
+            "RUNNER_TEMP": str(self.runner),
+        }
+        output = ""
+        for step in self.steps:
+            step_env = {**env, **{key: value.replace(TOKEN_EXPRESSION, TOKEN) for key, value in step["env"].items()}}
+            result = subprocess.run([BASH, "-c", step["run"]], env=step_env, cwd=self.tmp.name, capture_output=True,
+                                    encoding="utf-8", errors="replace", timeout=120)
+            output += result.stdout + result.stderr
+            if result.returncode != 0:
+                return result.returncode, output
+        return 0, output
+
+    def published(self):
+        return sorted(self.wiki_git("ls-tree", "-z", "--name-only", "master").split("\0")[:-1])
+
+    def assert_no_token(self, output):
+        credential = base64.b64encode(f"x-access-token:{TOKEN}".encode()).decode()
+        # O runner consome a linha ::add-mask:: e esconde o valor dali em diante; ela não vai para o log.
+        lines = output.splitlines()
+        self.assertLessEqual({line for line in lines if line.startswith("::add-mask::")}, {f"::add-mask::{credential}"})
+        output = "\n".join(line for line in lines if not line.startswith("::add-mask::"))
+        self.assertNotIn(TOKEN, output)
+        self.assertNotIn(credential, output)
+        for path in self.runner.rglob("*"):
+            if path.is_file() and not path.is_symlink():
+                data = path.read_bytes()
+                self.assertNotIn(TOKEN.encode(), data, path)
+                self.assertNotIn(credential.encode(), data, path)
+
+    def test_the_mirror_is_byte_by_byte_and_a_removed_page_leaves_the_wiki(self):
+        self.seed_wiki()
+        # As páginas do kit e uma com CRLF, acento e sem quebra no fim, e uma executável.
+        pages = {path.name: path.read_bytes() for path in (REPO_ROOT / "wiki").iterdir()}
+        pages["Crua.md"] = "# Página\r\ncom acento e sem quebra no fim".encode("utf-8")
+        sha = self.push_source(pages, prepare=lambda wiki: (wiki / "Crua.md").chmod(0o755))
+        code, output = self.run_job(sha)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.published(), sorted(pages))
+        for name, data in pages.items():
+            with self.subTest(page=name):
+                self.assertEqual(self.wiki_git("show", f"master:{name}", text=False), data)
+        modes = {line.split()[0] for line in self.wiki_git("ls-tree", "master").splitlines()}
+        self.assertEqual(modes, {"100644"})
+        self.assertEqual(self.wiki_git("log", "-1", "--format=%s", "master").strip(), f"Espelha wiki/ do commit {sha}")
+        self.assertEqual(self.wiki_git("log", "-1", "--format=%an <%ae>", "master").strip(),
+                         "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>")
+        self.assert_no_token(output)
+
+        del pages["Crua.md"]
+        code, output = self.run_job(self.push_source(pages))
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.published(), sorted(pages))
+
+    def test_a_second_run_of_the_same_commit_commits_nothing(self):
+        self.seed_wiki()
+        sha = self.push_source()
+        self.assertEqual(self.run_job(sha)[0], 0)
+        before = self.wiki_git("log", "--format=%H", "master")
+        code, output = self.run_job(sha)
+        self.assertEqual(code, 0, output)
+        self.assertIn("Nada a publicar", output)
+        self.assertEqual(self.wiki_git("log", "--format=%H", "master"), before)
+        self.assert_no_token(output)
+
+    def test_a_missing_wiki_fails_and_says_to_create_the_first_page(self):
+        code, output = self.run_job(self.push_source())
+        self.assertEqual(code, 1, output)
+        self.assertIn("::error title=Wiki não encontrado::", output)
+        self.assertIn("crie a primeira página pela aba Wiki", output)
+        self.assert_no_token(output)
+
+    def test_refusals_publish_nothing(self):
+        def submodule(wiki):
+            # Um repositório dentro de wiki/: o git add o grava como submódulo (modo 160000).
+            self.git("-c", "init.defaultBranch=main", "init", "-q", str(wiki / "Modulo"))
+            self.git("-c", "user.name=Teste", "-c", "user.email=teste@exemplo.invalid", "-c", "commit.gpgsign=false",
+                     "commit", "-q", "--allow-empty", "-m", "interno", cwd=wiki / "Modulo")
+
+        cases = {
+            "link simbólico": (None, lambda wiki: os.symlink("Home.md", wiki / "Link.md"), "Link.md é um link simbólico"),
+            "subpasta": ({"sub/Pagina.md": "x\n"}, None, "sub é uma pasta"),
+            "submódulo": (None, submodule, "Modulo é um submódulo"),
+            "espaço": ({"Com espaço.md": "x\n"}, None, "Com?espa??o.md não é nome de página"),
+            "acento": ({"Configuração.md": "x\n"}, None, "não é nome de página"),
+            "extensão": ({"Pagina.txt": "x\n"}, None, "Pagina.txt não é nome de página"),
+            "dois pontos": ({"a::b.md": "x\n"}, None, "a??b.md não é nome de página"),
+            "Windows": ({"CON.md": "x\n"}, None, "CON.md usa um nome que o Windows reserva"),
+            "quebra de linha": ({"Pagina\n::error title=injetado::sim.md": "x\n"}, None, "Pagina???error"),
+            "oculto": ({".oculto.md": "x\n"}, None, ".oculto.md não é nome de página"),
+            "oculto sem .md": ({".nojekyll": ""}, None, ".nojekyll não é nome de página"),
+            "falta Home.md": ({"Home.md": None}, None, "Falta Home.md em wiki/."),
+            "falta _Footer.md": ({"_Footer.md": None}, None, "Falta _Footer.md em wiki/."),
+            "sem wiki/": (dict.fromkeys(SPECIAL_FILES), None, "O commit não tem a pasta wiki/."),
+        }
+        self.seed_wiki()
+        before = self.wiki_git("log", "--format=%H", "master")
+        for label, (pages, prepare, message) in cases.items():
+            with self.subTest(case=label):
+                code, output = self.run_job(self.push_source(pages, prepare))
+                self.assertEqual(code, 1, output)
+                self.assertIn("::error title=wiki/ recusada::", output)
+                self.assertIn(f"{message}", output)
+                self.assertIn("Nada foi publicado.", output)
+                self.assertNotIn("\n::error title=injetado", output)
+                # Nem o Wiki foi clonado: a conferência vem antes.
+                self.assertFalse((self.runner / "wiki").exists())
+                self.assertEqual(self.wiki_git("log", "--format=%H", "master"), before)
+                self.assert_no_token(output)
 
 
 if __name__ == "__main__":
