@@ -9,7 +9,7 @@ Cada página é um arquivo da pasta [`wiki/`](https://github.com/Ghostavio/Symbi
 1. Edite o arquivo da página em [`wiki/`](https://github.com/Ghostavio/Symbiote-AI/tree/main/wiki) e abra um PR, como em qualquer mudança do kit. O [guia de contribuição](https://github.com/Ghostavio/Symbiote-AI/blob/main/CONTRIBUTING.md#wiki) explica o caminho.
 2. Nos links, use o endereço completo. Para outra página, `https://github.com/Ghostavio/Symbiote-AI/wiki/Escolher-o-fluxo`. Para um arquivo do kit, `https://github.com/Ghostavio/Symbiote-AI/blob/main/processes/start-workflow.md`. Para uma pasta, troque `blob` por `tree`. O arquivo vem para o Wiki como está, e um link relativo não funcionaria aqui.
 3. Uma página nova entra na barra lateral, em `_Sidebar.md`, e na lista abaixo.
-4. Antes do PR, rode os testes do kit. Eles conferem os nomes das páginas, a barra lateral e cada endereço do repositório, e reprovam link relativo, até dentro de bloco de código.
+4. Antes do PR, rode os testes do kit. Eles conferem os nomes das páginas, a barra lateral e os endereços `https://github.com/Ghostavio/Symbiote-AI/` de página, arquivo ou pasta, e reprovam link relativo, até dentro de bloco de código.
 
 ## Páginas
 
