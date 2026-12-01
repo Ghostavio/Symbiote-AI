@@ -32,6 +32,7 @@ class TokenUsageDocsTests(unittest.TestCase):
                 "templates/spec-template.md",
                 "processes/integrar.md",
                 "processes/start-workflow.md",
+                "processes/spec-builder.md",
             )
         )
         for source in sources:
@@ -52,6 +53,8 @@ class TokenUsageDocsTests(unittest.TestCase):
         self.assertIn("A ausência desta seção equivale a desativado", reference)
         self.assertIn("Não estime.", workflow)
         self.assertIn("`não medido (subtotal conhecido: N)`", workflow)
+        self.assertIn("Se o acumulado diminuir, trate o intervalo como `não medido`.", workflow)
+        self.assertIn("\n**Solicitação de consumo.** Em toda delegação", workflow)
 
     def test_codex_baseline_covers_resumed_and_forked_threads(self):
         matrix = MATRIX.read_text(encoding="utf-8")
@@ -60,13 +63,28 @@ class TokenUsageDocsTests(unittest.TestCase):
             with self.subTest(concept=concept):
                 self.assertIn(concept, row)
 
+    def test_claude_code_baseline_covers_derived_sessions_and_rounded_values(self):
+        matrix = MATRIX.read_text(encoding="utf-8")
+        row = next(line for line in matrix.splitlines() if line.startswith("| Claude Code | Com OpenTelemetry"))
+        for concept in ("`resume`", "`fork`", "acumulado", "`/clear`", "Valores abreviados, como `1.2k`, ficam como `não medido`."):
+            with self.subTest(concept=concept):
+                self.assertIn(concept, row)
+
     def test_report_example_counts_the_known_delta_once(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         rows = [line for line in workflow.splitlines() if line.startswith("| ABC-12 |")]
+        self.assertTrue(rows)
         deltas = []
         for row in rows:
-            first, last = re.search(r"([0-9.]+) → ([0-9.]+)", row).groups()
-            deltas.append(int(last.replace(".", "")) - int(first.replace(".", "")))
+            cells = [cell.strip() for cell in row.strip("|").split("|")]
+            source, tokens = cells[3], cells[5]
+            first, last = re.search(r"([0-9.]+) → ([0-9.]+)", source).groups()
+            delta = int(last.replace(".", "")) - int(first.replace(".", ""))
+            recorded = re.fullmatch(r"([0-9.]+)|não medido \(subtotal conhecido: ([0-9.]+)\)", tokens)
+            with self.subTest(row=row):
+                self.assertIsNotNone(recorded, tokens)
+                self.assertEqual(delta, int((recorded[1] or recorded[2]).replace(".", "")))
+            deltas.append(delta)
         subtotal = sum(deltas)
         self.assertIn(f"subtotal conhecido: {subtotal:,}".replace(",", "."), workflow.split("Nesse exemplo,", 1)[1])
 

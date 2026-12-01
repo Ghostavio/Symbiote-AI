@@ -60,7 +60,7 @@ Por padrão, o agente pede confirmação antes de commit, push, PR e lançamento
 
 ## Quanto custa em tokens
 
-Escrever spec, design e plano, e revisar e testar cada fase, gasta bem mais tokens do que pedir o código direto. O kit pode registrar, se você habilitar, os tokens que a ferramenta informa por fase e por tarefa. Quando não houver um número atribuível à tarefa, o registro fica como `não medido`. Em sessões interativas do Claude Code sem telemetria, o consumo tende a ficar como `não medido`. Veja [como habilitar e registrar](docs/workflow.md#74-registro-de-tokens).
+Escrever spec, design e plano, e revisar e testar cada fase, gasta bem mais tokens do que pedir o código direto. O kit pode registrar, se você habilitar, os tokens que a ferramenta informa por fase e por tarefa. Quando não houver um número atribuível à tarefa, o registro fica como `não medido`, o que é comum em sessões interativas do Claude Code sem telemetria. Veja [como habilitar e registrar](docs/workflow.md#74-registro-de-tokens).
 
 Para dosar o gasto:
 
