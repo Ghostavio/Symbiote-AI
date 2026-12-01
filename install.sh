@@ -96,7 +96,7 @@ instalar() {
   case $base in /*) ;; *) base=$PWD/$base ;; esac
   # Nas mensagens, sai o que vai do // até a última arroba antes de uma barra:
   # o usuário de um ssh://usuario@host e uma senha com ? ou # crus, que a
-  # recusa acima não vê.
+  # recusa acima não vê. Uma senha com uma barra crua escapa das duas.
   mostra=$(printf '%s\n' "$repo" | LC_ALL=C sed 's|//[^/]*@|//|')
   kit=$base/kit
 
