@@ -123,9 +123,15 @@ instalar() {
 
   [ "$#" -gt 0 ] || set -- .
   # O comando de aplicar começa com um cd para a pasta atual: colado em outra
-  # pasta, o caminho do projeto, como o ".", continua valendo o mesmo. O
-  # --aplicar vai logo depois do instalador, antes de um -- que a pessoa passe.
-  comando="cd -- $(aspas "$PWD") && python3 -I -B -- $(aspas "$instalador") --aplicar"
+  # pasta, o caminho do projeto, como o ".", continua valendo o mesmo. Depois,
+  # volta o clone ao commit deste plano: colado após um plano de outra versão,
+  # ele aplica esta, ou para com a causa dita pelo git. Ele roda no shell de
+  # quem cola, sem o unset acima: o --git-dir e o --work-tree valem acima do
+  # GIT_DIR e do GIT_WORK_TREE, sem busca por um .git, e o env -u tira as outras
+  # três. O --aplicar vai logo depois do instalador, antes de um -- da pessoa.
+  comando="cd -- $(aspas "$PWD") && env -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY"
+  comando="$comando git --git-dir=$(aspas "$kit/.git") --work-tree=$(aspas "$kit")"
+  comando="$comando checkout --quiet --detach $(aspas "$commit") && python3 -I -B -- $(aspas "$instalador") --aplicar"
   dica=sim pedido="para aplicar o plano, rode:"
   for arg in "$@"; do
     # O argparse aceita a opção abreviada, como --apl ou --he.

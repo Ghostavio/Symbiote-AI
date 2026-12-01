@@ -173,11 +173,11 @@ class InstallShRunTest(unittest.TestCase):
             cwd=cwd or self.tmp,
         )
 
-    def paste(self, result, cwd):
+    def paste(self, result, cwd, extra=None):
         """Cola numa pasta, com sh, o comando de aplicar que o script mostrou."""
         self.assertIn("rode:\n  ", result.stderr)
         command = result.stderr.split("rode:\n  ", 1)[1].rstrip("\n")
-        env = {"PATH": os.environ.get("PATH", ""), "HOME": str(self.home), **ISOLATED_GIT}
+        env = {"PATH": os.environ.get("PATH", ""), "HOME": str(self.home), **ISOLATED_GIT, **(extra or {})}
         return subprocess.run([SH, "-c", command], capture_output=True, text=True, env=env, cwd=cwd)
 
     def clone_kit(self, target):
@@ -259,6 +259,42 @@ class InstallShRunTest(unittest.TestCase):
         self.assertIn("o --aplicar também não grava nada", result.stdout)
         self.assertIn("symbiote-ai: se o plano pede o --aplicar, rode:\n  ", result.stderr)
         self.assertNotIn("para aplicar o plano", result.stderr)
+
+    def test_an_old_apply_command_applies_the_commit_of_its_plan(self):
+        # O roteiro da revisão: o plano com a trava, outro plano com outra versão no mesmo clone e o
+        # comando do primeiro colado depois. As variáveis do git do shell de quem cola apontam para
+        # outro clone, que fica como estava.
+        first = self.run_sh(str(self.project), extra={"SYMBIOTE_AI_COMMIT": self.commit1})
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(self.run_sh(str(self.project), version="v9.9.10").returncode, 0)
+        other = self.tmp / "fora"
+        self.clone_kit(other)
+        values = (other / ".git", other, other / ".git" / "index", other / ".git", other / ".git" / "objects")
+        applied = self.paste(first, self.home, extra=dict(zip(GIT_REDIRECT_VARS, map(str, values))))
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        record = json.loads((self.project / RECORD).read_text(encoding="utf-8"))
+        self.assertEqual(record["kit"]["commit"], self.commit1)
+        self.assertNotIn("Segunda versão", (self.project / "docs" / "aprendizados.md").read_text(encoding="utf-8"))
+        self.assertEqual(git(other, "symbolic-ref", "HEAD"), "refs/heads/main")
+        self.assertEqual(git(other, "status", "--porcelain"), "")
+
+    def test_an_old_apply_command_stops_with_the_cause_when_the_kit_cannot_go_back(self):
+        # Uma mudança local que o checkout sobrescreveria, ou o kit apagado: o git diz a causa, e o
+        # instalador não roda. O kit apagado e clonado de novo tem o commit do plano e serve.
+        first = self.run_sh(str(self.project))
+        self.assertEqual(self.run_sh(str(self.project), version="v9.9.10").returncode, 0)
+        (self.kit / "docs" / "aprendizados.md").write_text("mexido\n", encoding="utf-8")
+        for cause in ("docs/aprendizados.md", str(self.kit / ".git")):
+            with self.subTest(cause=cause):
+                applied = self.paste(first, self.home)
+                self.assertNotEqual(applied.returncode, 0)
+                self.assertIn(cause, applied.stderr)
+                self.assertEqual(list(self.project.iterdir()), [])
+            shutil.rmtree(self.kit, ignore_errors=True)
+        self.clone_kit(self.kit)
+        self.assertEqual(self.paste(first, self.home).returncode, 0)
+        record = json.loads((self.project / RECORD).read_text(encoding="utf-8"))
+        self.assertEqual(record["kit"]["commit"], self.commit1)
 
     def test_passes_on_the_exit_code_of_the_installer(self):
         result = self.run_sh(str(self.tmp / "nao-existe"))
