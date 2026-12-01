@@ -326,7 +326,8 @@ class InstallShRunTest(unittest.TestCase):
     def test_messages_hide_the_user_and_password_of_the_address(self):
         # A porta local recusa a conexão: o teste não sai da máquina. Uma arroba crua na senha o git
         # recusa, e a mensagem dele mostra parte da senha; as do script, até a última arroba, não.
-        for secret in ("SEGREDO123", "SEG@REDO123"):
+        # Com a arroba como %40, como o README manda, a senha não aparece em mensagem nenhuma.
+        for secret in ("SEGREDO123", "SEG@REDO123", "SEG%40REDO123"):
             with self.subTest(secret=secret):
                 address = f"https://usuario:{secret}@127.0.0.1:9/kit.git"
                 result = self.run_sh(str(self.project), extra={"SYMBIOTE_AI_REPO": address, "GIT_TERMINAL_PROMPT": "0"})
