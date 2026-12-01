@@ -83,8 +83,10 @@ class InstallShTextTest(unittest.TestCase):
                     self.assertNotRegex(line, rf"\b{word}\b")
 
     def test_no_bashisms(self):
+        # A substituição do bash, ${nome/a/b} ou ${nome//a/b}, tem a barra logo depois do nome. O corte
+        # de prefixo do sh, como ${nome#*://}, não.
         for line in self.code_lines():
-            for pattern in (r"\[\[", r"\bpipefail\b", r"^\s*local\s", r"^\s*function\s", r"\$'", r"\$\{[^}]*//"):
+            for pattern in (r"\[\[", r"\bpipefail\b", r"^\s*local\s", r"^\s*function\s", r"\$'", r"\$\{\w+/"):
                 with self.subTest(pattern=pattern, line=line):
                     self.assertNotRegex(line, pattern)
 
