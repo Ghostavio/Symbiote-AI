@@ -99,7 +99,7 @@ O `install.sh` fica na raiz do repositório do kit e não é copiado para o proj
 
 ### Uso
 
-Troque `vX.Y.Z` por uma versão lançada do kit, como as do CHANGELOG. O endereço aponta sempre para uma tag, nunca para um ramo, para o código que roda não mudar sem aviso.
+Troque `vX.Y.Z` por uma versão lançada do kit, a partir da que trouxe o `install.sh` (veja o CHANGELOG). As tags até a v0.4.0 não têm o script: com elas, o endereço não existe e o `curl -f` para sem rodar nada. O endereço aponta sempre para uma tag, nunca para um ramo, para o código que roda não mudar sem aviso.
 
 ```bash
 # Plano: deixa o kit na máquina e mostra o que faria, sem gravar nada no projeto
@@ -131,7 +131,7 @@ O script não usa sudo, não mexe no PATH nem no perfil do shell e só grava na 
 | `SYMBIOTE_AI_HOME` | `${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai` | a pasta base; o kit fica em `kit/`, dentro dela. Um `XDG_DATA_HOME` relativo é ignorado, e sem `HOME` esta variável é obrigatória |
 | `SYMBIOTE_AI_REPO` | `https://github.com/Ghostavio/Symbiote-AI.git` | outro endereço, como um espelho ou um fork |
 
-A variável vai antes do `sh`, que é quem roda o script: `curl -fsSL <endereço> | SYMBIOTE_AI_COMMIT=<commit> sh -s -- /caminho/do/projeto`. O commit de uma tag aparece com `git ls-remote https://github.com/Ghostavio/Symbiote-AI.git 'refs/tags/vX.Y.Z^{}'`. A trava confere o commit da tag que o script põe no lugar, e não o próprio `install.sh` que o curl baixou: para conferir o script também, use a forma em dois passos e leia-o antes de rodar. A trava também não protege de quem já grava na pasta do kit, que é confiada como o resto da sua conta. A configuração e os ganchos do `.git` do clone, como um `core.fsmonitor`, um gancho `post-checkout` ou um arquivo marcado com `git update-index --assume-unchanged`, valem como o git manda, antes ou depois da trava. Quem consegue gravar ali já consegue rodar código como você.
+A variável vai antes do `sh`, que é quem roda o script: `curl -fsSL <endereço> | SYMBIOTE_AI_COMMIT=<commit> sh -s -- /caminho/do/projeto`. O commit de uma tag aparece com `git ls-remote https://github.com/Ghostavio/Symbiote-AI.git 'refs/tags/vX.Y.Z' 'refs/tags/vX.Y.Z^{}'`: numa tag anotada, é o da linha que termina em `^{}`; numa tag leve, o da única linha. A trava confere o commit da tag que o script põe no lugar, e não o próprio `install.sh` que o curl baixou: para conferir o script também, use a forma em dois passos e leia-o antes de rodar. A trava também não protege de quem já grava na pasta do kit, que é confiada como o resto da sua conta. A configuração e os ganchos do `.git` do clone, como um `core.fsmonitor`, um gancho `post-checkout` ou um arquivo marcado com `git update-index --assume-unchanged`, valem como o git manda, antes ou depois da trava. Quem consegue gravar ali já consegue rodar código como você.
 
 ### Onde o kit fica e como atualizar
 
