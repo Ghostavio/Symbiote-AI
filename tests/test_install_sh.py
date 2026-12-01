@@ -232,11 +232,15 @@ class InstallShRunTest(unittest.TestCase):
         result = self.run_sh(str(self.project), version="v9.9.10", extra={"GIT_DIR": str(other / ".git")})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit2)
-        self.base = other / "dados"
-        (self.base / "kit" / ".git").mkdir(parents=True)
-        self.assert_refused(self.run_sh(str(self.project)), "origin")
-        self.assertEqual(git(other, "symbolic-ref", "HEAD"), "refs/heads/main")
-        self.assertEqual(git(other, "status", "--porcelain"), "")
+        # Base dentro do outro clone, com um kit/.git que o git não reconhece. O limite é uma lista
+        # separada por dois-pontos, que partiria a base "a:b": ela é recusada.
+        for base, word in ((other / "dados", "origin"), (other / "a:b", "dois-pontos")):
+            with self.subTest(base=base.name):
+                (base / "kit" / ".git").mkdir(parents=True)
+                result = self.run_sh(str(self.project), base=False, extra={"SYMBIOTE_AI_HOME": str(base)})
+                self.assert_refused(result, word)
+                self.assertEqual(git(other, "symbolic-ref", "HEAD"), "refs/heads/main")
+                self.assertEqual(git(other, "status", "--porcelain"), "")
 
     def test_second_run_reuses_the_clone_and_switches_version(self):
         # Com o endereço relativo, a origin gravada pelo git ainda casa na segunda vez, mesmo

@@ -15,8 +15,8 @@
 # Variáveis de ambiente:
 #   SYMBIOTE_AI_VERSION  a tag que o script instala, no formato vMAIOR.MENOR.CORREÇÃO
 #   SYMBIOTE_AI_COMMIT   o commit, com 40 dígitos hexadecimais, que a tag precisa ter
-#   SYMBIOTE_AI_HOME     a pasta base; o kit fica em $SYMBIOTE_AI_HOME/kit
-#                        (padrão: ${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai,
+#   SYMBIOTE_AI_HOME     a pasta base, sem dois-pontos; o kit fica em kit/, dentro
+#                        dela (padrão: ${XDG_DATA_HOME:-$HOME/.local/share}/symbiote-ai,
 #                        sem um XDG_DATA_HOME relativo; sem HOME, ela é obrigatória)
 #   SYMBIOTE_AI_REPO     o endereço do repositório, para um espelho ou um fork
 #
@@ -83,8 +83,10 @@ instalar() {
   kit=$base/kit
 
   # O git não sai da pasta do kit: nada de variável que aponte para outro
-  # repositório, nem de busca por um .git acima da pasta base.
+  # repositório, nem de busca por um .git acima da pasta base. O limite da
+  # busca é uma lista separada por dois-pontos, que partiria uma base com eles.
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
+  case $base in *:*) recusa "a pasta base $base tem dois-pontos. Escolha outra com SYMBIOTE_AI_HOME." ;; esac
   GIT_CEILING_DIRECTORIES=$base
   export GIT_CEILING_DIRECTORIES
 
