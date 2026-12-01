@@ -213,6 +213,8 @@ class InstallShRunTest(unittest.TestCase):
         for word in (default_version(), self.commit1, str(kit)):
             self.assertIn(word, result.stderr)
         self.assertIn(f"'{kit / 'scripts' / 'install-kit.py'}' --aplicar '{self.project}'\n", result.stderr)
+        self.assertIn("symbiote-ai: para aplicar o plano, rode:\n  cd -- ", result.stderr)
+        self.assertNotIn("se o plano pede", result.stderr)
 
     def test_a_cut_download_runs_nothing(self):
         # Cortes em cada fim de linha e em cada caractere do fim do arquivo.
@@ -238,12 +240,13 @@ class InstallShRunTest(unittest.TestCase):
     def test_shows_the_apply_command_after_a_conflict_or_a_pending_merge(self):
         # O .gitignore do projeto fica como fusão pendente (código 3), e um arquivo do kit com outro
         # conteúdo, como conflito (código 1). Nos dois, o --aplicar copia os novos e grava o registro.
-        for name, code, hint in ((".gitignore", 3, "para aplicar o plano"), ("ai-tools-matrix.md", 1, "se o plano pede")):
+        cases = ((".gitignore", 3, "para aplicar o plano"), ("ai-tools-matrix.md", 1, "se o plano pede o --aplicar"))
+        for name, code, phrase in cases:
             with self.subTest(name=name):
                 (self.project / name).write_text("do projeto\n", encoding="utf-8")
                 result = self.run_sh(str(self.project))
                 self.assertEqual(result.returncode, code, result.stderr)
-                self.assertIn(f"symbiote-ai: {hint}", result.stderr)
+                self.assertIn(f"symbiote-ai: {phrase}, rode:\n  cd -- ", result.stderr)
         self.assertEqual(self.paste(result, self.home).returncode, 1)
         self.assertTrue((self.project / RECORD).is_file())
         self.assertEqual((self.project / "ai-tools-matrix.md").read_text(encoding="utf-8"), "do projeto\n")
