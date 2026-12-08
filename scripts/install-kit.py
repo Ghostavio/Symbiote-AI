@@ -986,14 +986,27 @@ def _walk_files(root: Path) -> list[str]:
 def kit_files(kit_root: Path) -> tuple[list[str], str]:
     """Lista os arquivos do kit e diz de onde a lista veio.
 
-    Num checkout git, valem os arquivos rastreados (LISTING_GIT). Fora do git,
-    por exemplo num kit baixado em zip, a lista vem das pastas (LISTING_FOLDERS).
+    Num checkout git, valem os arquivos rastreados (LISTING_GIT); se a lista
+    falhar, o plano é recusado. Num kit fora do git, como um zip extraído,
+    a lista vem das pastas (LISTING_FOLDERS).
     O validate-kit.py usa a mesma lista para conferir a classificação.
     """
-    tracked = _git_files(Path(kit_root))
+    kit_root = Path(kit_root)
+    if not _has_git_folder(kit_root):
+        return _walk_files(kit_root), LISTING_FOLDERS
+
+    tracked = _git_files(kit_root)
     if tracked is not None:
         return tracked, LISTING_GIT
-    return _walk_files(Path(kit_root)), LISTING_FOLDERS
+    if shutil.which("git") is None:
+        raise UsageError(
+            "o kit é um checkout Git, mas o git não está no PATH. "
+            "Instale ou habilite o Git e rode o plano de novo. Nada foi gravado."
+        )
+    raise UsageError(
+        "não foi possível listar os arquivos rastreados do kit. Rode git ls-files na pasta do kit "
+        "para conferir o erro de acesso ou do índice, ou use um clone íntegro. Nada foi gravado."
+    )
 
 
 def _skipped_file(name: str, listing: str) -> bool:
@@ -2260,8 +2273,6 @@ def _section(lines: list[str], title: str, mark: str, entries: list[Entry], *, r
 def _version_line(plan: Plan) -> str:
     if plan.kit_version.commit is not None:
         return f"  Versão do kit: {plan.kit_version.label()}"
-    if plan.listing == LISTING_FOLDERS and _has_git_folder(plan.kit_root):
-        return "  Versão do kit: desconhecida (o kit tem a pasta .git, mas o git não conseguiu lê-la)"
     if plan.listing == LISTING_FOLDERS:
         return "  Versão do kit: desconhecida (o kit não é um checkout git)"
     return "  Versão do kit: desconhecida (o kit ainda não tem commit, ou o git não respondeu)"
