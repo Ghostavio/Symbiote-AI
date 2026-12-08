@@ -40,6 +40,8 @@ When the user requests one of these by name, open the corresponding canonical an
 | `setup-jira`              | [processes/setup-jira.md](../processes/setup-jira.md)         | Configurar MCP do Jira (Atlassian) — alternativa ao `setup-azure-mcp`                    |
 | `setup-linear`            | [processes/setup-linear.md](../processes/setup-linear.md)     | Configurar MCP oficial do Linear (OAuth) e API — alternativa para times no Linear       |
 | `setup-github-projects`   | [processes/setup-github-projects.md](../processes/setup-github-projects.md) | Configurar GitHub Projects v2 e GitHub Issues via `gh`/GraphQL, separando issue e board |
+| `setup-bitbucket-mcp`     | [processes/setup-bitbucket-mcp.md](../processes/setup-bitbucket-mcp.md) | Configurar Bitbucket Cloud (Git, PRs e Pipelines) via Atlassian Rovo MCP ou REST        |
+| `setup-gitlab-mcp`        | [processes/setup-gitlab-mcp.md](../processes/setup-gitlab-mcp.md) | Configurar GitLab.com ou Self-Managed (Git, MRs e CI) via MCP oficial, `glab` ou REST   |
 | `docs-target`             | [processes/docs-target.md](../processes/docs-target.md)       | Destino da documentação: repo ou plataforma externa (Confluence/Outline/Notion)         |
 
 ## Idioma e convenções de código

@@ -7,7 +7,7 @@ description: "Use quando o tracker do projeto for Jira (Atlassian) e o MCP Serve
 
 Configura o acesso a **Jira** (e, de quebra, **Confluence**) via MCP, para que o assistente crie/atualize issues, faça transições, vincule itens e consulte via JQL — o equivalente Jira do `setup-azure-mcp`. Escolha **uma** das opções.
 
-> **Por que importa:** com o MCP do Jira, as skills `create-work-item` e `start-workflow` passam a criar/mover issues no Jira em vez de work items no Azure DevOps. Se você usa Confluence para documentação, o mesmo MCP oficial (Opção A) cobre o destino de docs externo — ver [`docs-target.md`](docs-target.md).
+> **Por que importa:** com o MCP do Jira, as skills `create-work-item` e `start-workflow` passam a criar/mover issues no Jira em vez de work items no Azure DevOps. Se você usa Confluence para documentação, o mesmo MCP oficial (Opção A) cobre o destino de docs externo — ver [`docs-target.md`](docs-target.md). Para código e PRs no **Bitbucket Cloud**, o mesmo provedor oficial (Atlassian Rovo MCP) também cobre o Bitbucket Cloud, hoje numa entrada própria em `/v2/mcp` — ver [`setup-bitbucket-mcp.md`](setup-bitbucket-mcp.md).
 
 ## Opção A — Atlassian Remote MCP (oficial, OAuth) — recomendado para Cloud
 
