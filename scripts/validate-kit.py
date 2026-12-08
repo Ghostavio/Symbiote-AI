@@ -961,7 +961,10 @@ def validate_install_manifest(root: Path, tracked: list[str] | None = None) -> l
         # The problem text comes from install-kit.py, whose messages are in Portuguese.
         return [f"{INSTALL_MANIFEST_REL}: invalid install manifest: {problem}" for problem in exc.problems]
 
-    files = installer.kit_files(root)[0] if tracked is None else sorted(tracked)
+    try:
+        files = installer.kit_files(root)[0] if tracked is None else sorted(tracked)
+    except installer.UsageError as exc:
+        return [f"{INSTALL_MANIFEST_REL}: {exc}"]
     errors: list[str] = []
     for rel in files:
         classes = installer.classes_of(rel, manifest)
