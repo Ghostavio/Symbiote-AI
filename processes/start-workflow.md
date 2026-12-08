@@ -191,7 +191,7 @@ Criar/atualizar `docs/post-mortem/[work-item-id]-[nome-curto].md`:
 
 ### B.6 — Criar PR
 
-Antes, rode a [validação pré-PR](#validação-pré-pr). Abra o PR ou MR pelo serviço Git configurado, conforme a política de automação. Após confirmar a abertura, vincule o item e siga o mapeamento de revisão definido na referência do projeto, respeitando automações, transições manuais e a linha de mudar estado da política de automação. Veja as [convenções do board](../docs/processo-work-items.md#35-ciclo-de-vida-e-transições-de-estadocoluna).
+Antes, rode a [validação pré-PR](#validação-pré-pr). Abra o PR ou MR pelo serviço Git configurado (ex.: GitHub via `gh`, Bitbucket Cloud via [`setup-bitbucket-mcp`](setup-bitbucket-mcp.md), GitLab via [`setup-gitlab-mcp`](setup-gitlab-mcp.md) ou Azure Repos via [`setup-azure-mcp`](setup-azure-mcp.md)), conforme a política de automação. Após confirmar a abertura, vincule o item e siga o mapeamento de revisão definido na referência do projeto, respeitando automações, transições manuais e a linha de mudar estado da política de automação. Veja as [convenções do board](../docs/processo-work-items.md#35-ciclo-de-vida-e-transições-de-estadocoluna).
 
 Use o template de PR/MR do projeto, quando houver (ex.: `.github/PULL_REQUEST_TEMPLATE/`), e o formato de referência ao item registrado na referência do projeto (campo **Link do item em PR/MR**). Exemplo de criação no GitHub com `gh`, para um projeto sem template próprio:
 
@@ -232,7 +232,7 @@ Mesmo ciclo do workflow: subagentes → code review → timetracking → tracker
 
 ### C.4 — Criar PR
 
-Antes: rodar a [validação pré-PR](#validação-pré-pr). Criar PR via `gh` seguindo o template do projeto (se houver, ex. `.github/PULL_REQUEST_TEMPLATE/`). Incluir referência ao work item e items endereçados.
+Antes: rodar a [validação pré-PR](#validação-pré-pr). Criar o PR ou MR pelo conector Git configurado no projeto seguindo o template do projeto (se houver, ex. `.github/PULL_REQUEST_TEMPLATE/` ou equivalente no GitLab/Bitbucket). Incluir referência ao work item e items endereçados.
 
 > Após abrir o PR ou MR, vincule a entrega ao item e siga o mapeamento de revisão do projeto, conforme o fluxo B.6.
 
@@ -260,7 +260,7 @@ Para cada módulo/componente: validar estado atual (Playwright MCP) → aplicar 
 
 ### D.5 — Criar PR
 
-Antes: [validação pré-PR](#validação-pré-pr). Criar PR via `gh`. Para refatorações que decompõem PRs grandes, criar PRs menores por módulo quando possível.
+Antes: [validação pré-PR](#validação-pré-pr). Criar o PR ou MR pelo conector Git configurado no projeto. Para refatorações que decompõem PRs/MRs grandes, criar PRs/MRs menores por módulo quando possível.
 
 > Após abrir o PR ou MR, vincule a entrega aos itens e siga o mapeamento de revisão do projeto, conforme o fluxo B.6.
 

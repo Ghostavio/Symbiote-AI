@@ -245,7 +245,7 @@ AUTH_CLIENT_ID=<client id público>
 
 > (preencha: descreva pipelines de CI/CD, deploy e infraestrutura do projeto.)
 
-- **CI:** (preencha: GitHub Actions / Azure Pipelines / GitLab CI — checks obrigatórios em PR)
+- **CI:** (preencha: GitHub Actions / Bitbucket Pipelines / GitLab CI / Azure Pipelines — checks obrigatórios em PR/MR)
 - **Deploy / Runtime:** (preencha: containers, serverless, Workers, Kubernetes, etc.)
 - **IaC:** (preencha: Terraform / CDK / Pulumi / Wrangler, ou N/A)
 

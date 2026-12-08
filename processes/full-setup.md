@@ -66,9 +66,10 @@ Use a tabela abaixo para decidir o que o Passo 5 vai rodar:
 | Capacidade | Provedor declarado | O que rodar no Passo 5 |
 | --- | --- | --- |
 | Host Git | GitHub | `gh` (Passo 3), autenticado no GitHub |
-| Host Git | GitLab | CLI `glab` (Passo 3), autenticada no GitLab |
+| Host Git | GitLab (GitLab.com ou Self-Managed) | Skill [`setup-gitlab-mcp`](setup-gitlab-mcp.md) (MCP oficial `/api/v4/mcp` quando disponível na instância; CLI `glab` no Passo 3 ou API REST v4 como alternativa) |
 | Host Git | Azure Repos | Skill `setup-azure-mcp`, que também cobre repositórios e PRs |
-| Host Git | Bitbucket ou outro | Nenhum setup no kit. Siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre a alternativa |
+| Host Git | Bitbucket Cloud | Skill [`setup-bitbucket-mcp`](setup-bitbucket-mcp.md) (Atlassian Rovo MCP, combinável com Jira e Confluence; API REST 2.0 como alternativa) |
+| Host Git | Outro (ex.: Bitbucket Data Center) | Nenhum setup no kit. Siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre a alternativa |
 | Board | Azure DevOps | Skill `setup-azure-mcp` |
 | Board | Jira | Skill `setup-jira` |
 | Board | Linear | Skill `setup-linear` |
@@ -269,9 +270,10 @@ Rode, na ordem abaixo, só os itens que o Passo 1 marcou. Para os demais, anote 
 #### 5.1 Host Git
 
 - **GitHub:** confirme o login com `gh auth status`. Sem login, rode `gh auth login`.
-- **GitLab:** confirme o login com `glab auth status`. Sem login, rode `glab auth login`.
+- **GitLab (GitLab.com ou Self-Managed):** invoque a skill [`setup-gitlab-mcp`](setup-gitlab-mcp.md). Ela configura o MCP oficial (`/api/v4/mcp`) quando disponível na edição/versão da instância ou orienta a alternativa via `glab` (`glab auth status` / `glab auth login`, com `--hostname <host>` em Self-Managed) ou API REST v4.
 - **Azure Repos:** invoque a skill `setup-azure-mcp`. Se o board também for Azure DevOps, rode a skill uma vez só, no item 5.2.
-- **Bitbucket ou outro:** siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre na referência do projeto o caminho disponível (MCP, CLI, API ou operação manual).
+- **Bitbucket Cloud:** invoque a skill [`setup-bitbucket-mcp`](setup-bitbucket-mcp.md) (Atlassian Rovo MCP, combinável com Jira e Confluence via `setup-jira` e `docs-target`; ou API REST 2.0 como alternativa). **Bitbucket Data Center** não é coberto pelo Rovo MCP.
+- **Outro host Git (ex.: Bitbucket Data Center):** siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre na referência do projeto o caminho disponível (MCP, CLI, API ou operação manual).
 
 #### 5.2 Board
 
@@ -398,7 +400,7 @@ Apresentar resumo do que foi configurado:
 > - Leia `.claude/PROJECT_REFERENCE.md` (ou `templates/project-reference.template.md`, enquanto a referência não existir)
 > - Use `/spec-builder` para criar especificações de novas features
 > - Use o workflow documentado em `docs/workflow.md` como referência
-> - Para itens pulados, execute a skill de setup correspondente quando precisar (ex.: `/setup-azure-mcp`, `/setup-jira`, `/setup-linear`, `/setup-github-projects`, `/setup-sonarqube-mcp`, `/setup-7pace`, `/docs-target`)
+> - Para itens pulados, execute a skill de setup correspondente quando precisar (ex.: `/setup-azure-mcp`, `/setup-jira`, `/setup-linear`, `/setup-github-projects`, `/setup-bitbucket-mcp`, `/setup-gitlab-mcp`, `/setup-sonarqube-mcp`, `/setup-7pace`, `/docs-target`)
 
 ---
 

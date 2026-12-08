@@ -1,0 +1,7 @@
+---
+description: "Use quando o host Git, revisão de MR ou CI do projeto for GitLab (GitLab.com ou GitLab Self-Managed) e o GitLab MCP Server oficial (ou CLI glab / API REST) não estiver configurado para a ferramenta de IA em uso (Claude Code, Antigravity, Gemini CLI, Codex, Cursor, VSCode/Copilot)."
+---
+
+Follow the canonical procedure in `processes/setup-gitlab-mcp.md`.
+
+Os exemplos de tool-call cobrem o GitLab MCP Server oficial (`/api/v4/mcp` em GitLab.com ou Self-Managed), a CLI `glab` e a API REST v4. Confirme os nomes exatos disponíveis na sua instância — ver `ai-tools-matrix.md`.

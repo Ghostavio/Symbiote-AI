@@ -143,6 +143,7 @@ O instalador troca só os arquivos que o projeto não mexeu, provados pelo regis
 | `timesync` | Registra horas em uma ou mais ferramentas de controle de tempo configuradas no projeto |
 | `docs-target` | Define se a doc vai pro repo ou pra plataforma externa (Confluence/Outline/Notion) |
 | `setup-azure-mcp` / `setup-jira` / `setup-linear` / `setup-github-projects` | Configura o tracker/board (Azure DevOps, Jira/Atlassian, Linear ou GitHub Projects/Issues) |
+| `setup-bitbucket-mcp` / `setup-gitlab-mcp` | Configura host Git, revisão de PR/MR e CI no Bitbucket Cloud (Atlassian Rovo MCP) ou GitLab.com/Self-Managed (MCP oficial, `glab` ou REST) |
 | `setup-sonarqube-mcp` | Configura o MCP do SonarQube (via Docker) |
 | `setup-7pace` | Configura a integração com 7pace |
 | `full-setup` | Setup completo do ambiente numa máquina nova |
@@ -191,6 +192,7 @@ Symbiote-AI/
 ## Ferramentas e integrações
 
 - **Ferramentas de IA:** suporte nativo para **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor** e **VSCode + Copilot** (via wrappers + `ai-tools-matrix.md`). Outras ferramentas entram pela Receita E do `GUIA-DE-EXPANSAO.md`.
+- **Git, revisão e CI:** GitHub (`gh`), Bitbucket Cloud (`setup-bitbucket-mcp` via Atlassian Rovo MCP, combinável com Jira e Confluence), GitLab.com e GitLab Self-Managed (`setup-gitlab-mcp` via MCP oficial, `glab` ou REST) e Azure Repos (`setup-azure-mcp`) — ver [`docs/integracoes.md`](docs/integracoes.md).
 - **Tracker / Board:** Azure DevOps (`setup-azure-mcp`), Jira/Atlassian (`setup-jira`), Linear (`setup-linear`), GitHub Projects/Issues (`setup-github-projects`) ou outro board configurado em `.claude/PROJECT_REFERENCE.md` (ver [`docs/integracoes.md`](docs/integracoes.md); projetos sem board podem operar localmente via diário).
 - **Qualidade:** análise estática local, como [SonarJS via ESLint](https://github.com/SonarSource/SonarJS/blob/master/packages/analysis/src/jsts/rules/README.md) em JS/TS, com SonarQube via MCP quando já configurado.
 - **Time tracking:** 7pace e Clockify (timestamps ISO 8601 com fuso explícito normalizados para UTC), adaptável a **Toggl/Harvest** conforme as instruções do `GUIA-DE-EXPANSAO.md`.
