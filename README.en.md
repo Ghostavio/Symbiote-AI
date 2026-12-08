@@ -106,7 +106,7 @@ Open a checkout of Symbiote-AI and ask your AI tool: `"Use start-workflow in the
 
 With the kit available in your AI tool, invoke the **`simbiose`** skill (e.g. **`$simbiose`** in Codex, **`/simbiose`** in Claude Code, or ask *"Use the simbiose skill"* in Antigravity and Gemini CLI — in Gemini CLI, run `/skills list` to verify discovery). If you are working in another directory, pass the target path. The skill detects an existing project and proposes an adaptation plan (including compatible adapters under `adapters/` and the project's target language for UI, docs, and commits), or prepares a new project setup. When the context is ambiguous, it asks before starting.
 
-To expose the skills directly inside an existing repository, use the kit installer, which runs on Python 3 and shows the plan before writing anything. A kit checkout needs Git on PATH and a readable index. Review any conflicts and pending merges in the plan before applying it. From the kit folder, run:
+To expose the skills directly inside an existing repository, use the kit installer, which runs on Python 3 and shows the plan before writing anything. A kit cloned with Git needs Git on PATH and a clone that `git ls-files` can read. A kit downloaded as a ZIP only needs Python. From the kit folder, run:
 
 ```bash
 python3 scripts/install-kit.py /path/to/project            # plan only: writes nothing

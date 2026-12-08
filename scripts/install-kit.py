@@ -134,8 +134,7 @@ HISTORY_TEXT = {
     HISTORY_FAILED: "o git não conseguiu ler o histórico do kit",
 }
 # O kit não tem histórico. "falhou" fica de fora: ali o histórico pode existir,
-# e a opção que aceita o registro sozinho não vale. Um kit com a pasta .git
-# que o git não consegue ler também é "falhou", nunca "sem_git".
+# e a opção que aceita o registro sozinho não vale.
 HISTORY_ABSENT = frozenset({HISTORY_NO_GIT, HISTORY_SHALLOW, HISTORY_PARTIAL, HISTORY_EMPTY})
 TRUST_OPTION = "--confiar-no-registro"
 
@@ -344,7 +343,8 @@ Códigos de saída:
   0  sem conflito, bloqueio nem fusão pendente; no plano, pode haver arquivos novos a copiar ou atualizáveis a trocar
   1  há conflito ou arquivo bloqueado, o kit é mais antigo ou de outro ramo que o do registro,
      ou o registro não pôde ser gravado
-  2  erro de uso, destino recusado ou registro de instalação ilegível; nada foi gravado
+  2  erro de uso, destino recusado, registro de instalação ilegível ou falha ao listar o checkout do kit.
+     Nada foi gravado.
   3  sem conflito, mas com fusão pendente
   130  interrompido com Ctrl-C; o resumo mostra o que já foi copiado ou trocado
 """
@@ -352,6 +352,10 @@ Códigos de saída:
 
 class UsageError(Exception):
     """Erro de uso ou destino recusado. Nada é gravado."""
+
+
+class KitListingError(UsageError):
+    """Os arquivos rastreados do checkout do kit não puderam ser listados."""
 
 
 class RecordError(Exception):
@@ -783,12 +787,25 @@ def _git_text(root: Path, *args: str) -> str | None:
     return out.decode("utf-8", errors="replace").strip()
 
 
-def _git_files(root: Path) -> list[str] | None:
-    """Os arquivos rastreados pelo git, ou None quando a pasta não é um checkout git."""
-    out = _git(root, "ls-files", "-z")
-    if out is None:
-        return None
-    names = out.decode("utf-8", errors="surrogateescape").split("\0")
+def _git_files(root: Path) -> list[str]:
+    """Lista os rastreados do próprio checkout, ou descreve a falha."""
+    if shutil.which("git") is None:
+        raise KitListingError("o kit é um checkout Git, mas o git não está no PATH. Instale ou habilite o Git.")
+
+    result = _run_git(root, "rev-parse", "--show-prefix")
+    if result is not None and result.returncode == 0:
+        if result.stdout.rstrip(b"\r\n"):
+            raise KitListingError("o Git encontrou um repositório pai com os metadados .git do kit inválidos.")
+        result = _run_git(root, "ls-files", "-z")
+    if result is None or result.returncode != 0:
+        message = "não foi possível listar os arquivos rastreados do kit."
+        if result is not None:
+            detail = result.stderr.decode("utf-8", errors="replace").strip().partition("\n")[0].rstrip()
+            if detail:
+                message = f"{message} {detail}"
+        raise KitListingError(message)
+
+    names = result.stdout.decode("utf-8", errors="surrogateescape").split("\0")
     return sorted(name for name in names if name)
 
 
@@ -813,9 +830,8 @@ def _has_git_folder(kit_root: Path) -> bool:
 def history_state(kit_root: Path, listing: str) -> str:
     """Diz se o histórico do git do kit está inteiro e pode provar uma versão publicada.
 
-    Sem a lista do git, o kit só é "sem_git" quando não tem a pasta .git. Com
-    ela, o git falhou, por exemplo fora do PATH, num clone de outro dono ou com
-    o índice corrompido, e o histórico pode existir: é "falhou".
+    Depois da listagem, uma falha ao consultar o histórico é "falhou".
+    Sem a lista do git, só um kit sem metadados .git é "sem_git".
     """
     if listing != LISTING_GIT:
         return HISTORY_FAILED if _has_git_folder(kit_root) else HISTORY_NO_GIT
@@ -995,18 +1011,7 @@ def kit_files(kit_root: Path) -> tuple[list[str], str]:
     if not _has_git_folder(kit_root):
         return _walk_files(kit_root), LISTING_FOLDERS
 
-    tracked = _git_files(kit_root)
-    if tracked is not None:
-        return tracked, LISTING_GIT
-    if shutil.which("git") is None:
-        raise UsageError(
-            "o kit é um checkout Git, mas o git não está no PATH. "
-            "Instale ou habilite o Git e rode o plano de novo. Nada foi gravado."
-        )
-    raise UsageError(
-        "não foi possível listar os arquivos rastreados do kit. Rode git ls-files na pasta do kit "
-        "para conferir o erro de acesso ou do índice, ou use um clone íntegro. Nada foi gravado."
-    )
+    return _git_files(kit_root), LISTING_GIT
 
 
 def _skipped_file(name: str, listing: str) -> bool:
@@ -2480,7 +2485,7 @@ def _header(plan: Plan) -> list[str]:
         lines.extend(
             [
                 "",
-                "Aviso: o kit não é um checkout git, ou o git não respondeu. A lista veio das pastas do kit,",
+                "Aviso: o kit não é um checkout git. A lista veio das pastas do kit,",
                 "  e um arquivo deixado nelas que não é do kit também entra. Ficam de fora .env, .dev.vars,",
                 "  .envrc, *.pem, credentials*.json e node_modules/. Confira os arquivos novos antes de aplicar.",
             ]
@@ -2881,6 +2886,8 @@ def main(argv: list[str] | None = None, *, kit_root: Path | None = None) -> int:
             update=args.atualizar,
             trust_record=args.confiar_no_registro,
         )
+    except KitListingError as exc:
+        return _fail(f"{exc} Confira o checkout do kit e rode o plano de novo. Nada foi gravado.", args.json)
     except UsageError as exc:
         return _fail(str(exc), args.json)
     except RecordError as exc:

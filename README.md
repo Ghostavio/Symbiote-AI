@@ -106,7 +106,7 @@ Abra um checkout do Symbiote-AI e peça à sua ferramenta de IA: "Use `start-wor
 
 Com o kit disponível na ferramenta de IA, invoque a skill **`simbiose`** (ex.: **`$simbiose`** no Codex, **`/simbiose`** no Claude Code, ou peça *"Use a skill simbiose"* no Antigravity e no Gemini CLI — no Gemini CLI, use `/skills list` para conferir se ela foi descoberta). Se estiver trabalhando em outro diretório, informe o caminho de destino. A skill detecta um projeto existente e propõe a adaptação (incluindo adaptadores compatíveis em `adapters/`), ou prepara a criação de um projeto novo. Quando o contexto for ambíguo, ela pergunta antes de começar.
 
-Para disponibilizar as skills diretamente em um repositório existente, use o instalador do kit, que roda com Python 3 e mostra o plano antes de gravar. Checkout do kit precisa de Git no PATH e de um índice legível. Confira os conflitos e as fusões pendentes no plano antes de aplicar. Na pasta do kit, rode:
+Para disponibilizar as skills diretamente em um repositório existente, use o instalador do kit, que roda com Python 3 e mostra o plano antes de gravar. Num kit clonado com Git, o instalador precisa do Git no PATH e de um clone que o comando `git ls-files` consiga ler. Num kit baixado em ZIP, basta o Python. Na pasta do kit, rode:
 
 ```bash
 python3 scripts/install-kit.py /caminho/do/projeto            # plano: não grava nada

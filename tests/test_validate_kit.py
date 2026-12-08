@@ -1,9 +1,11 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 VALIDATOR_PATH = REPO_ROOT / "scripts" / "validate-kit.py"
@@ -194,6 +196,19 @@ class ValidateKitTests(unittest.TestCase):
             (root / "scripts" / "install-manifest.json").write_text("{", encoding="utf-8")
             errors = validator.validate_install_manifest(root, ["README.md"])
             self.assertTrue(errors)
+
+    def test_reports_git_listing_error_in_install_manifest_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_install_manifest(root)
+            (root / ".git").mkdir()
+            with mock.patch.dict(os.environ, {"PATH": str(root / "sem-git")}):
+                errors = validator.validate_install_manifest(root)
+            self.assertEqual(len(errors), 1)
+            self.assertTrue(errors[0].startswith("scripts/install-manifest.json: "))
+            self.assertIn("git não está no PATH", errors[0])
+            self.assertNotIn("plano", errors[0])
+            self.assertNotIn("Nada foi gravado", errors[0])
 
     def test_validate_repo_runs_install_manifest_check_without_git(self):
         with tempfile.TemporaryDirectory() as tmp:
