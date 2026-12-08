@@ -22,15 +22,18 @@ def load_installer():
 
 installer = load_installer()
 
-LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)\s]+)\)")
+# Usa [^\]]* para não pular links cujo texto era código inline (removido por strip_code).
+LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
 INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
 FENCE_RE = re.compile(r"```(?P<lang>[a-zA-Z0-9_-]*)\n(?P<body>.*?)```", re.DOTALL)
 UNSAFE_GLAB_ARG_RE = re.compile(
-    r'glab\s+mr\s+(?:create|note)[^\n]*--(?:title|description|message)\s+"[^"\n]*(?:\[[^\]]+\]|<[^>]+>)[^"\n]*"'
+    r'glab\s+mr\s+(?:create|note(?:\s+create)?)(?:[^;\n]|\\\n)*?(?:--title|--description|--message|-m)\s+"[^"\n]*(?:\[[^\]]+\]|<[^>]+>)[^"\n]*"'
 )
-UNSAFE_CURL_AUTH_RE = re.compile(
-    r'curl[^\n]*(?:-u\s+\S*(?:TOKEN|CREDENCIAL)|-H\s+"(?:Authorization|PRIVATE-TOKEN):[^"\n]*\$(?:BITBUCKET|GITLAB|CREDENCIAL))'
+UNSAFE_HEREDOC_RE = re.compile(r"<<-?\s*(?!['\"])[A-Za-z_][A-Za-z0-9_]*")
+UNSAFE_CURL_HEADER_RE = re.compile(
+    r'(?:-u\s+\S*(?:TOKEN|CREDENCIAL)|-H\s+["\'](?:Authorization|PRIVATE-TOKEN):[^\n"\']*\$)'
 )
+FORBIDDEN_SHELL_FLAGS_RE = re.compile(r"(?:^|\s)(?:-k|--insecure|--yes|--auto-merge|--trace|set\s+-x|curl\s+[^\n]*-v)\b")
 
 
 def strip_code(text: str) -> str:
@@ -47,6 +50,18 @@ def strip_code(text: str) -> str:
 
 def fenced_blocks(text: str, lang: str) -> list[str]:
     return [m.group("body") for m in FENCE_RE.finditer(text) if m.group("lang") == lang]
+
+
+def json_contains_token(obj, forbidden: set[str]) -> bool:
+    if isinstance(obj, str):
+        return obj in forbidden or any(tok in obj for tok in ("mcp-remote", "npx -y"))
+    if isinstance(obj, list):
+        if "npx" in obj and "-y" in obj:
+            return True
+        return any(json_contains_token(item, forbidden) for item in obj)
+    if isinstance(obj, dict):
+        return any(json_contains_token(val, forbidden) for val in obj.values())
+    return False
 
 
 def heading_anchors(path: Path) -> set[str]:
@@ -86,87 +101,125 @@ class GitHostsSetupTests(unittest.TestCase):
                 self.assertIn(f"({canonical})", agents)
                 self.assertIn(f"(../{canonical})", copilot)
 
-    def test_bitbucket_setup_uses_native_http_schemas_cloud_scope_and_rovo_prerequisites(self):
+    def test_bitbucket_setup_uses_rovo_v2_oauth_agent_interface_scopes_and_published_tools(self):
         text = (REPO_ROOT / "processes" / "setup-bitbucket-mcp.md").read_text(encoding="utf-8")
         self.assertNotIn("mcp-remote", text)
         self.assertNotIn("npx -y", text)
+        # Nomes agrupados antigos e endpoint obsoleto não podem voltar.
+        for legacy in ("bitbucketPullRequest", "bitbucketPipelines", "bitbucketRepoContent", "GET /2.0/workspaces"):
+            self.assertNotIn(legacy, text)
 
         for expected in (
             "Bitbucket Cloud",
             "Bitbucket Data Center / Server",
+            "10.5+",
             "https://mcp.atlassian.com/v2/mcp",
-            "organização Atlassian",
-            "Scoped API Token",
-            "Jira",
-            "Confluence",
-            "setup-jira.md",
-            "docs-target.md",
-            "bitbucketRepository",
-            "bitbucketRepoContent",
-            "bitbucketPullRequest",
-            "bitbucketPipelines",
+            "Atlassian Administration → Connectors → Atlassian MCP server",
+            "OAuth 2.1",
+            "read:bitbucket:agent-interface",
+            "write:bitbucket:agent-interface",
+            "read_bitbucket",
+            "write_bitbucket",
+            "discover",
+            "executeRead",
+            "executeWrite",
+            "listBitbucketWorkspaces",
+            "listBitbucketRepositories",
+            "getBitbucketRepoFileContent",
+            "getBitbucketRepoPullRequestDiff",
+            "createBitbucketRepoPullRequest",
+            "mergeBitbucketRepoPullRequest",
+            "listBitbucketRepoPipelines",
+            "GET /2.0/user/workspaces",
+            "Aprovar PR ou MR também fica só com a pessoa",
+            "read:workspace:bitbucket",
+            "IFS= read -rs TOK",
+            "curl -v",
             "~/.claude.json",
             "~/.codex/config.toml",
             "~/.gemini/config/mcp_config.json",
             "~/.gemini/settings.json",
             "~/.cursor/mcp.json",
             ".vscode/mcp.json",
-            "-H @-",
             "O que este setup garante e o que não garante",
         ):
             with self.subTest(trecho=expected):
                 self.assertIn(expected, text)
 
+        # Comandos Claude Code e Codex usam o endpoint v2.
+        bash_blocks = fenced_blocks(text, "bash")
+        self.assertTrue(any("claude mcp add --transport http atlassian-bitbucket https://mcp.atlassian.com/v2/mcp" in b for b in bash_blocks))
+        self.assertTrue(any("codex mcp add atlassian-bitbucket --url https://mcp.atlassian.com/v2/mcp" in b for b in bash_blocks))
+
         parsed = [json.loads(block) for block in fenced_blocks(text, "json")]
-        self.assertGreaterEqual(len(parsed), 5)
+        for cfg in parsed:
+            self.assertFalse(json_contains_token(cfg, {"mcp-remote"}), cfg)
+
+        # Esquemas HTTP nativos (OAuth 2.1 padrão + alternativas de API token por cliente).
+        self.assertIn({"mcpServers": {"atlassian-bitbucket": {"serverUrl": "https://mcp.atlassian.com/v2/mcp"}}}, parsed)
+        self.assertIn({"mcpServers": {"atlassian-bitbucket": {"httpUrl": "https://mcp.atlassian.com/v2/mcp"}}}, parsed)
+        self.assertIn({"mcpServers": {"atlassian-bitbucket": {"url": "https://mcp.atlassian.com/v2/mcp"}}}, parsed)
+        self.assertIn({"servers": {"atlassian-bitbucket": {"type": "http", "url": "https://mcp.atlassian.com/v2/mcp"}}}, parsed)
         self.assertTrue(
             any(
-                "mcpServers" in cfg
-                and cfg["mcpServers"].get("atlassian-bitbucket", {}).get("serverUrl")
-                == "https://mcp.atlassian.com/v2/mcp"
+                cfg.get("mcpServers", {}).get("atlassian-bitbucket", {}).get("type") == "http"
+                and cfg["mcpServers"]["atlassian-bitbucket"].get("url") == "https://mcp.atlassian.com/v2/mcp"
                 for cfg in parsed
             )
         )
+        # Cursor usa ${env:NOME} no cabeçalho de token.
         self.assertTrue(
             any(
-                "mcpServers" in cfg
-                and cfg["mcpServers"].get("atlassian-bitbucket", {}).get("httpUrl")
-                == "https://mcp.atlassian.com/v2/mcp"
+                cfg.get("mcpServers", {}).get("atlassian-bitbucket", {}).get("headers", {}).get("Authorization")
+                == "Basic ${env:ATLASSIAN_MCP_BASIC_AUTH}"
                 for cfg in parsed
             )
         )
+        # VS Code usa inputs secretos com password=true.
         self.assertTrue(
             any(
-                "servers" in cfg
-                and cfg["servers"].get("atlassian-bitbucket", {}).get("type") == "http"
+                cfg.get("servers", {}).get("atlassian-bitbucket", {}).get("headers", {}).get("Authorization")
+                == "Basic ${input:atlassianMcpBasicAuth}"
                 and any(inp.get("password") is True for inp in cfg.get("inputs", []))
                 for cfg in parsed
             )
         )
 
-    def test_gitlab_setup_documents_saas_and_self_managed_separately_with_safe_fallbacks(self):
+    def test_gitlab_setup_documents_saas_and_self_managed_versions_and_modern_commands(self):
         text = (REPO_ROOT / "processes" / "setup-gitlab-mcp.md").read_text(encoding="utf-8")
         self.assertNotIn("mcp-remote", text)
         self.assertNotIn("npx -y", text)
+        for obsolete in ("toolset `ci_cd`", "merge_requests/:iid/changes", "glab mr note <iid> --message"):
+            self.assertNotIn(obsolete, text)
 
         for expected in (
             "GitLab.com (SaaS)",
             "GitLab Self-Managed / Dedicated",
             "https://gitlab.com/api/v4/mcp",
             "https://<seu-gitlab>/api/v4/mcp",
+            "18.6",
+            "19.2",
+            "19.5",
             "OAuth 2.0 Dynamic Client Registration",
             "403 Forbidden",
             "glab auth login --hostname <seu-gitlab>",
             "glab mr diff",
             "glab mr create",
-            "glab mr note",
+            "glab mr note create <iid> -m",
             "glab ci status",
             "glab ci trace",
             "get_merge_request",
             "save_merge_request",
+            "save_note",
+            "save_merge_request_review",
+            "accept_merge_request",
             "get_pipeline",
+            "toolset `ci`",
+            ".../diffs",
+            "/api/v4/user",
+            "Aprovar PR ou MR também fica só com a pessoa",
             "PRIVATE-TOKEN",
-            "-H @-",
+            "curl -v",
             "~/.gemini/config/mcp_config.json",
             "~/.gemini/settings.json",
             ".cursor/mcp.json",
@@ -176,13 +229,21 @@ class GitHostsSetupTests(unittest.TestCase):
             with self.subTest(trecho=expected):
                 self.assertIn(expected, text)
 
+        # Comandos de leitura do glab não incluem glab ci view (TUI interativa com ações de escrita).
+        bash_blocks = fenced_blocks(text, "bash")
+        self.assertTrue(any("claude mcp add --transport http gitlab https://gitlab.com/api/v4/mcp" in b for b in bash_blocks))
+        self.assertTrue(any("codex mcp add gitlab --url https://gitlab.com/api/v4/mcp" in b for b in bash_blocks))
+        self.assertFalse(any("glab ci view" in b for b in bash_blocks))
+
         parsed = [json.loads(block) for block in fenced_blocks(text, "json")]
+        for cfg in parsed:
+            self.assertFalse(json_contains_token(cfg, {"mcp-remote"}), cfg)
         self.assertIn({"mcpServers": {"gitlab": {"serverUrl": "https://gitlab.com/api/v4/mcp"}}}, parsed)
         self.assertIn({"mcpServers": {"gitlab": {"httpUrl": "https://gitlab.com/api/v4/mcp"}}}, parsed)
         self.assertIn({"mcpServers": {"gitlab": {"url": "https://gitlab.com/api/v4/mcp"}}}, parsed)
         self.assertIn({"servers": {"gitlab": {"type": "http", "url": "https://gitlab.com/api/v4/mcp"}}}, parsed)
 
-    def test_security_invariants_for_cli_curl_and_untrusted_content(self):
+    def test_shell_blocks_enforce_security_invariants_block_by_block(self):
         for rel in (
             "processes/setup-bitbucket-mcp.md",
             "processes/setup-gitlab-mcp.md",
@@ -191,7 +252,36 @@ class GitHostsSetupTests(unittest.TestCase):
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
             with self.subTest(arquivo=rel):
                 self.assertIsNone(UNSAFE_GLAB_ARG_RE.search(text), f"{rel}: comando glab inseguro")
-                self.assertIsNone(UNSAFE_CURL_AUTH_RE.search(text), f"{rel}: credencial exposta em curl")
+
+            for idx, block in enumerate(fenced_blocks(text, "bash")):
+                with self.subTest(arquivo=rel, bloco=idx):
+                    self.assertIsNone(
+                        UNSAFE_HEREDOC_RE.search(block),
+                        f"{rel} bloco {idx}: heredoc sem delimitador entre aspas",
+                    )
+                    self.assertIsNone(
+                        FORBIDDEN_SHELL_FLAGS_RE.search(block),
+                        f"{rel} bloco {idx}: flag insegura (-k/--yes/--auto-merge/--trace/set -x/curl -v)",
+                    )
+                    if "exit 1" in block:
+                        stripped = block.strip()
+                        self.assertTrue(
+                            stripped.startswith("(") and stripped.endswith(")"),
+                            f"{rel} bloco {idx}: exit 1 fora de subshell ( ... )",
+                        )
+                    if "curl " in block:
+                        self.assertIsNone(
+                            UNSAFE_CURL_HEADER_RE.search(block),
+                            f"{rel} bloco {idx}: credencial exposta nos argumentos do curl",
+                        )
+                        self.assertIn("-H @-", block, f"{rel} bloco {idx}: curl autenticado deve usar -H @-")
+                        self.assertIn(
+                            "[[:space:]]",
+                            block,
+                            f"{rel} bloco {idx}: curl autenticado deve validar vazio/espaço/CR/LF",
+                        )
+                    if "PAYLOAD=" in block:
+                        self.assertIn("|| exit 1", block, f"{rel} bloco {idx}: PAYLOAD deve abortar se python3 falhar")
 
         for rel in (
             "processes/setup-bitbucket-mcp.md",
@@ -210,15 +300,20 @@ class GitHostsSetupTests(unittest.TestCase):
         gl_sm = next(line for line in lines if "| Git / revisão e CI | GitLab Self-Managed / Dedicated |" in line)
 
         self.assertIn("../processes/setup-bitbucket-mcp.md", bb)
+        self.assertIn("OAuth 2.1", bb)
+        self.assertIn("read:bitbucket:agent-interface", bb)
+        self.assertIn("listBitbucketRepositories", bb)
         self.assertIn("Documentado no kit", bb)
         self.assertNotIn("Verificado", bb)
         self.assertIn("Data Center", bb)
 
         self.assertIn("../processes/setup-gitlab-mcp.md", gl_saas)
+        self.assertIn("toolset `ci`", gl_saas)
         self.assertIn("Documentado no kit", gl_saas)
         self.assertNotIn("Verificado", gl_saas)
 
         self.assertIn("../processes/setup-gitlab-mcp.md", gl_sm)
+        self.assertIn("18.6", gl_sm)
         self.assertIn("Documentado no kit", gl_sm)
         self.assertNotIn("Verificado", gl_sm)
 
@@ -240,7 +335,7 @@ class GitHostsSetupTests(unittest.TestCase):
         jira = (REPO_ROOT / "processes" / "setup-jira.md").read_text(encoding="utf-8")
         self.assertIn("setup-bitbucket-mcp.md", jira)
 
-    def test_all_git_host_doc_links_and_anchors_resolve(self):
+    def test_all_git_host_doc_links_and_anchors_resolve_including_inline_code_labels(self):
         checked_files = (
             "processes/setup-bitbucket-mcp.md",
             "processes/setup-gitlab-mcp.md",
@@ -255,6 +350,7 @@ class GitHostsSetupTests(unittest.TestCase):
             "README.md",
             "README.en.md",
         )
+        found_matrix_anchors: set[str] = set()
         for rel in checked_files:
             source = REPO_ROOT / rel
             text = strip_code(source.read_text(encoding="utf-8"))
@@ -267,6 +363,12 @@ class GitHostsSetupTests(unittest.TestCase):
                     self.assertTrue(target.exists(), f"destino ausente: {target}")
                     if anchor and target.is_file():
                         self.assertIn(anchor, heading_anchors(target))
+                        if target.name == "ai-tools-matrix.md":
+                            found_matrix_anchors.add(anchor)
+
+        # Garante que as duas âncoras novas (cujos textos estão em código inline) foram realmente verificadas.
+        self.assertIn("mapeamento-de-tool-calls--bitbucket-cloud-atlassian-rovo-mcp-e-rest", found_matrix_anchors)
+        self.assertIn("mapeamento-de-tool-calls--gitlab-mcp-oficial-glab-e-rest", found_matrix_anchors)
 
 
 if __name__ == "__main__":

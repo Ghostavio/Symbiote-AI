@@ -53,7 +53,7 @@ Monte a lista de provedores por capacidade: host Git, board, análise estática,
 
 Se a referência ainda for o modelo sem preencher, ou se uma capacidade não estiver declarada, pergunte ao usuário. Faça uma pergunta por vez:
 
-1. Onde fica o repositório do código? (GitHub, GitLab, Azure Repos, Bitbucket ou outro)
+1. Onde fica o repositório do código? (GitHub, GitLab.com, GitLab Self-Managed, Azure Repos, Bitbucket Cloud, Bitbucket Data Center ou outro)
 2. Qual board o projeto usa? (Azure DevOps, Jira, GitHub Projects ou GitHub Issues, outro ou nenhum)
 3. Além do linter local, o projeto usa uma análise centralizada? (SonarQube, outra ou nenhuma)
 4. Onde o time registra horas? (7pace, Clockify, outro ou nenhum)
@@ -66,10 +66,10 @@ Use a tabela abaixo para decidir o que o Passo 5 vai rodar:
 | Capacidade | Provedor declarado | O que rodar no Passo 5 |
 | --- | --- | --- |
 | Host Git | GitHub | `gh` (Passo 3), autenticado no GitHub |
-| Host Git | GitLab (GitLab.com ou Self-Managed) | Skill [`setup-gitlab-mcp`](setup-gitlab-mcp.md) (MCP oficial `/api/v4/mcp` quando disponível na instância; CLI `glab` no Passo 3 ou API REST v4 como alternativa) |
+| Host Git | GitLab (GitLab.com ou Self-Managed) | Skill [`setup-gitlab-mcp`](setup-gitlab-mcp.md) (MCP oficial `/api/v4/mcp` no GitLab.com e Self-Managed 18.6+; CLI `glab` no Passo 3 ou API REST v4 como alternativa) |
 | Host Git | Azure Repos | Skill `setup-azure-mcp`, que também cobre repositórios e PRs |
-| Host Git | Bitbucket Cloud | Skill [`setup-bitbucket-mcp`](setup-bitbucket-mcp.md) (Atlassian Rovo MCP, combinável com Jira e Confluence; API REST 2.0 como alternativa) |
-| Host Git | Outro (ex.: Bitbucket Data Center) | Nenhum setup no kit. Siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre a alternativa |
+| Host Git | Bitbucket Cloud | Skill [`setup-bitbucket-mcp`](setup-bitbucket-mcp.md) (Atlassian Rovo MCP v2 em entrada própria, mesmo provedor de Jira e Confluence; API REST 2.0 como alternativa) |
+| Host Git | Outro (ex.: Bitbucket Data Center) | Nenhum setup no kit (Bitbucket Data Center tem servidor MCP próprio a partir da 10.5+, fora do escopo do kit). Siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre a alternativa |
 | Board | Azure DevOps | Skill `setup-azure-mcp` |
 | Board | Jira | Skill `setup-jira` |
 | Board | Linear | Skill `setup-linear` |
@@ -270,9 +270,9 @@ Rode, na ordem abaixo, só os itens que o Passo 1 marcou. Para os demais, anote 
 #### 5.1 Host Git
 
 - **GitHub:** confirme o login com `gh auth status`. Sem login, rode `gh auth login`.
-- **GitLab (GitLab.com ou Self-Managed):** invoque a skill [`setup-gitlab-mcp`](setup-gitlab-mcp.md). Ela configura o MCP oficial (`/api/v4/mcp`) quando disponível na edição/versão da instância ou orienta a alternativa via `glab` (`glab auth status` / `glab auth login`, com `--hostname <host>` em Self-Managed) ou API REST v4.
+- **GitLab (GitLab.com ou Self-Managed):** invoque a skill [`setup-gitlab-mcp`](setup-gitlab-mcp.md). Ela configura o MCP oficial (`/api/v4/mcp`, Streamable HTTP a partir da 18.6) quando disponível na edição/versão da instância ou orienta a alternativa via `glab` (`glab auth status` / `glab auth login`, com `--hostname <host>` em Self-Managed) ou API REST v4.
 - **Azure Repos:** invoque a skill `setup-azure-mcp`. Se o board também for Azure DevOps, rode a skill uma vez só, no item 5.2.
-- **Bitbucket Cloud:** invoque a skill [`setup-bitbucket-mcp`](setup-bitbucket-mcp.md) (Atlassian Rovo MCP, combinável com Jira e Confluence via `setup-jira` e `docs-target`; ou API REST 2.0 como alternativa). **Bitbucket Data Center** não é coberto pelo Rovo MCP.
+- **Bitbucket Cloud:** invoque a skill [`setup-bitbucket-mcp`](setup-bitbucket-mcp.md) (Atlassian Rovo MCP v2 em entrada própria — mesmo provedor de Jira e Confluence em `setup-jira` e `docs-target`; ou API REST 2.0 como alternativa). **Bitbucket Data Center** não é coberto pelo Rovo MCP (possui servidor MCP próprio na 10.5+, fora do escopo do kit).
 - **Outro host Git (ex.: Bitbucket Data Center):** siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre na referência do projeto o caminho disponível (MCP, CLI, API ou operação manual).
 
 #### 5.2 Board

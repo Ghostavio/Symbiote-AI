@@ -192,7 +192,7 @@ Symbiote-AI/
 ## Tools and integrations
 
 - **AI tools:** native support for **Claude Code**, **Antigravity**, **Gemini CLI**, **Codex**, **Cursor**, and **VSCode + Copilot** (via wrappers + `ai-tools-matrix.md`). Additional tools follow Recipe E in [`i18n/en/expansion-guide.md`](i18n/en/expansion-guide.md).
-- **Git, review & CI:** GitHub (`gh`), Bitbucket Cloud (`setup-bitbucket-mcp` via Atlassian Rovo MCP, combinable with Jira and Confluence), GitLab.com and GitLab Self-Managed (`setup-gitlab-mcp` via official MCP, `glab`, or REST), and Azure Repos (`setup-azure-mcp`) — see [`docs/integracoes.md`](docs/integracoes.md).
+- **Git, review & CI:** GitHub (`gh`), Bitbucket Cloud (`setup-bitbucket-mcp` via Atlassian Rovo MCP v2, the same provider as Jira and Confluence), GitLab.com and GitLab Self-Managed (`setup-gitlab-mcp` via official MCP, `glab`, or REST), and Azure Repos (`setup-azure-mcp`) — see [`docs/integracoes.md`](docs/integracoes.md).
 - **Tracker / Board:** Azure DevOps (`setup-azure-mcp`), Jira/Atlassian (`setup-jira`), Linear (`setup-linear`), GitHub Projects/Issues (`setup-github-projects`), or any board configured in `.claude/PROJECT_REFERENCE.md` (see [`docs/integracoes.md`](docs/integracoes.md); teams without a board can run locally with the journal).
 - **Quality:** local static analysis such as [SonarJS via ESLint](https://github.com/SonarSource/SonarJS/blob/master/packages/analysis/src/jsts/rules/README.md) for JS/TS, plus SonarQube via MCP when already configured.
 - **Time tracking:** 7pace and Clockify (explicit-offset ISO 8601 timestamps normalized to UTC), extensible to **Toggl/Harvest** per [`i18n/en/expansion-guide.md`](i18n/en/expansion-guide.md).

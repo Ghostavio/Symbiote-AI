@@ -4,4 +4,4 @@ description: "Use quando o host Git, revisão de PR ou CI do projeto for Bitbuck
 
 Follow the canonical procedure in `processes/setup-bitbucket-mcp.md`.
 
-Os exemplos de tool-call usam a família do Atlassian Rovo MCP Server (`https://mcp.atlassian.com/v2/mcp`) para Bitbucket Cloud. Confirme os nomes exatos listados na sua ferramenta — ver `ai-tools-matrix.md`.
+Os exemplos de tool-call usam os nomes publicados no catálogo do Atlassian Rovo MCP Server v2 (`https://mcp.atlassian.com/v2/mcp`) para Bitbucket Cloud (descoberta via `discover` e execução por `executeRead`/`executeWrite`). Confirme os nomes exatos listados na sua ferramenta — ver `ai-tools-matrix.md`.
