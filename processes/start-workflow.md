@@ -199,7 +199,7 @@ Use o template de PR/MR do projeto, quando houver (ex.: `.github/PULL_REQUEST_TE
    ```bash
    mktemp -d
    ```
-   Se a ferramenta de edição não grava fora do repositório, crie a pasta dentro do `.git`, que o git não versiona: `git_dir="$(git rev-parse --absolute-git-dir)" && mktemp -d "$git_dir/texto.XXXXXX"`. Nunca grave o texto pelo shell.
+   Se a ferramenta de edição não consegue gravar na pasta que o `mktemp -d` criou, pare e peça à pessoa para liberar a gravação nessa pasta. Nunca grave o texto pelo shell.
 2. Com a ferramenta de edição de arquivos (não pelo shell), grave na pasta o título em `titulo.txt`, numa linha só, no formato `[ID do item] - [título curto]`, e o corpo em `corpo.md`:
    ```markdown
    ## Resumo

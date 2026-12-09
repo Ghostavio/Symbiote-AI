@@ -66,7 +66,7 @@ gh auth status
 
 Títulos, descrições e comentários contêm Markdown (crases, `$VAR`, `$(...)`, aspas). **Nunca passe título ou descrição livre dentro de aspas duplas na linha de comando** (o shell executa o que está entre crases e expande `$...`). O texto entra por arquivo, nunca no texto do comando:
 
-- Crie uma pasta temporária fora do repositório com `mktemp -d`. Se a ferramenta de edição não grava fora do repositório, crie a pasta dentro do `.git`, que o git não versiona: `git_dir="$(git rev-parse --absolute-git-dir)" && mktemp -d "$git_dir/texto.XXXXXX"`. Nunca grave o texto pelo shell.
+- Crie uma pasta temporária fora do repositório com `mktemp -d`. Se a ferramenta de edição não consegue gravar na pasta que o `mktemp -d` criou, pare e peça à pessoa para liberar a gravação nessa pasta. Nunca grave o texto pelo shell.
 - Com a ferramenta de edição de arquivos (não pelo shell, nem por `echo`, `printf` ou here-document), grave na pasta o título em `titulo.txt`, numa linha só, o corpo em `corpo.md` e, para um comentário, o texto em `comentario.md`. Nos comandos, troque `<pasta>` pelo caminho que o `mktemp -d` mostrou: cada comando funciona sozinho, mesmo quando roda num shell novo.
 - Em `gh issue create`, passe o corpo com `--body-file "<pasta>/corpo.md"` e o título com `--title "$(cat "<pasta>/titulo.txt")"`. Em `gh issue comment`, o comentário vai por `--body-file "<pasta>/comentario.md"`.
 - Em `gh project item-create` (que aceita `--title` e `--body`, sem `--body-file`), passe `--title "$(cat "<pasta>/titulo.txt")"` e `--body "$(cat "<pasta>/corpo.md")"`. Entre aspas duplas, o shell não reavalia a saída de `$(cat ...)`: crases e `$` do texto chegam ao `gh` como estão.

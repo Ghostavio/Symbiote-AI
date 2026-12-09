@@ -127,7 +127,7 @@ Funciona tanto em **GitLab.com** quanto em instâncias **GitLab Self-Managed** d
   ```
   *(Evite `glab ci view` em fluxos somente leitura: é uma interface interativa que também dispara, reexecuta e cancela jobs.)*
 - **Criação segura de MR e comentário de revisão** (após validação pré-PR e confirmação explícita do usuário; nunca interpole texto livre diretamente entre aspas duplas no comando `glab`). O título, a descrição e a nota entram por arquivo, nunca no texto do comando:
-  1. Crie uma pasta temporária fora do repositório com `mktemp -d`. O caminho que ele mostra substitui `<pasta>` nos comandos. Se a ferramenta de edição não grava fora do repositório, crie a pasta dentro do `.git`, que o git não versiona: `git_dir="$(git rev-parse --absolute-git-dir)" && mktemp -d "$git_dir/texto.XXXXXX"`. Nunca grave o texto pelo shell.
+  1. Crie uma pasta temporária fora do repositório com `mktemp -d`. O caminho que ele mostra substitui `<pasta>` nos comandos. Se a ferramenta de edição não consegue gravar na pasta que o `mktemp -d` criou, pare e peça à pessoa para liberar a gravação nessa pasta. Nunca grave o texto pelo shell.
   2. Com a ferramenta de edição de arquivos (não pelo shell), grave na pasta o título em `titulo.txt`, numa linha só (`[ID do item] - [título curto]`), a descrição em `corpo.md` e, para o comentário, a nota em `nota.md`. Modelo da descrição:
      ```markdown
      ## Resumo
