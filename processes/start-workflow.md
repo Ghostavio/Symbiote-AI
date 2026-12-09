@@ -367,10 +367,8 @@ Se (a), rode a [validação pré-PR](#validação-pré-pr), abra o PR ou MR e vi
 <TEST_CMD>                        # testes unitários / integração
 <E2E_CMD>                         # E2E (quando relevante)
 git status                        # estado da árvore
-git diff --stat origin/HEAD...HEAD   # origin/HEAD é o ramo principal do remoto; sem remoto, compare com a branch base local
+git diff --stat origin/<main>...HEAD   # <main>: ramo de destino do PR no projeto; sem remoto, compare com a branch base local
 ```
-
-O `origin/HEAD` vem do `git clone`. Se o clone não o tiver, `git remote set-head origin --auto` o cria.
 
 Confirmar: exit codes 0; `git status` mostra só o esperado (sem órfãos como `.env`, PNGs de debug, `.DS_Store`); `git diff --stat` bate com o escopo do work item.
 

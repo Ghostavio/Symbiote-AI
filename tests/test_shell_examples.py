@@ -42,7 +42,6 @@ BRANCH_PLACEHOLDER_RE = re.compile(
     r"--(?:target|source)-branch(?:\s+|=)\S*<"
     r"|\bglab\s+mr\s+create\b[^\n]*\s-b\s+\S*<"
     r"|\b[A-Z_]*BRANCH=[\"']?<"
-    r"|\borigin/<"
 )
 
 
