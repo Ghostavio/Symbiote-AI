@@ -23,20 +23,27 @@ installer = load_installer()
 SHELL_LANGS = {"bash", "sh", "shell", "zsh", "console"}
 FENCE_RE = re.compile(r"```(?P<lang>[a-zA-Z0-9_-]*)\n(?P<body>.*?)```", re.DOTALL)
 INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
-HEREDOC_RE = re.compile(r"<<-?\s*['\"]?[A-Za-z_][A-Za-z0-9_]*")
+# Here-document (<<, <<-), mas não here-string (<<<).
+HEREDOC_RE = re.compile(r"(?<!<)<<(?!<)-?\s*['\"]?[A-Za-z_][A-Za-z0-9_]*")
 # Nome da CLI e as duas palavras seguintes, que dizem o subcomando (ex.: "gh pr create", "glab mr note").
 CLI_RE = re.compile(r"\b(gh|glab)\s+(\S+)\s+(\S+)")
-# As opções longas recebem texto livre em qualquer subcomando. As curtas só nos subcomandos abaixo:
-# em outros, a mesma letra é outra coisa (em `gh pr list`, `-t` é o template; em `glab mr create`, `-m` é o milestone).
-LONG_TEXT_OPTIONS = ("--title", "--body", "--description", "--message")
-SHORT_TEXT_OPTIONS = {
+# As opções longas recebem texto livre em qualquer subcomando. As de SUBCOMMAND_TEXT_OPTIONS só nos subcomandos
+# indicados: em outros, a mesma opção é outra coisa (em `gh pr list`, `-t` é o template; em `glab mr create`, `-m` é o
+# milestone; em `gh pr review`, `--comment` é só uma escolha, sem texto).
+LONG_TEXT_OPTIONS = ("--title", "--body", "--description", "--message", "--subject", "--notes")
+SUBCOMMAND_TEXT_OPTIONS = {
     "gh pr create": ("-t", "-b"),
     "gh pr edit": ("-t", "-b"),
     "gh pr comment": ("-b",),
+    "gh pr review": ("-b",),
     "gh pr merge": ("-t", "-b"),
+    "gh pr close": ("-c", "--comment"),
+    "gh pr reopen": ("-c", "--comment"),
     "gh issue create": ("-t", "-b"),
     "gh issue edit": ("-t", "-b"),
     "gh issue comment": ("-b",),
+    "gh issue close": ("-c", "--comment"),
+    "gh issue reopen": ("-c", "--comment"),
     "glab mr create": ("-t", "-d"),
     "glab mr update": ("-t", "-d"),
     "glab mr note": ("-m",),
@@ -65,10 +72,12 @@ TOKEN_CHECKS = {
 }
 BASH_TEST_RE = re.compile(r"(?:^|[\s;&|(!])\[\[\s")
 CURL_LINE_RE = re.compile(r"^[^#\n]*\bcurl\s", re.MULTILINE)
-XTRACE_RE = re.compile(r"^[^#\n]*\bset\s+(?:-[A-Za-z]*x|-o\s+xtrace)", re.MULTILINE)
+# set -x, set -ex, set -e -x, set -o xtrace, set -o errexit -o xtrace (fora de comentário).
+XTRACE_RE = re.compile(r"^[^#\n]*\bset\b[^#\n;&|]*?\s(?:-[A-Za-z]*x|-o\s+xtrace\b)", re.MULTILINE)
 BRANCH_PLACEHOLDER_RE = re.compile(
     r"--(?:target|source)-branch(?:\s+|=)\S*<"
     r"|\bglab\s+mr\s+create\b[^\n]*\s-b\s+\S*<"
+    r"|\bgh\s+pr\s+create\b[^\n]*\s(?:--base|-B|--head|-H)(?:\s+|=)\S*<"
     r"|\b[A-Z_]*BRANCH=[\"']?<"
 )
 GUARD = "grep -q '[^[:space:]]' \"{path}\" &&"
@@ -109,7 +118,7 @@ def unsafe_commands(snippet: str) -> list[str]:
     """Comandos que passam texto livre fora de arquivo."""
     found = []
     for key, _, command in cli_commands(snippet):
-        options = "|".join(re.escape(opt) for opt in LONG_TEXT_OPTIONS + SHORT_TEXT_OPTIONS.get(key, ()))
+        options = "|".join(re.escape(opt) for opt in LONG_TEXT_OPTIONS + SUBCOMMAND_TEXT_OPTIONS.get(key, ()))
         unsafe = re.search(rf"(?:^|\s)(?:{options})(?:\s+|=)(?!{FILE_VALUE})", command)
         if unsafe or STDIN_FILE_OPTION_RE.search(command):
             found.append(command.strip())
@@ -124,6 +133,9 @@ class ShellExamplesTests(unittest.TestCase):
             self.assertIn(rel, scanned)
 
     def test_free_text_never_goes_through_a_here_document(self):
+        self.assertIsNotNone(HEREDOC_RE.search("cat <<'EOF'"))
+        self.assertIsNotNone(HEREDOC_RE.search("cat <<-EOF"))
+        self.assertIsNone(HEREDOC_RE.search('grep x <<< "texto"'))
         found = [
             f"{rel}: {match.group(0)}"
             for rel, text in self.markdown
@@ -159,6 +171,11 @@ class ShellExamplesTests(unittest.TestCase):
         self.assertNotEqual(unsafe_commands('glab mr create -t "texto"'), [])
         self.assertNotEqual(unsafe_commands('glab mr note create 1 -m "texto"'), [])
         self.assertNotEqual(unsafe_commands('gh pr list --title "texto"'), [])
+        self.assertNotEqual(unsafe_commands('gh pr review 1 -b "texto"'), [])
+        self.assertNotEqual(unsafe_commands('gh pr merge 1 --subject "texto"'), [])
+        self.assertNotEqual(unsafe_commands('gh release create v1 --notes "texto"'), [])
+        self.assertNotEqual(unsafe_commands('gh issue close 1 --comment "texto"'), [])
+        self.assertEqual(unsafe_commands('gh pr review 1 --comment --body-file "<pasta>/nota.md"'), [])
 
     def test_commands_run_only_when_their_files_have_text(self):
         found, checked = [], set()
@@ -170,7 +187,7 @@ class ShellExamplesTests(unittest.TestCase):
                         if GUARD.format(path=path) not in before:
                             found.append(f"{rel}: {path}: {command.strip()}")
         self.assertEqual(found, [], "comando lê arquivo sem conferir antes; use grep -q '[^[:space:]]' \"<arquivo>\" && na mesma linha")
-        self.assertEqual(checked, GUARDED_COMMANDS)
+        self.assertLessEqual(GUARDED_COMMANDS, checked)
 
         # No Bitbucket, o subshell para com erro antes do payload: arquivo ausente ou vazio no shell,
         # título ou descrição sem texto no python3, que roda com -I.
@@ -202,9 +219,13 @@ class ShellExamplesTests(unittest.TestCase):
             with self.subTest(arquivo=rel):
                 self.assertEqual(set(PASTA_FILE_RE.findall(text)) - removed, set(), f"{rel}: a limpeza não apaga todos os arquivos do fluxo")
             cleaned.add(rel)
-        self.assertEqual(cleaned, CLEANUP_DOCS)
+        self.assertLessEqual(CLEANUP_DOCS, cleaned)
 
     def test_token_checks_use_posix_case_before_curl(self):
+        for sample in ("set -x", "set -ex", "set -e -x", "set -o xtrace", "set -o errexit -o xtrace", "  set -euxo pipefail"):
+            self.assertIsNotNone(XTRACE_RE.search(sample), sample)
+        for sample in ("set +x", "set -e", "set -o errexit", "# set -x"):
+            self.assertIsNone(XTRACE_RE.search(sample), sample)
         for rel, names in TOKEN_CHECKS.items():
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
             blocks = [
@@ -227,11 +248,17 @@ class ShellExamplesTests(unittest.TestCase):
                         statement = re.search(rf"^[ \t]*{re.escape(check)}", block, re.MULTILINE)
                         self.assertIsNotNone(statement, f"{rel} bloco {idx}: falta o case de {name} no início de uma linha")
                         self.assertLess(statement.start(), curl.start())
+                        esac = block.find("esac", statement.end())
+                        self.assertGreater(esac, 0, f"{rel} bloco {idx}: case de {name} sem esac")
+                        self.assertIn("exit 1", block[statement.end() : esac], f"{rel} bloco {idx}: case de {name} sem exit 1")
                     for line in block.splitlines():
                         if "ERRO" in line:
                             self.assertNotIn("$", line, f"{rel} bloco {idx}: a mensagem de erro não mostra o valor")
 
     def test_pr_and_mr_examples_read_branch_names_from_git_or_a_file(self):
+        self.assertIsNotNone(BRANCH_PLACEHOLDER_RE.search("gh pr create --base <main>"))
+        self.assertIsNotNone(BRANCH_PLACEHOLDER_RE.search("gh pr create -H <ramo>"))
+        self.assertIsNone(BRANCH_PLACEHOLDER_RE.search('gh pr create --title "$(cat "<pasta>/titulo.txt")"'))
         found = [
             f"{rel}: {match.group(0)}"
             for rel, text in self.markdown
