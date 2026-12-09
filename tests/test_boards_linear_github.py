@@ -119,14 +119,16 @@ class BoardSetupSkillsTests(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertIn(expected, text)
 
-        # O exemplo de curl não passa o token nos argumentos e valida CR/LF antes do curl.
+        # O exemplo de curl não passa o token nos argumentos e, em subshell, valida vazio/espaço/CR/LF com case antes do curl.
         curl_blocks = [block for block in fenced_blocks(text, "bash") if "curl" in block]
         self.assertEqual(len(curl_blocks), 1)
         block = curl_blocks[0]
         self.assertIn("-H @-", block)
         self.assertNotRegex(block, r"curl[^\n]*LINEAR_API_KEY")
-        self.assertLess(block.index("$'\\r'"), block.index("curl"))
-        self.assertLess(block.index("$'\\n'"), block.index("curl"))
+        check = 'case "${LINEAR_API_KEY:-}" in "" | *[[:space:]]*)'
+        self.assertIn(check, block)
+        self.assertLess(block.index(check), block.index("curl"))
+        self.assertTrue(block.strip().startswith("(") and block.strip().endswith(")"))
 
     def test_github_projects_setup_separates_modes_automations_and_safe_shell_passing(self):
         text = (REPO_ROOT / "processes" / "setup-github-projects.md").read_text(encoding="utf-8")
