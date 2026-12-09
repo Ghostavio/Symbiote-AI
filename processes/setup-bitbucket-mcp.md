@@ -265,7 +265,7 @@ Use quando o cliente de IA não suportar MCP remoto ou quando o Rovo MCP Server 
          "https://api.bitbucket.org/2.0/repositories/<workspace>/<repo_slug>/pullrequests"
      )
      ```
-  4. Apague os arquivos e a pasta, mesmo se o passo anterior falhou:
+  4. Leia o resultado do passo anterior. Depois, mesmo se ele falhou, apague os arquivos e a pasta num comando à parte. Troque `<pasta>` só pelo caminho que o `mktemp -d` mostrou; sem ele, não rode a limpeza:
      ```bash
      rm -f "<pasta>/titulo.txt" "<pasta>/corpo.md" "<pasta>/destino.txt" && rmdir "<pasta>"
      ```

@@ -217,19 +217,19 @@ Antes de criar, consulte `list_projects` e `list_issues` (verificando filtros e 
 
 #### Criar e vincular no GitHub (por modo configurado)
 
-> **Segurança no shell:** nunca interpole título, descrição ou texto lido do board dentro de aspas duplas na linha de comando (crases e `$...` são executados/expandidos pelo shell). O texto entra por arquivo: crie uma pasta temporária fora do repositório com `mktemp -d` e, com a ferramenta de edição de arquivos (não pelo shell), grave nela o título em `titulo.txt`, numa linha só, e a descrição em `corpo.md`. Se a ferramenta de edição não consegue gravar na pasta que o `mktemp -d` criou, pare e peça à pessoa para liberar a gravação nessa pasta. Nunca grave o texto pelo shell. Nos comandos abaixo, troque `<pasta>` pelo caminho que o `mktemp -d` mostrou. O comando só roda se os arquivos existem e não estão vazios. Depois, mesmo se o comando falhou, apague os arquivos e a pasta com `rm -f "<pasta>/titulo.txt" "<pasta>/corpo.md" && rmdir "<pasta>"`.
+> **Segurança no shell:** nunca interpole título, descrição ou texto lido do board dentro de aspas duplas na linha de comando (crases e `$...` são executados/expandidos pelo shell). O texto entra por arquivo: crie uma pasta temporária fora do repositório com `mktemp -d` e, com a ferramenta de edição de arquivos (não pelo shell), grave nela o título em `titulo.txt`, numa linha só, e a descrição em `corpo.md`. Se a ferramenta de edição não consegue gravar na pasta que o `mktemp -d` criou, pare e peça à pessoa para liberar a gravação nessa pasta. Nunca grave o texto pelo shell. Nos comandos abaixo, troque `<pasta>` pelo caminho que o `mktemp -d` mostrou. O comando só roda se os arquivos existem e têm texto. Se o comando para sem chamar a CLI, falta um dos arquivos ou ele está sem texto. Leia o resultado do comando e, depois, mesmo se ele falhou, apague os arquivos e a pasta num comando à parte: `rm -f "<pasta>/titulo.txt" "<pasta>/corpo.md" && rmdir "<pasta>"`. Troque `<pasta>` só pelo caminho que o `mktemp -d` mostrou; sem ele, não rode a limpeza.
 
 Siga **apenas** o modo registrado em `.claude/PROJECT_REFERENCE.md` (ver [`setup-github-projects`](setup-github-projects.md)):
 
 - **Modo somente GitHub Issues:**
   ```bash
-  test -s "<pasta>/titulo.txt" && test -s "<pasta>/corpo.md" && gh issue create --repo <repo-dono>/<repositório> --title "$(cat "<pasta>/titulo.txt")" --body-file "<pasta>/corpo.md"
+  grep -q '[^[:space:]]' "<pasta>/titulo.txt" && grep -q '[^[:space:]]' "<pasta>/corpo.md" && gh issue create --repo <repo-dono>/<repositório> --title "$(cat "<pasta>/titulo.txt")" --body-file "<pasta>/corpo.md"
   ```
   *(`titulo.txt` traz o título, e `corpo.md`, a descrição e os critérios de aceite.)*
   *(Não chame `gh project item-add`.)*
 - **Modo somente GitHub Projects v2 (`DraftIssue`):** consulte o roadmap completo (`totalCount`) e os campos válidos (`gh project field-list`); crie o rascunho e devolva o `projectItemId` (`PVTI_...`) retornado — **sem** chamar `gh project item-add`:
   ```bash
-  test -s "<pasta>/titulo.txt" && test -s "<pasta>/corpo.md" && gh project item-create <num-proj> --owner <dono> --title "$(cat "<pasta>/titulo.txt")" --body "$(cat "<pasta>/corpo.md")" --format json
+  grep -q '[^[:space:]]' "<pasta>/titulo.txt" && grep -q '[^[:space:]]' "<pasta>/corpo.md" && gh project item-create <num-proj> --owner <dono> --title "$(cat "<pasta>/titulo.txt")" --body "$(cat "<pasta>/corpo.md")" --format json
   ```
 - **Modo combinado (GitHub Issues + Projects v2):**
   1. Consulte o roadmap completo (`gh project item-list`, comparando `items` com `totalCount`) e os campos válidos (`gh project field-list`).

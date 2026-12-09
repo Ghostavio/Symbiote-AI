@@ -71,6 +71,7 @@ BRANCH_PLACEHOLDER_RE = re.compile(
     r"|\bglab\s+mr\s+create\b[^\n]*\s-b\s+\S*<"
     r"|\b[A-Z_]*BRANCH=[\"']?<"
 )
+GUARD = "grep -q '[^[:space:]]' \"{path}\" &&"
 
 
 def kit_markdown() -> list[tuple[str, str]]:
@@ -159,16 +160,16 @@ class ShellExamplesTests(unittest.TestCase):
         self.assertNotEqual(unsafe_commands('glab mr note create 1 -m "texto"'), [])
         self.assertNotEqual(unsafe_commands('gh pr list --title "texto"'), [])
 
-    def test_commands_run_only_when_their_files_exist_and_are_not_empty(self):
+    def test_commands_run_only_when_their_files_have_text(self):
         found, checked = [], set()
         for rel, text in self.markdown:
             for snippet in shell_snippets(text):
                 for key, before, command in cli_commands(snippet):
                     for path in FILE_READ_RE.findall(command):
                         checked.add(key)
-                        if f'test -s "{path}" &&' not in before:
+                        if GUARD.format(path=path) not in before:
                             found.append(f"{rel}: {path}: {command.strip()}")
-        self.assertEqual(found, [], 'comando lê arquivo sem conferir antes; use test -s "<arquivo>" && na mesma linha')
+        self.assertEqual(found, [], "comando lê arquivo sem conferir antes; use grep -q '[^[:space:]]' \"<arquivo>\" && na mesma linha")
         self.assertEqual(checked, GUARDED_COMMANDS)
 
         # No Bitbucket, o subshell para com erro antes do payload.
@@ -249,7 +250,7 @@ class ShellExamplesTests(unittest.TestCase):
         target = '--target-branch "$(cat "<pasta>/destino.txt")"'
         lines = [line for block in fenced_blocks(text, "bash") for line in block.splitlines() if target in line]
         self.assertEqual(len(lines), 1)
-        self.assertIn('test -s "<pasta>/destino.txt" && ', lines[0])
+        self.assertIn(GUARD.format(path="<pasta>/destino.txt"), lines[0])
 
 
 if __name__ == "__main__":

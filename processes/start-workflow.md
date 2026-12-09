@@ -210,11 +210,11 @@ Use o template de PR/MR do projeto, quando houver (ex.: `.github/PULL_REQUEST_TE
    ## Post-Mortem
    [resumo da causa raiz e correção]
    ```
-3. Abra o PR. O comando só roda se os arquivos existem e não estão vazios. O `gh` lê o corpo do arquivo, e o título chega a ele como está, sem passar de novo pelo shell:
+3. Abra o PR. O comando só roda se os arquivos existem e têm texto. Se o comando para sem chamar a CLI, falta um dos arquivos ou ele está sem texto. O `gh` lê o corpo do arquivo, e o título chega a ele como está, sem passar de novo pelo shell:
    ```bash
-   test -s "<pasta>/titulo.txt" && test -s "<pasta>/corpo.md" && gh pr create --title "$(cat "<pasta>/titulo.txt")" --body-file "<pasta>/corpo.md"
+   grep -q '[^[:space:]]' "<pasta>/titulo.txt" && grep -q '[^[:space:]]' "<pasta>/corpo.md" && gh pr create --title "$(cat "<pasta>/titulo.txt")" --body-file "<pasta>/corpo.md"
    ```
-4. Apague os arquivos e a pasta, mesmo se o passo anterior falhou:
+4. Leia o resultado do passo anterior. Depois, mesmo se ele falhou, apague os arquivos e a pasta num comando à parte. Troque `<pasta>` só pelo caminho que o `mktemp -d` mostrou; sem ele, não rode a limpeza:
    ```bash
    rm -f "<pasta>/titulo.txt" "<pasta>/corpo.md" && rmdir "<pasta>"
    ```
