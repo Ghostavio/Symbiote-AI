@@ -29,7 +29,7 @@ FENCE_RE = re.compile(r"```(?P<lang>[a-zA-Z0-9_-]*)\n(?P<body>.*?)```", re.DOTAL
 UNSAFE_GLAB_ARG_RE = re.compile(
     r'glab\s+mr\s+(?:create|note(?:\s+create)?)(?:[^;\n]|\\\n)*?(?:--title|--description|--message|-m)\s+"[^"\n]*(?:\[[^\]]+\]|<[^>]+>)[^"\n]*"'
 )
-UNSAFE_HEREDOC_RE = re.compile(r"<<-?\s*(?!['\"])[A-Za-z_][A-Za-z0-9_]*")
+HEREDOC_RE = re.compile(r"<<-?\s*['\"]?[A-Za-z_][A-Za-z0-9_]*")
 UNSAFE_CURL_HEADER_RE = re.compile(
     r'(?:-u\s+\S*(?:TOKEN|CREDENCIAL)|-H\s+["\'](?:Authorization|PRIVATE-TOKEN):[^\n"\']*\$)'
 )
@@ -258,8 +258,8 @@ class GitHostsSetupTests(unittest.TestCase):
             for idx, block in enumerate(fenced_blocks(text, "bash")):
                 with self.subTest(arquivo=rel, bloco=idx):
                     self.assertIsNone(
-                        UNSAFE_HEREDOC_RE.search(block),
-                        f"{rel} bloco {idx}: heredoc sem delimitador entre aspas",
+                        HEREDOC_RE.search(block),
+                        f"{rel} bloco {idx}: here-document; o texto entra por arquivo",
                     )
                     self.assertIsNone(
                         FORBIDDEN_SHELL_FLAGS_RE.search(block),

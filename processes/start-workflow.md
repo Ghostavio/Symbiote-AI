@@ -193,24 +193,31 @@ Criar/atualizar `docs/post-mortem/[work-item-id]-[nome-curto].md`:
 
 Antes, rode a [validação pré-PR](#validação-pré-pr). Abra o PR ou MR pelo serviço Git configurado (ex.: GitHub via `gh`, Bitbucket Cloud via [`setup-bitbucket-mcp`](setup-bitbucket-mcp.md), GitLab via [`setup-gitlab-mcp`](setup-gitlab-mcp.md) ou Azure Repos via [`setup-azure-mcp`](setup-azure-mcp.md)), conforme a política de automação. Após confirmar a abertura, vincule o item e siga o mapeamento de revisão definido na referência do projeto, respeitando automações, transições manuais e a linha de mudar estado da política de automação. Veja as [convenções do board](../docs/processo-work-items.md#35-ciclo-de-vida-e-transições-de-estadocoluna).
 
-Use o template de PR/MR do projeto, quando houver (ex.: `.github/PULL_REQUEST_TEMPLATE/`), e o formato de referência ao item registrado na referência do projeto (campo **Link do item em PR/MR**). Exemplo de criação no GitHub com `gh`, para um projeto sem template próprio:
+Use o template de PR/MR do projeto, quando houver (ex.: `.github/PULL_REQUEST_TEMPLATE/`), e o formato de referência ao item registrado na referência do projeto (campo **Link do item em PR/MR**). Exemplo de criação no GitHub com `gh`, para um projeto sem template próprio. O título e o corpo entram por arquivo, nunca no texto do comando:
 
-```bash
-TITLE=$(cat <<'EOF'
-[ID do item] - [título curto]
-EOF
-)
-gh pr create --title "$TITLE" --body "$(cat <<'EOF'
-## Resumo
-- Corrige [descrição da correção]
-- Adiciona [testes adicionados]
-## Item
-[link ou referência do item no board configurado]
-## Post-Mortem
-[resumo da causa raiz e correção]
-EOF
-)"
-```
+1. Crie uma pasta temporária fora do repositório. O comando mostra o caminho, que substitui `<pasta>` nos passos seguintes:
+   ```bash
+   mktemp -d
+   ```
+   Se a ferramenta de edição não consegue gravar na pasta que o `mktemp -d` criou, pare e peça à pessoa para liberar a gravação nessa pasta. Nunca grave o texto pelo shell.
+2. Com a ferramenta de edição de arquivos (não pelo shell), grave na pasta o título em `titulo.txt`, numa linha só, no formato `[ID do item] - [título curto]`, e o corpo em `corpo.md`:
+   ```markdown
+   ## Resumo
+   - Corrige [descrição da correção]
+   - Adiciona [testes adicionados]
+   ## Item
+   [link ou referência do item no board configurado]
+   ## Post-Mortem
+   [resumo da causa raiz e correção]
+   ```
+3. Abra o PR. O comando só roda se os arquivos existem e têm texto. Se o comando para sem chamar a CLI, falta um dos arquivos ou ele está sem texto. O `gh` lê o corpo do arquivo, e o título chega a ele como está, sem passar de novo pelo shell:
+   ```bash
+   grep -q '[^[:space:]]' "<pasta>/titulo.txt" && grep -q '[^[:space:]]' "<pasta>/corpo.md" && gh pr create --title "$(cat "<pasta>/titulo.txt")" --body-file "<pasta>/corpo.md"
+   ```
+4. Leia o resultado do passo anterior. Depois, mesmo se ele falhou, apague os arquivos e a pasta num comando à parte. Troque `<pasta>` só pelo caminho que o `mktemp -d` mostrou; sem ele, não rode a limpeza:
+   ```bash
+   rm -f "<pasta>/titulo.txt" "<pasta>/corpo.md" && rmdir "<pasta>"
+   ```
 
 ---
 
@@ -361,7 +368,7 @@ Se (a), rode a [validação pré-PR](#validação-pré-pr), abra o PR ou MR e vi
 <TEST_CMD>                        # testes unitários / integração
 <E2E_CMD>                         # E2E (quando relevante)
 git status                        # estado da árvore
-git diff --stat origin/<main>...HEAD   # ou compare com a branch base local se não houver remoto
+git diff --stat origin/<main>...HEAD   # <main>: ramo de destino do PR no projeto; sem remoto, compare com a branch base local
 ```
 
 Confirmar: exit codes 0; `git status` mostra só o esperado (sem órfãos como `.env`, PNGs de debug, `.DS_Store`); `git diff --stat` bate com o escopo do work item.

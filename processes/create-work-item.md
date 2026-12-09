@@ -217,37 +217,24 @@ Antes de criar, consulte `list_projects` e `list_issues` (verificando filtros e 
 
 #### Criar e vincular no GitHub (por modo configurado)
 
-> **Segurança no shell:** nunca interpole título, descrição ou texto lido do board dentro de aspas duplas na linha de comando (crases e `$...` são executados/expandidos pelo shell). Passe título e corpo como dados usando heredoc com delimitador entre aspas simples (`<<'EOF'`) e `--body-file -` (ou variáveis carregadas de `<<'EOF'`).
+> **Segurança no shell:** nunca interpole título, descrição ou texto lido do board dentro de aspas duplas na linha de comando (crases e `$...` são executados/expandidos pelo shell). O texto entra por arquivo: crie uma pasta temporária fora do repositório com `mktemp -d` e, com a ferramenta de edição de arquivos (não pelo shell), grave nela o título em `titulo.txt`, numa linha só, e a descrição em `corpo.md`. Se a ferramenta de edição não consegue gravar na pasta que o `mktemp -d` criou, pare e peça à pessoa para liberar a gravação nessa pasta. Nunca grave o texto pelo shell. Nos comandos abaixo, troque `<pasta>` pelo caminho que o `mktemp -d` mostrou. O comando só roda se os arquivos existem e têm texto. Se o comando para sem chamar a CLI, falta um dos arquivos ou ele está sem texto. Leia o resultado do comando e, depois, mesmo se ele falhou, apague os arquivos e a pasta num comando à parte: `rm -f "<pasta>/titulo.txt" "<pasta>/corpo.md" && rmdir "<pasta>"`. Troque `<pasta>` só pelo caminho que o `mktemp -d` mostrou; sem ele, não rode a limpeza.
 
 Siga **apenas** o modo registrado em `.claude/PROJECT_REFERENCE.md` (ver [`setup-github-projects`](setup-github-projects.md)):
 
 - **Modo somente GitHub Issues:**
   ```bash
-  TITLE=$(cat <<'EOF'
-  [título]
-  EOF
-  )
-  gh issue create --repo <repo-dono>/<repositório> --title "$TITLE" --body-file - <<'EOF'
-  [descrição e critérios de aceite]
-  EOF
+  grep -q '[^[:space:]]' "<pasta>/titulo.txt" && grep -q '[^[:space:]]' "<pasta>/corpo.md" && gh issue create --repo <repo-dono>/<repositório> --title "$(cat "<pasta>/titulo.txt")" --body-file "<pasta>/corpo.md"
   ```
+  *(`titulo.txt` traz o título, e `corpo.md`, a descrição e os critérios de aceite.)*
   *(Não chame `gh project item-add`.)*
 - **Modo somente GitHub Projects v2 (`DraftIssue`):** consulte o roadmap completo (`totalCount`) e os campos válidos (`gh project field-list`); crie o rascunho e devolva o `projectItemId` (`PVTI_...`) retornado — **sem** chamar `gh project item-add`:
   ```bash
-  TITLE=$(cat <<'EOF'
-  [título]
-  EOF
-  )
-  BODY=$(cat <<'EOF'
-  [descrição e critérios de aceite]
-  EOF
-  )
-  gh project item-create <num-proj> --owner <dono> --title "$TITLE" --body "$BODY" --format json
+  grep -q '[^[:space:]]' "<pasta>/titulo.txt" && grep -q '[^[:space:]]' "<pasta>/corpo.md" && gh project item-create <num-proj> --owner <dono> --title "$(cat "<pasta>/titulo.txt")" --body "$(cat "<pasta>/corpo.md")" --format json
   ```
 - **Modo combinado (GitHub Issues + Projects v2):**
   1. Consulte o roadmap completo (`gh project item-list`, comparando `items` com `totalCount`) e os campos válidos (`gh project field-list`).
   2. Se já existir um **`DraftIssue`** para a mesma entrega, **converta o rascunho em Issue** (na interface web ou via `convertProjectV2DraftIssueItemToIssue` em GraphQL, após confirmação) em vez de criar uma Issue paralela duplicando o cartão.
-  3. Caso contrário, crie a Issue com `gh issue create --title "$TITLE" --body-file - <<'EOF'` (como no modo somente Issues) e vincule a URL retornada ao Project:
+  3. Caso contrário, crie a Issue com `gh issue create`, com o título e a descrição em arquivo, como no modo somente Issues, e vincule a URL retornada ao Project:
      ```bash
      gh project item-add <num-proj> --owner <dono> --url <url-da-issue> --format json
      ```

@@ -64,10 +64,14 @@ gh auth status
 
 ## 3. Regra de segurança no shell (nunca interpole texto do board em aspas duplas)
 
-Títulos, descrições e comentários contêm Markdown (crases, `$VAR`, `$(...)`, aspas). **Nunca passe título ou descrição livre dentro de aspas duplas na linha de comando** (o shell executa o que está entre crases e expande `$...`). Passe sempre como dados:
+Títulos, descrições e comentários contêm Markdown (crases, `$VAR`, `$(...)`, aspas). **Nunca passe título ou descrição livre dentro de aspas duplas na linha de comando** (o shell executa o que está entre crases e expande `$...`). O texto entra por arquivo, nunca no texto do comando:
 
-- Em `gh issue create`, use `--body-file -` com heredoc de delimitador entre aspas simples (`<<'EOF'`) e carregue o título em variável via heredoc com aspas simples (`TITLE=$(cat <<'EOF' ... EOF)`).
-- Em `gh project item-create` (que aceita `--title` e `--body`, sem `--body-file`), carregue `TITLE` e `BODY` a partir de heredocs entre aspas simples (`<<'EOF'`) ou arquivos locais e passe `"$TITLE"` e `"$BODY"` (no shell, a expansão entre aspas duplas de uma variável já atribuída não executa crases nem expande `$` contidos no valor).
+- Crie uma pasta temporária fora do repositório com `mktemp -d`. Se a ferramenta de edição não consegue gravar na pasta que o `mktemp -d` criou, pare e peça à pessoa para liberar a gravação nessa pasta. Nunca grave o texto pelo shell.
+- Com a ferramenta de edição de arquivos (não pelo shell, nem por `echo`, `printf` ou here-document), grave na pasta o título em `titulo.txt`, numa linha só, o corpo em `corpo.md` e, para um comentário, o texto em `comentario.md`. Nos comandos, troque `<pasta>` pelo caminho que o `mktemp -d` mostrou: cada comando funciona sozinho, mesmo quando roda num shell novo.
+- Em `gh issue create`, passe o corpo com `--body-file "<pasta>/corpo.md"` e o título com `--title "$(cat "<pasta>/titulo.txt")"`. Em `gh issue comment`, o comentário vai por `--body-file "<pasta>/comentario.md"`.
+- Em `gh project item-create` (que aceita `--title` e `--body`, sem `--body-file`), passe `--title "$(cat "<pasta>/titulo.txt")"` e `--body "$(cat "<pasta>/corpo.md")"`. Entre aspas duplas, o shell não reavalia a saída de `$(cat ...)`: crases e `$` do texto chegam ao `gh` como estão.
+- Comece o comando com `grep -q '[^[:space:]]'` para cada arquivo que ele lê, como nos exemplos da seção 4.2: o comando só roda se os arquivos existem e têm texto. Se o comando para sem chamar a CLI, falta um dos arquivos ou ele está sem texto.
+- Leia o resultado do comando e, depois, mesmo se ele falhou, apague os arquivos e a pasta num comando à parte: `rm -f "<pasta>/titulo.txt" "<pasta>/corpo.md" "<pasta>/comentario.md" && rmdir "<pasta>"`. Troque `<pasta>` só pelo caminho que o `mktemp -d` mostrou; sem ele, não rode a limpeza.
 
 ---
 
@@ -98,31 +102,19 @@ Use `<dono>` e `<número>` lidos da URL do Project (`https://github.com/orgs/<do
 
 ### 4.2 Criar item e vincular
 
+Nos exemplos abaixo, o título e a descrição em Markdown ficam em `<pasta>/titulo.txt` e `<pasta>/corpo.md`, gravados como diz a seção 3. O comando só roda se os arquivos existem e têm texto.
+
 - **Modo A (somente GitHub Issues):** crie apenas a Issue no repositório (sem `gh project item-add`):
   ```bash
-  TITLE=$(cat <<'EOF'
-  Título da entrega
-  EOF
-  )
-  gh issue create --repo <repo-dono>/<repositório> --title "$TITLE" --body-file - <<'EOF'
-  Descrição e critérios de aceite em Markdown (sem expansão do shell).
-  EOF
+  grep -q '[^[:space:]]' "<pasta>/titulo.txt" && grep -q '[^[:space:]]' "<pasta>/corpo.md" && gh issue create --repo <repo-dono>/<repositório> --title "$(cat "<pasta>/titulo.txt")" --body-file "<pasta>/corpo.md"
   ```
 - **Modo B (somente GitHub Projects v2 — `DraftIssue`):** crie o rascunho direto no Project e use o ID (`PVTI_...`) retornado — **não** chame `gh project item-add`:
   ```bash
-  TITLE=$(cat <<'EOF'
-  Título do rascunho de roadmap
-  EOF
-  )
-  BODY=$(cat <<'EOF'
-  Descrição e critérios de aceite em Markdown (sem expansão do shell).
-  EOF
-  )
-  gh project item-create <número> --owner <dono> --title "$TITLE" --body "$BODY" --format json
+  grep -q '[^[:space:]]' "<pasta>/titulo.txt" && grep -q '[^[:space:]]' "<pasta>/corpo.md" && gh project item-create <número> --owner <dono> --title "$(cat "<pasta>/titulo.txt")" --body "$(cat "<pasta>/corpo.md")" --format json
   ```
 - **Modo C (combinado — GitHub Issues + Projects v2):**
   1. Antes de criar, confira no resultado completo de `gh project item-list` se já existe um **`DraftIssue`** para a mesma entrega. Se existir, **converta o rascunho em Issue** (pela interface web do Project ou pela mutation GraphQL `convertProjectV2DraftIssueItemToIssue` com confirmação do usuário) em vez de criar uma Issue paralela duplicando o cartão.
-  2. Se não houver rascunho nem issue, crie a Issue com `gh issue create --title "$TITLE" --body-file - <<'EOF'` (como no Modo A) e adicione a URL retornada ao Project:
+  2. Se não houver rascunho nem issue, crie a Issue com `gh issue create`, com o título e a descrição em arquivo, como no Modo A, e adicione a URL retornada ao Project:
      ```bash
      gh project item-add <número> --owner <dono> --url <url-da-issue> --format json
      ```
@@ -192,16 +184,16 @@ Execute **apenas** os passos do modo configurado no projeto (leitura primeiro; e
 - **Modo A (somente GitHub Issues):**
   1. Rode `gh auth status` (sem exigir escopo `project`).
   2. Rode `gh issue list --repo <repo-dono>/<repositório> --limit 10` e `gh issue view <n> --repo <repo-dono>/<repositório>`.
-  3. (Opcional, com confirmação) Teste criação com `--body-file - <<'EOF'` em uma issue de teste.
+  3. (Opcional, com confirmação) Teste a criação de uma issue de teste com o corpo em arquivo (`--body-file`), como na seção 4.2.
 - **Modo B (somente GitHub Projects v2 — `DraftIssue`):**
   1. Rode `gh auth status` e confirme `project` (ou `read:project` se somente leitura).
   2. Rode `gh project view <número> --owner <dono> --format json`, `gh project field-list <número> --owner <dono> --format json` e `gh project item-list <número> --owner <dono> --limit 100 --format json`, comparando a contagem de `items` com `totalCount`.
-  3. (Opcional, com confirmação) Crie um rascunho de teste com `gh project item-create` usando heredoc entre aspas simples e confirme o `PVTI_...` retornado (sem `item-add`).
+  3. (Opcional, com confirmação) Crie um rascunho de teste com `gh project item-create`, com o título e o corpo lidos de arquivo como na seção 4.2, e confirme o `PVTI_...` retornado (sem `item-add`).
   4. Confira os built-in workflows do Project e verifique que o agente prepara o comando `gh project item-edit` por node IDs e para quando **Mudar o estado de itens no board** for `só a pessoa`.
 - **Modo C (combinado — GitHub Issues + Projects v2):**
   1. Execute as verificações de leitura dos Modos A e B (incluindo `totalCount` vs. `items`).
   2. Confira os built-in workflows ativos no Project (*Item closed*, *Pull request merged*, *Auto-close issue*).
-  3. (Opcional, com confirmação) Teste criar uma issue com `--body-file - <<'EOF'`, vinculá-la com `gh project item-add` (ou converter um `DraftIssue` de teste) e confirmar o comportamento de `gh project item-edit` conforme a Política de automação.
+  3. (Opcional, com confirmação) Teste criar uma issue com o corpo em arquivo (`--body-file`), vinculá-la com `gh project item-add` (ou converter um `DraftIssue` de teste) e confirmar o comportamento de `gh project item-edit` conforme a Política de automação.
 
 Registre na tabela **Integrações por Capacidade** de `.claude/PROJECT_REFERENCE.md` o cliente, o conector, a versão do `gh`, a data, as operações exercitadas e o resultado.
 

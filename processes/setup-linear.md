@@ -87,18 +87,21 @@ Use apenas quando o cliente de IA não suportar MCP remoto ou quando a equipe op
   - **Nunca cole a chave na conversa com a IA** e nunca grave o token em arquivo versionado.
   - Exporte `LINEAR_API_KEY` via gerenciador de segredos ou `.env` fora do git (`chmod 600` e confirme no `.gitignore`). Não peça à ferramenta de IA que abra o `.env`.
   - Lembre que a ferramenta de IA aberta nesse shell **herda as variáveis exportadas no ambiente** (veja o mesmo aviso em [`setup-7pace`](setup-7pace.md)); troque a chave no Linear se ela vazar em conversa, log ou arquivo versionado.
-- **Teste de leitura seguro** (recusa quebra de linha no token e envia o cabeçalho via entrada padrão `-H @-`, fora dos argumentos visíveis no `ps`):
+- **Teste de leitura seguro** (roda em subshell `( ... )` para não fechar o terminal interativo, recusa chave vazia, com espaço/tab ou CR/LF com um `case` que funciona em qualquer `sh`, e envia o cabeçalho via entrada padrão `-H @-`, fora dos argumentos visíveis no `ps`):
   ```bash
-  if [[ "$LINEAR_API_KEY" == *$'\r'* || "$LINEAR_API_KEY" == *$'\n'* ]]; then
-    echo "ERRO: LINEAR_API_KEY contém CR ou LF." >&2
-    exit 1
-  fi
-  printf 'Authorization: %s\n' "$LINEAR_API_KEY" | curl -sS \
-    -X POST \
-    -H @- \
-    -H "Content-Type: application/json" \
-    -d '{"query":"{ viewer { id name } teams { nodes { id key name } } }"}' \
-    https://api.linear.app/graphql
+  (
+    case "${LINEAR_API_KEY:-}" in "" | *[[:space:]]*)
+      echo "ERRO: LINEAR_API_KEY vazio ou com espaço/quebra de linha." >&2
+      exit 1
+      ;;
+    esac
+    printf 'Authorization: %s\n' "$LINEAR_API_KEY" | curl -sS \
+      -X POST \
+      -H @- \
+      -H "Content-Type: application/json" \
+      -d '{"query":"{ viewer { id name } teams { nodes { id key name } } }"}' \
+      https://api.linear.app/graphql
+  )
   ```
 
 ---
