@@ -66,10 +66,12 @@ gh auth status
 
 Títulos, descrições e comentários contêm Markdown (crases, `$VAR`, `$(...)`, aspas). **Nunca passe título ou descrição livre dentro de aspas duplas na linha de comando** (o shell executa o que está entre crases e expande `$...`). O texto entra por arquivo, nunca no texto do comando:
 
-- Crie uma pasta temporária fora do repositório com `mktemp -d`. Com a ferramenta de edição de arquivos (não pelo shell, nem por `echo`, `printf` ou here-document), grave nela o título em `titulo.txt` e o corpo em `corpo.md`. Nos comandos, troque `<pasta>` pelo caminho que o `mktemp -d` mostrou: cada comando funciona sozinho, mesmo quando roda num shell novo.
-- Em `gh issue create`, passe o corpo com `--body-file "<pasta>/corpo.md"` e o título com `--title "$(cat "<pasta>/titulo.txt")"`. Em `gh issue comment`, o comentário também vai por `--body-file`.
+- Crie uma pasta temporária fora do repositório com `mktemp -d`. Se a ferramenta de edição não grava fora do repositório, crie a pasta dentro do `.git`, que o git não versiona: `git_dir="$(git rev-parse --absolute-git-dir)" && mktemp -d "$git_dir/texto.XXXXXX"`. Nunca grave o texto pelo shell.
+- Com a ferramenta de edição de arquivos (não pelo shell, nem por `echo`, `printf` ou here-document), grave na pasta o título em `titulo.txt`, numa linha só, o corpo em `corpo.md` e, para um comentário, o texto em `comentario.md`. Nos comandos, troque `<pasta>` pelo caminho que o `mktemp -d` mostrou: cada comando funciona sozinho, mesmo quando roda num shell novo.
+- Em `gh issue create`, passe o corpo com `--body-file "<pasta>/corpo.md"` e o título com `--title "$(cat "<pasta>/titulo.txt")"`. Em `gh issue comment`, o comentário vai por `--body-file "<pasta>/comentario.md"`.
 - Em `gh project item-create` (que aceita `--title` e `--body`, sem `--body-file`), passe `--title "$(cat "<pasta>/titulo.txt")"` e `--body "$(cat "<pasta>/corpo.md")"`. Entre aspas duplas, o shell não reavalia a saída de `$(cat ...)`: crases e `$` do texto chegam ao `gh` como estão.
-- Depois de criar o item, apague os arquivos e a pasta: `rm "<pasta>/titulo.txt" "<pasta>/corpo.md" && rmdir "<pasta>"`.
+- Comece o comando com `test -s` para cada arquivo que ele lê, como nos exemplos da seção 4.2: o comando só roda se os arquivos existem e não estão vazios.
+- Depois, mesmo se o comando falhou, apague os arquivos e a pasta: `rm -f "<pasta>/titulo.txt" "<pasta>/corpo.md" "<pasta>/comentario.md" && rmdir "<pasta>"`.
 
 ---
 
@@ -100,15 +102,15 @@ Use `<dono>` e `<número>` lidos da URL do Project (`https://github.com/orgs/<do
 
 ### 4.2 Criar item e vincular
 
-Nos exemplos abaixo, o título e a descrição em Markdown ficam em `<pasta>/titulo.txt` e `<pasta>/corpo.md`, gravados como diz a seção 3.
+Nos exemplos abaixo, o título e a descrição em Markdown ficam em `<pasta>/titulo.txt` e `<pasta>/corpo.md`, gravados como diz a seção 3. O comando só roda se os arquivos existem e não estão vazios.
 
 - **Modo A (somente GitHub Issues):** crie apenas a Issue no repositório (sem `gh project item-add`):
   ```bash
-  gh issue create --repo <repo-dono>/<repositório> --title "$(cat "<pasta>/titulo.txt")" --body-file "<pasta>/corpo.md"
+  test -s "<pasta>/titulo.txt" && test -s "<pasta>/corpo.md" && gh issue create --repo <repo-dono>/<repositório> --title "$(cat "<pasta>/titulo.txt")" --body-file "<pasta>/corpo.md"
   ```
 - **Modo B (somente GitHub Projects v2 — `DraftIssue`):** crie o rascunho direto no Project e use o ID (`PVTI_...`) retornado — **não** chame `gh project item-add`:
   ```bash
-  gh project item-create <número> --owner <dono> --title "$(cat "<pasta>/titulo.txt")" --body "$(cat "<pasta>/corpo.md")" --format json
+  test -s "<pasta>/titulo.txt" && test -s "<pasta>/corpo.md" && gh project item-create <número> --owner <dono> --title "$(cat "<pasta>/titulo.txt")" --body "$(cat "<pasta>/corpo.md")" --format json
   ```
 - **Modo C (combinado — GitHub Issues + Projects v2):**
   1. Antes de criar, confira no resultado completo de `gh project item-list` se já existe um **`DraftIssue`** para a mesma entrega. Se existir, **converta o rascunho em Issue** (pela interface web do Project ou pela mutation GraphQL `convertProjectV2DraftIssueItemToIssue` com confirmação do usuário) em vez de criar uma Issue paralela duplicando o cartão.

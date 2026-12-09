@@ -199,7 +199,8 @@ Use o template de PR/MR do projeto, quando houver (ex.: `.github/PULL_REQUEST_TE
    ```bash
    mktemp -d
    ```
-2. Com a ferramenta de edição de arquivos (não pelo shell), grave na pasta o título em `titulo.txt`, no formato `[ID do item] - [título curto]`, e o corpo em `corpo.md`:
+   Se a ferramenta de edição não grava fora do repositório, crie a pasta dentro do `.git`, que o git não versiona: `git_dir="$(git rev-parse --absolute-git-dir)" && mktemp -d "$git_dir/texto.XXXXXX"`. Nunca grave o texto pelo shell.
+2. Com a ferramenta de edição de arquivos (não pelo shell), grave na pasta o título em `titulo.txt`, numa linha só, no formato `[ID do item] - [título curto]`, e o corpo em `corpo.md`:
    ```markdown
    ## Resumo
    - Corrige [descrição da correção]
@@ -209,13 +210,13 @@ Use o template de PR/MR do projeto, quando houver (ex.: `.github/PULL_REQUEST_TE
    ## Post-Mortem
    [resumo da causa raiz e correção]
    ```
-3. Abra o PR. O `gh` lê o corpo do arquivo, e o título chega a ele como está, sem passar de novo pelo shell:
+3. Abra o PR. O comando só roda se os arquivos existem e não estão vazios. O `gh` lê o corpo do arquivo, e o título chega a ele como está, sem passar de novo pelo shell:
    ```bash
-   gh pr create --title "$(cat "<pasta>/titulo.txt")" --body-file "<pasta>/corpo.md"
+   test -s "<pasta>/titulo.txt" && test -s "<pasta>/corpo.md" && gh pr create --title "$(cat "<pasta>/titulo.txt")" --body-file "<pasta>/corpo.md"
    ```
-4. Apague os arquivos e a pasta:
+4. Apague os arquivos e a pasta, mesmo se o passo anterior falhou:
    ```bash
-   rm "<pasta>/titulo.txt" "<pasta>/corpo.md" && rmdir "<pasta>"
+   rm -f "<pasta>/titulo.txt" "<pasta>/corpo.md" && rmdir "<pasta>"
    ```
 
 ---

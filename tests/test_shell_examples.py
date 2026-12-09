@@ -1,4 +1,4 @@
-"""Exemplos de shell dos Markdown do kit: o texto entra por arquivo, a validação de token usa `case` e o ramo vem do git."""
+"""Exemplos de shell dos Markdown do kit: o texto entra por arquivo conferido, a validação de token usa `case` e os exemplos de PR e MR não trazem nome de ramo digitado."""
 
 import importlib.util
 from pathlib import Path
@@ -24,7 +24,8 @@ SHELL_LANGS = {"bash", "sh", "shell", "zsh", "console"}
 FENCE_RE = re.compile(r"```(?P<lang>[a-zA-Z0-9_-]*)\n(?P<body>.*?)```", re.DOTALL)
 INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
 HEREDOC_RE = re.compile(r"<<-?\s*['\"]?[A-Za-z_][A-Za-z0-9_]*")
-CLI_RE = re.compile(r"\b(gh|glab)\s")
+# Nome da CLI e as duas palavras seguintes, que dizem o subcomando (ex.: "gh pr create", "glab mr note").
+CLI_RE = re.compile(r"\b(gh|glab)\s+(\S+)\s+(\S+)")
 # Opções que recebem texto livre em cada CLI; o valor aceito é "$(cat "<arquivo>")".
 TEXT_OPTIONS = {
     "gh": ("--title", "-t", "--body", "-b"),
@@ -32,6 +33,18 @@ TEXT_OPTIONS = {
 }
 FILE_VALUE = r'"\$\(cat "<[^"\n]+"\)"'
 STDIN_FILE_OPTION_RE = re.compile(r"(?:^|\s)(?:--body-file|-F|--description-file)(?:\s+|=)-(?=\s|$)")
+# Arquivo lido pelo comando: "<pasta>/titulo.txt" em "$(cat "...")" ou em --body-file "...".
+FILE_READ_RE = re.compile(r'"(<[^"\n>]+>/[^"\n]+)"')
+GUARDED_COMMANDS = {"gh pr create", "gh issue create", "gh issue comment", "gh project item-create", "glab mr create", "glab mr note"}
+PASTA_FILE_RE = re.compile(r"<pasta>/([A-Za-z0-9_.-]+)")
+CLEANUP_RE = re.compile(r'rm -f((?: "<pasta>/[A-Za-z0-9_.-]+")+) && rmdir "<pasta>"')
+CLEANUP_DOCS = {
+    "processes/start-workflow.md",
+    "processes/create-work-item.md",
+    "processes/setup-github-projects.md",
+    "processes/setup-gitlab-mcp.md",
+    "processes/setup-bitbucket-mcp.md",
+}
 TOKEN_CHECKS = {
     "processes/setup-linear.md": ("LINEAR_API_KEY",),
     "processes/setup-gitlab-mcp.md": ("GITLAB_TOKEN",),
@@ -66,12 +79,13 @@ def fenced_blocks(text: str, lang: str) -> list[str]:
     return [m.group("body") for m in FENCE_RE.finditer(text) if m.group("lang") == lang]
 
 
-def cli_commands(snippet: str) -> list[tuple[str, str]]:
-    """Cada chamada de gh ou glab, do nome da CLI ao fim da linha, com as continuações juntadas."""
+def cli_commands(snippet: str) -> list[tuple[str, str, str]]:
+    """Cada chamada de gh ou glab: o subcomando, o que vem antes na linha e o comando até o fim da linha."""
     found = []
     for line in snippet.replace("\\\n", " ").splitlines():
         for match in CLI_RE.finditer(line):
-            found.append((match.group(1), line[match.start():]))
+            key = " ".join(match.group(1, 2, 3))
+            found.append((key, line[: match.start()], line[match.start() :]))
     return found
 
 
@@ -95,8 +109,8 @@ class ShellExamplesTests(unittest.TestCase):
         found = []
         for rel, text in self.markdown:
             for snippet in shell_snippets(text):
-                for cli, command in cli_commands(snippet):
-                    options = "|".join(re.escape(opt) for opt in TEXT_OPTIONS[cli])
+                for key, _, command in cli_commands(snippet):
+                    options = "|".join(re.escape(opt) for opt in TEXT_OPTIONS[key.split()[0]])
                     unsafe = re.search(rf"(?:^|\s)(?:{options})(?:\s+|=)(?!{FILE_VALUE})", command)
                     if unsafe or STDIN_FILE_OPTION_RE.search(command):
                         found.append(f"{rel}: {command.strip()}")
@@ -106,8 +120,45 @@ class ShellExamplesTests(unittest.TestCase):
         text = (REPO_ROOT / "processes" / "setup-bitbucket-mcp.md").read_text(encoding="utf-8")
         blocks = [block for block in fenced_blocks(text, "bash") if "PAYLOAD=" in block]
         self.assertEqual(len(blocks), 1)
-        self.assertIn('"<pasta>/titulo.txt" "<pasta>/corpo.md")" || exit 1', blocks[0])
+        self.assertIn('"<pasta>/titulo.txt" "<pasta>/corpo.md" "<pasta>/destino.txt")" || exit 1', blocks[0])
         self.assertNotRegex(blocks[0], r"\b(?:TITLE|BODY)=")
+
+    def test_commands_run_only_when_their_files_exist_and_are_not_empty(self):
+        found, checked = [], set()
+        for rel, text in self.markdown:
+            for snippet in shell_snippets(text):
+                for key, before, command in cli_commands(snippet):
+                    for path in FILE_READ_RE.findall(command):
+                        checked.add(key)
+                        if f'test -s "{path}" &&' not in before:
+                            found.append(f"{rel}: {path}: {command.strip()}")
+        self.assertEqual(found, [], 'comando lê arquivo sem conferir antes; use test -s "<arquivo>" && na mesma linha')
+        self.assertEqual(checked, GUARDED_COMMANDS)
+
+        # No Bitbucket, o subshell para com erro antes do payload.
+        text = (REPO_ROOT / "processes" / "setup-bitbucket-mcp.md").read_text(encoding="utf-8")
+        block = next(block for block in fenced_blocks(text, "bash") if "PAYLOAD=" in block)
+        guard = 'if [ ! -s "<pasta>/titulo.txt" ] || [ ! -s "<pasta>/corpo.md" ]; then'
+        self.assertIn(guard, block)
+        self.assertIn("exit 1", block[block.index(guard) : block.index("PAYLOAD=")])
+
+    def test_cleanup_removes_every_file_of_the_flow(self):
+        cleaned = set()
+        for rel, text in self.markdown:
+            snippets = [snippet for snippet in shell_snippets(text) if 'rmdir "<pasta>"' in snippet]
+            if not snippets:
+                continue
+            removed = set()
+            for snippet in snippets:
+                match = CLEANUP_RE.search(snippet)
+                with self.subTest(arquivo=rel, trecho=snippet.strip()):
+                    self.assertIsNotNone(match, f'{rel}: limpe com rm -f "<pasta>/..." && rmdir "<pasta>"')
+                if match:
+                    removed.update(PASTA_FILE_RE.findall(match.group(1)))
+            with self.subTest(arquivo=rel):
+                self.assertEqual(set(PASTA_FILE_RE.findall(text)) - removed, set(), f"{rel}: a limpeza não apaga todos os arquivos do fluxo")
+            cleaned.add(rel)
+        self.assertEqual(cleaned, CLEANUP_DOCS)
 
     def test_token_checks_use_posix_case_before_curl(self):
         for rel, names in TOKEN_CHECKS.items():
@@ -139,8 +190,9 @@ class ShellExamplesTests(unittest.TestCase):
             for snippet in shell_snippets(text)
             for match in BRANCH_PLACEHOLDER_RE.finditer(snippet)
         ]
-        self.assertEqual(found, [], "nome de ramo digitado no comando; leia o ramo do git")
+        self.assertEqual(found, [], "nome de ramo digitado no comando de PR ou MR; leia o ramo do git ou de arquivo")
 
+        # Bitbucket: a origem vem do git; o destino, só quando existe, vem de destino.txt.
         text = (REPO_ROOT / "processes" / "setup-bitbucket-mcp.md").read_text(encoding="utf-8")
         block = next(block for block in fenced_blocks(text, "bash") if "PAYLOAD=" in block)
         read = block.index('SOURCE_BRANCH="$(git branch --show-current)"')
@@ -148,7 +200,16 @@ class ShellExamplesTests(unittest.TestCase):
         self.assertLess(read, check)
         self.assertLess(check, block.index("PAYLOAD="))
         self.assertNotRegex(block, r'(?<!")\$SOURCE_BRANCH')
-        self.assertNotIn('"destination"', block)
+        self.assertEqual(block.count('"destination"'), 1)
+        self.assertIn("if destino:", block)
+        self.assertLess(block.index("if destino:"), block.index('"destination"'))
+
+        # GitLab: outro ramo de destino entra por destino.txt, conferido antes.
+        text = (REPO_ROOT / "processes" / "setup-gitlab-mcp.md").read_text(encoding="utf-8")
+        target = '--target-branch "$(cat "<pasta>/destino.txt")"'
+        lines = [line for block in fenced_blocks(text, "bash") for line in block.splitlines() if target in line]
+        self.assertEqual(len(lines), 1)
+        self.assertIn('test -s "<pasta>/destino.txt" && ', lines[0])
 
 
 if __name__ == "__main__":
