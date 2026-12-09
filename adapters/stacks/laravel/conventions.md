@@ -1,0 +1,74 @@
+# Adaptador de Stack — Laravel
+
+Convenções recomendadas para projetos **Laravel** acoplados ao **Symbiote-AI**. Ao aplicar este adaptador via `simbiose`, incorpore apenas o que se alinha à versão do Laravel, ao PHP e às bibliotecas reais do projeto host no `.claude/PROJECT_REFERENCE.md` (ajuste Pint, PHPStan/Larastan, Pest/PHPUnit, filas e frontend).
+
+## PHP e estilo Laravel
+
+- **Versão e tipagem:** use a API da major version instalada do Laravel e do PHP; declare tipos em parâmetros, retornos e propriedades; prefira `declare(strict_types=1);` em código novo de domínio/aplicação quando o projeto já adota.
+- **Estilo:** siga o formatador do projeto (em geral Laravel Pint). Não invente regras de estilo paralelas.
+- **Artisan first:** crie migrations, models, controllers, Form Requests, jobs e tests com `php artisan make:* --no-interaction` (e opções corretas), alinhado às convenções do host.
+- **Facades e helpers:** use as facades/helpers Laravel onde o projeto já as usa; em camadas que o host marca como “sem framework”, respeite essa fronteira em vez de forçar Eloquent ou `Illuminate\*`.
+
+## HTTP, validação e autorização
+
+- **Controllers finos:** orquestrem Form Requests, policies/gates e serviços/commands; evite regras de negócio longas no controller.
+- **Form Requests:** validação e autorização de entrada HTTP ficam no Form Request (ou equivalente do projeto), não espalhadas em `request()->validate()` ad hoc sem critério.
+- **Policies / Gates:** proteja rotas e ações com o mecanismo de autorização já adotado; nunca confie só em ocultar UI.
+- **Rotas nomeadas:** prefira rotas nomeadas e `route()` para URLs; registre middlewares no lugar certo (grupo de rotas / bootstrap).
+- **API Resources:** em APIs JSON, prefira Eloquent API Resources (ou o serializador do host) em vez de expor models crus.
+
+## Eloquent, banco e migrations
+
+- **N+1:** ao carregar relações para listagens/detalhes, use eager loading (`with`, `loadMissing`) ou a estratégia do projeto; revise loops que disparam queries.
+- **Mass assignment:** mantenha `$fillable` / `$guarded` (ou casts) conscientes; não desative proteção sem necessidade.
+- **Casts sensíveis:** use cast `encrypted` (ou vault do host) para credenciais recuperáveis; marque atributos sensíveis como `$hidden` na serialização.
+- **Migrations = schema:** migrations alteram estrutura (tabelas, colunas, índices, FKs). Não faça backfill, seed ou reescrita de linhas dentro de migration — use o mecanismo de data migration/seeder do projeto quando existir.
+- **IDs:** siga o padrão do host (UUID, ULID, bigint). Não troque o esquema de chaves sem decisão explícita.
+
+## Filas, jobs e side effects
+
+- **Trabalho lento fora do request:** e-mails, webhooks de saída, processamento pesado e integrações externas vão para jobs/filas quando o projeto as usa.
+- **Idempotência:** jobs reexecutáveis devem tolerar retry; evite efeitos colaterais duplicados sem guarda.
+- **Falhas:** configure `tries` / backoff / `failed()` de acordo com o risco; não engula exceções silenciosamente.
+
+## Frontend acoplado (Blade, Livewire, Inertia)
+
+Laravel frequentemente serve HTML via Blade, Livewire ou **Inertia**. Este adaptador cobre o backend PHP:
+
+- Com **Inertia**, o contrato de props e as páginas ficam no adaptador da UI (`react` ou `svelte`); o Laravel valida, autoriza e devolve props tipadas/estáveis.
+- Não misture lógica de domínio pesada em views Blade ou em callbacks de página Inertia.
+
+## Organização (referência)
+
+Quando o host organizar por domínio ou módulos, preserve o isolamento que ele já definiu. Uma referência comum (ajuste aos nomes reais do repo):
+
+```text
+app/
+├── Http/           # Controllers, middleware, Form Requests
+├── Models/         # Eloquent (ou Persistence do módulo)
+├── Actions|…/      # Casos de uso / commands de aplicação
+└── …
+```
+
+- **Regras puras:** preferíveis sem HTTP/Eloquent quando o projeto separa domínio.
+- **Config:** leia secrets via `config()` / env tipado; não hardcode chaves nem commite `.env`.
+
+## Testes e comandos
+
+### Comandos do projeto
+
+Preencha `<LINT_CMD>`, `<TYPECHECK_CMD>`, `<TEST_CMD>`, `<E2E_CMD>`, `<BUILD_CMD>` e `<DEV_CMD>` no `.claude/PROJECT_REFERENCE.md` **apenas com ferramentas confirmadas no host** (ex.: `vendor/bin/pint`, `vendor/bin/phpstan`, `php artisan test`, scripts npm do frontend). Os `commands` do `adapter.json` são sugestões — substitua pelos scripts reais (`composer test`, `composer ci:check`, etc.).
+
+### Feature / unit (Pest ou PHPUnit)
+
+- Prefira testes de feature HTTP para fluxos autenticados e políticas; use factories do model em vez de inserts manuais opacos.
+- Cubra caminhos felizes e falhas importantes (403, validação, estados inválidos); não exija cobertura cosmética.
+- Isolation: use o banco/transação/RefreshDatabase do projeto; não dependa de dados locais não versionados.
+
+### E2E
+
+Se houver Playwright (ou outro runner) no host, registre a convenção de seletores em `.claude/PROJECT_REFERENCE.md`. Em projetos que adotam [`docs/e2e.md`](../../../docs/e2e.md), use POM e `data-testid`.
+
+## Preferências de editor (opcional)
+
+O arquivo [`editor-settings.json`](editor-settings.json) traz overrides por linguagem (`[php]`, `[blade]`) alinhados a Pint/Intelephense quando presentes. Mescle em `.cursor/settings.json` apenas mediante aprovação no plano de integração.

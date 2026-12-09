@@ -180,7 +180,7 @@ Symbiote-AI/
 │   ├── settings.json             ← minimal editor defaults (formatting/linting stay project-owned)
 │   └── rules/<skill>.mdc         ← Cursor wrappers (+ PROJECT-REFERENCE-md.mdc)
 ├── processes/                    ← CANONICAL PROCESSES (single source of truth, pt-BR)
-├── adapters/                     ← optional adapters (stacks/angular, stacks/react, cloud/cloudflare, cloud/aws, observability/opentelemetry)
+├── adapters/                     ← optional adapters (stacks/angular, stacks/react, stacks/laravel, stacks/svelte, cloud/cloudflare, cloud/aws, observability/opentelemetry)
 ├── i18n/                         ← multilingual manifest (i18n.json) and translated guides (e.g. en/)
 ├── templates/                    ← spec-template, story.template, project-reference (template), work-item conventions example
 ├── docs/                         ← workflow, discovery (template), e2e, integracoes, work-items process, lessons learned

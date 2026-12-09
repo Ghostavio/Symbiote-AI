@@ -1,0 +1,66 @@
+# Adaptador de Stack — Svelte
+
+Convenções recomendadas para projetos **Svelte** acoplados ao **Symbiote-AI**. Ao aplicar este adaptador via `simbiose`, incorpore apenas o que se alinha à versão do Svelte (4 ou 5), ao bundler (Vite, SvelteKit) e às bibliotecas reais do projeto host no `.claude/PROJECT_REFERENCE.md`.
+
+## Componentes e reatividade
+
+- **Svelte 5 (quando o host usa runes):** prefira `$state`, `$derived`, `$effect` e `$props` / `$bindable` conforme a versão; evite misturar padrões legados de `let` reativo e stores sem necessidade.
+- **Svelte 4 (quando ainda for o padrão do host):** preserve `let`, `$:` e stores (`writable`/`readable`) de forma consistente; não migre para runes sem decisão explícita.
+- **Props e eventos:** contratos claros nas fronteiras do componente; em TypeScript, tipagem explícita de props/events; evite `any` injustificado.
+- **`$effect` com parcimônia:** use efeitos para sincronizar com o mundo externo (APIs do browser, timers, SDKs), sempre com cleanup; lógica disparada por ação do usuário pertence a handlers, não a efeitos.
+- **Estado mínimo:** derive valores com `$derived` / `$:` em vez de duplicar estado sincronizado; eleve estado só quando compartilhado de verdade.
+- **Listas:** `key`/`{#each ... (id)}` com identificador estável de domínio (nunca índice em listas dinâmicas, filtráveis ou reordenáveis).
+
+## Organização por feature (referência)
+
+Quando o projeto organizar por feature ou páginas, mantenha UI desacoplada de regras puras:
+
+```text
+src/
+├── lib/components/   # UI reutilizável
+├── lib/utils/        # Helpers puros
+├── routes/|pages/    # Telas (SvelteKit) ou pages (SPA / Inertia)
+└── …
+```
+
+- **Helpers puros:** sem dependência de `window`/DOM quando testáveis unitariamente.
+- **Compartilhados:** evite duplicar botões, formulários e layouts entre features; centralize no design system / `lib` do host.
+
+## Estilização, idioma e acessibilidade
+
+- **Idioma da UI:** siga o idioma configurado no projeto (padrão pt-BR com acentuação correta).
+- **Estilização:** preserve a estratégia do host (Tailwind, CSS scoped de Svelte, design tokens); não introduza outro sistema de estilo sem acordo.
+- **Acessibilidade:** HTML semântico (`<button>`, `<a href>`, `<label for>`), `aria-label` em controles só com ícone, foco/teclado em diálogos e menus. Para E2E, siga a convenção de seletores do projeto (nunca acoplar testes a classes CSS voláteis).
+
+## Pairing com Inertia (opcional)
+
+Muitos apps **Laravel + Inertia + Svelte** acoplam este adaptador junto com `stacks/laravel`:
+
+- Páginas Inertia vivem no frontend (ex.: `resources/js/pages`); props vêm do backend — trate-as como contrato versionável.
+- Use os primitives do `@inertiajs/svelte` adotados pelo host (`<Form>`, `router`, `useForm`, visitas, deferred props) em vez de reinventar XHR.
+- Não coloque regras de negócio de servidor no cliente; validação de UI complementa, não substitui, a validação no Laravel.
+- SSR/Vite: siga o pipeline do host (`@inertiajs/vite`, manifest); se a UI não aparecer após mudança de assets, rebuild/`npm run dev` conforme o projeto.
+
+## SvelteKit (quando aplicável)
+
+- Respeite `load` functions, `+page`/`+layout` e fronteiras server/client do Kit.
+- Dados sensíveis ficam só no server; não vaze secrets em `public` env.
+
+## Testes e comandos
+
+### Comandos do projeto
+
+Preencha `<LINT_CMD>`, `<TYPECHECK_CMD>`, `<TEST_CMD>`, `<E2E_CMD>`, `<BUILD_CMD>` e `<DEV_CMD>` no `.claude/PROJECT_REFERENCE.md` **apenas com scripts confirmados** (`package.json`). Evite `npx` sem `--no-install` que baixe ferramentas fora do lockfile. Os `commands` do `adapter.json` são sugestões (ex.: `svelte-check`, `vite build`).
+
+### Componentes / unitários
+
+- Teste comportamento visível e interações; prefira queries acessíveis quando usar Testing Library / Vitest.
+- Mocke fronteiras (HTTP, Inertia router) em vez de detalhes internos do compilador Svelte.
+
+### E2E
+
+Se o host adotar [`docs/e2e.md`](../../../docs/e2e.md), use POM e `data-testid`. Caso contrário, registre a convenção em `.claude/PROJECT_REFERENCE.md`.
+
+## Preferências de editor (opcional)
+
+O arquivo [`editor-settings.json`](editor-settings.json) traz overrides para `[svelte]`, `[typescript]` e `[javascript]` (Prettier / Svelte extension). Mescle em `.cursor/settings.json` apenas mediante aprovação no plano de integração.

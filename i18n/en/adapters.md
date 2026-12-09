@@ -4,7 +4,7 @@
 
 The **Symbiote-AI** core (`processes/`, `AGENTS.md`, `GEMINI.md`, wrappers, and `.cursor/settings.json`) is **stack-neutral**. Specializations by technology, cloud provider, or observability live under `adapters/` as **optional, composable adapters**, selectively coupled via `simbiose` (and its integration procedure in [`processes/integrar.md`](../../processes/integrar.md)).
 
-A single project can combine orthogonal adapters (for example: `stacks/angular` + `cloud/aws` + `observability/opentelemetry`, or `stacks/react` + `cloud/cloudflare` + `observability/opentelemetry`).
+A single project can combine orthogonal adapters (for example: `stacks/angular` + `cloud/aws` + `observability/opentelemetry`, `stacks/react` + `cloud/cloudflare` + `observability/opentelemetry`, or `stacks/laravel` + `stacks/svelte` in an Inertia app).
 
 ## Category structure
 
@@ -21,6 +21,8 @@ adapters/
 | --- | --- | --- |
 | `stack` | [`angular`](../../adapters/stacks/angular/conventions.md) | Modern Angular conventions (standalone, Signals, `OnPush`, `inject()`, Vitest, Playwright), checks for `phase-code-review`, and editor preset |
 | `stack` | [`react`](../../adapters/stacks/react/conventions.md) | Modern React conventions (functional components, Hooks, client/server state, RSC, component/E2E testing, and TypeScript when configured), checks for `phase-code-review`, and editor preset |
+| `stack` | [`laravel`](../../adapters/stacks/laravel/conventions.md) | Modern Laravel conventions (Form Requests, Eloquent, queues, schema-only migrations, Pest/PHPUnit, Pint, Inertia pairing), checks for `phase-code-review`, and editor preset |
+| `stack` | [`svelte`](../../adapters/stacks/svelte/conventions.md) | Modern Svelte conventions (Svelte 5 runes, components, TypeScript when configured, Vite/SvelteKit, optional Inertia pairing), checks for `phase-code-review`, and editor preset |
 | `cloud` | [`cloudflare`](../../adapters/cloud/cloudflare/conventions.md) | Cloudflare Workers/Pages conventions (official MCP connectors + Wrangler CLI, bindings, secrets, KV/D1/R2/Durable Objects/Queues, edge caching, isolated runtime) and checks for `phase-code-review` |
 | `cloud` | [`aws`](../../adapters/cloud/aws/conventions.md) | AWS and IaC conventions (official AWS MCP + AWS CLI/IaC, least-privilege IAM, secrets, Lambda/ECS, SQS/SNS/EventBridge, S3/DynamoDB/RDS, resilience, cost) and checks for `phase-code-review` |
 | `observability` | [`opentelemetry`](../../adapters/observability/opentelemetry/conventions.md) | Vendor-neutral OpenTelemetry conventions (correlated structured logs, W3C tracing, bounded-cardinality RED/USE metrics, PII redaction, SLOs, and safe Kubernetes `kubectl` log inspection) and checks for `phase-code-review` |
