@@ -91,7 +91,7 @@ The full walkthrough, with the installer and the integrations, is in [Getting st
   - VSCode + Copilot → `.github/copilot-instructions.md`
 - **`ai-tools-matrix.md`** maps MCP tool-call names across AI tools.
 - The [integration matrix](docs/integracoes.md) documents how to combine board, repository, and other service providers and which operations have been verified.
-- **Optional adapters** in [`adapters/`](i18n/en/adapters.md) isolate stack (`angular`, `react`), cloud (`cloudflare`, `aws`), and observability (`opentelemetry`) specializations outside the neutral core, selectively coupled by the `simbiose` skill.
+- **Optional adapters** in [`adapters/`](i18n/en/adapters.md) isolate stack (`angular`, `react`, `laravel`, `svelte`), cloud (`cloudflare`, `aws`), and observability (`opentelemetry`) specializations outside the neutral core, selectively coupled by the `simbiose` skill.
 - **Placeholders** (`<AZURE_ORG>`, `<PROJECT_KEY>`, `<TEST_CMD>`, …) mark everything specific to a project. The `simbiose` skill fills them in.
 
 When switching AI tools or trackers, update the wrappers and project configuration according to the chosen integration.

@@ -6,13 +6,13 @@ Convenções recomendadas para projetos **Laravel** acoplados ao **Symbiote-AI**
 
 - **Versão e tipagem:** use a API da major version instalada do Laravel e do PHP; declare tipos em parâmetros, retornos e propriedades; prefira `declare(strict_types=1);` em código novo de domínio/aplicação quando o projeto já adota.
 - **Estilo:** siga o formatador do projeto (em geral Laravel Pint). Não invente regras de estilo paralelas.
-- **Artisan first:** crie migrations, models, controllers, Form Requests, jobs e tests com `php artisan make:* --no-interaction` (e opções corretas), alinhado às convenções do host.
+- **Artisan primeiro:** crie migrations, models, controllers, Form Requests, jobs e tests com `php artisan make:* --no-interaction` (e opções corretas), alinhado às convenções do host.
 - **Facades e helpers:** use as facades/helpers Laravel onde o projeto já as usa; em camadas que o host marca como “sem framework”, respeite essa fronteira em vez de forçar Eloquent ou `Illuminate\*`.
 
 ## HTTP, validação e autorização
 
 - **Controllers finos:** orquestrem Form Requests, policies/gates e serviços/commands; evite regras de negócio longas no controller.
-- **Form Requests:** validação e autorização de entrada HTTP ficam no Form Request (ou equivalente do projeto), não espalhadas em `request()->validate()` ad hoc sem critério.
+- **Validação HTTP:** em fluxos simples, `$request->validate()` no controller é idiomático; use Form Request (ou equivalente do projeto) quando a validação/autorização de entrada for reutilizada ou mais complexa.
 - **Policies / Gates:** proteja rotas e ações com o mecanismo de autorização já adotado; nunca confie só em ocultar UI.
 - **Rotas nomeadas:** prefira rotas nomeadas e `route()` para URLs; registre middlewares no lugar certo (grupo de rotas / bootstrap).
 - **API Resources:** em APIs JSON, prefira Eloquent API Resources (ou o serializador do host) em vez de expor models crus.
@@ -20,12 +20,12 @@ Convenções recomendadas para projetos **Laravel** acoplados ao **Symbiote-AI**
 ## Eloquent, banco e migrations
 
 - **N+1:** ao carregar relações para listagens/detalhes, use eager loading (`with`, `loadMissing`) ou a estratégia do projeto; revise loops que disparam queries.
-- **Mass assignment:** mantenha `$fillable` / `$guarded` (e a seleção explícita de atributos) alinhados ao host; não desative essa proteção sem necessidade. Casts não substituem mass assignment.
-- **Casts:** usam-se para transformar valores (datas, enums, `encrypted`, etc.); para credenciais recuperáveis, prefira cast `encrypted` (ou vault do host). Marque atributos sensíveis como `$hidden` na serialização.
-- **Migrations = schema:** migrations alteram estrutura (tabelas, colunas, índices, FKs). Não faça backfill, seed ou reescrita de linhas dentro de migration — use o mecanismo de data migration/seeder do projeto quando existir.
+- **Mass assignment:** mantenha `$fillable` / `$guarded` ou os atributos equivalentes do Laravel 13 (`#[Fillable]`, `#[Hidden]`) e a seleção explícita de atributos alinhados ao host; não desative essa proteção sem necessidade. Casts não substituem mass assignment.
+- **Casts:** usam-se para transformar valores (datas, enums, `encrypted`, etc.); para credenciais recuperáveis, prefira cast `encrypted` (ou vault do host). Marque atributos sensíveis com `$hidden` ou `#[Hidden]` na serialização.
+- **Migrations e dados:** siga a prática do host. Backfill grande funciona melhor como comando ou job reexecutável; mudança pequena e determinística de dados pode ficar na migration, avaliando lock, transação e ordem de deploy. Não edite migration já aplicada em ambiente compartilhado — crie uma nova.
 - **IDs:** siga o padrão do host (UUID, ULID, bigint). Não troque o esquema de chaves sem decisão explícita.
 
-## Filas, jobs e side effects
+## Filas, jobs e efeitos colaterais
 
 - **Trabalho lento fora do request:** e-mails, webhooks de saída, processamento pesado e integrações externas vão para jobs/filas quando o projeto as usa.
 - **Idempotência:** jobs reexecutáveis devem tolerar retry; evite efeitos colaterais duplicados sem guarda.
@@ -51,7 +51,7 @@ app/
 ```
 
 - **Regras puras:** preferíveis sem HTTP/Eloquent quando o projeto separa domínio.
-- **Config:** leia secrets via `config()` / env tipado; não hardcode chaves nem commite `.env`.
+- **Config:** chame `env()` só dentro de `config/`; no código da aplicação, use `config()`. Não hardcode chaves nem commite `.env`.
 
 ## Testes e comandos
 
@@ -63,7 +63,7 @@ Preencha `<LINT_CMD>`, `<TYPECHECK_CMD>`, `<TEST_CMD>`, `<E2E_CMD>`, `<BUILD_CMD
 
 - Prefira testes de feature HTTP para fluxos autenticados e políticas; use factories do model em vez de inserts manuais opacos.
 - Cubra caminhos felizes e falhas importantes (403, validação, estados inválidos); não exija cobertura cosmética.
-- Isolation: use o banco/transação/RefreshDatabase do projeto; não dependa de dados locais não versionados.
+- **Isolamento:** use o banco/transação/RefreshDatabase do projeto; não dependa de dados locais não versionados.
 
 ### E2E
 

@@ -4,11 +4,12 @@ Checklist especializado para carregar em [`processes/phase-code-review.md`](../.
 
 ## §2 Code Quality & Patterns (Svelte)
 
-- [ ] Padrão de reatividade consistente com a versão do host (runes Svelte 5 **ou** legado Svelte 4 — sem mistura acidental).
+- [ ] Padrão de reatividade consistente com a versão do host (runes Svelte 5; sintaxe legada Svelte 4 só onde o host ainda a usa — sem mistura acidental).
 - [ ] Props/events tipados quando houver TypeScript; sem `any` injustificado.
 - [ ] Estado derivado via `$derived` / `$:` em vez de estado duplicado sincronizado por efeito.
-- [ ] `$effect` / efeitos restritos a sincronização externa, com cleanup quando necessário.
+- [ ] `$effect` / efeitos restritos a sincronização externa, com cleanup quando o efeito registra algo.
 - [ ] `{#each}` com chave estável de domínio (sem índice em listas dinâmicas).
+- [ ] Sem sintaxe legada (`on:click`, `<slot>`, `export let`) em componente que já usa runes, salvo decisão explícita.
 - [ ] Sem imports mortos, código comentado obsoleto ou `console.log` em produção.
 
 ## §3 Architecture & Layer Consistency (Svelte)
@@ -22,9 +23,10 @@ Checklist especializado para carregar em [`processes/phase-code-review.md`](../.
 ## §4 Bug Detection (Svelte)
 
 - [ ] **Vazamentos:** listeners, timers ou subscriptions em efeitos sem cleanup.
-- [ ] **Reatividade:** mutações que o compilador/runes não rastreiam (ex.: alterar campo aninhado sem padrão do host).
-- [ ] **Listas:** reordenação/filtro quebrando estado de input por `key` inadequada.
-- [ ] **Segurança:** XSS via `{@html}` sem sanitização; URLs dinâmicas em `href`/`src` sem validação de protocolo; secrets em `VITE_*` / env público.
+- [ ] **Reatividade:** mutação de `$state.raw` (exige reatribuição), de instância de classe sem campos `$state` ou de valor desestruturado; mutação de prop sem `$bindable`; no legado, `push`/`splice` sem reatribuição. (Objeto/array em `$state` é rastreador em profundidade — não acusar mutação aninhada só por isso.)
+- [ ] **Listas:** reordenação/filtro quebrando estado de input por chave inadequada.
+- [ ] **Segurança:** XSS via `{@html}` sem sanitização; URLs dinâmicas em `href`/`src` sem validação de protocolo; secrets em env público (`VITE_*`, `PUBLIC_*` ou `public: true` em `src/env.ts`).
+- [ ] **SvelteKit:** estado em variável de módulo no server compartilhado entre requisições.
 - [ ] **Inertia:** props grandes demais ou dados sensíveis enviados ao cliente sem necessidade.
 
 ## §5 Accessibility & Tests (Svelte)
@@ -40,6 +42,7 @@ Execute **apenas** ferramentas confirmadas no host (`.claude/PROJECT_REFERENCE.m
 Exemplos condicionais:
 
 ```bash
+# Leia o script no package.json antes de rodar: alguns hosts baixam browsers (ex.: playwright install).
 npm run check                                    # typecheck do host (ex.: SvelteKit: sync + svelte-check)
 npm run lint                                     # somente se o host tiver um linter real separado
 ./node_modules/.bin/svelte-check                 # binário local, se instalado e sem script de check

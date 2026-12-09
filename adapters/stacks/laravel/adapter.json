@@ -3,7 +3,7 @@
   "name": "Laravel",
   "category": "stack",
   "version": "1.0.0",
-  "description": "Convenções, checks de revisão e preferências de editor para aplicações Laravel modernas (rotas, Form Requests, Eloquent, filas, migrations de schema, Pest/PHPUnit, Pint e análise estática quando configurados).",
+  "description": "Convenções, checks de revisão e preferências de editor para aplicações Laravel modernas (rotas, Form Requests, Eloquent, filas, migrations, Pest/PHPUnit, Pint e análise estática quando configurados).",
   "detect": {
     "files": [
       "artisan"

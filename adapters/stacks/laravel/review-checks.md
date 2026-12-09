@@ -5,7 +5,7 @@ Checklist especializado para carregar em [`processes/phase-code-review.md`](../.
 ## §2 Code Quality & Patterns (Laravel)
 
 - [ ] Tipagem explícita em APIs públicas PHP; sem `mixed`/tipos ausentes injustificados nem `@phpstan-ignore` sem justificativa quando o host usa análise estática.
-- [ ] Controllers finos; validação/autorização de entrada em Form Requests (ou equivalente do projeto).
+- [ ] Controllers finos; validação/autorização de entrada no Form Request ou em `$request->validate()` simples, alinhado ao host — sem `create()`/`update()` a partir de `$request->all()` sem validação.
 - [ ] Estilo alinhado ao formatador do host (Pint ou outro) sem desabilitar regras sem justificativa.
 - [ ] Sem `dd`, `dump`, `ray` ou `var_dump` deixados em código de produção.
 - [ ] Facades/helpers usados de forma consistente com as camadas do host (sem furar fronteiras “sem Illuminate”).
@@ -21,12 +21,12 @@ Checklist especializado para carregar em [`processes/phase-code-review.md`](../.
 ## §4 Bug Detection (Laravel)
 
 - [ ] **N+1:** relações acessadas em loops sem eager loading adequado.
-- [ ] **Mass assignment / vazamento:** atributos sensíveis expostos em JSON/`$hidden` incompleto; fillable amplo demais sem necessidade.
-- [ ] **Migrations:** alteração de dados (backfill/seed) dentro de migration de schema.
-- [ ] **Segurança:** secrets em código ou props públicas de frontend; SQL raw sem binding; trust de input sem validação; CSRF/auth bypass em rotas web.
+- [ ] **Mass assignment / vazamento:** atributos sensíveis expostos em JSON / `$hidden` ou `#[Hidden]` incompleto; `$fillable` / `#[Fillable]` amplo demais sem necessidade.
+- [ ] **Migrations:** coluna obrigatória ou única adicionada a tabela populada sem etapas seguras; migration já aplicada em ambiente compartilhado editada em vez de criada uma nova; backfill grande e não reexecutável dentro de migration, quando o host separa esses passos.
+- [ ] **Segurança:** secrets em código ou props públicas de frontend; `env()` fora de `config/`; SQL raw sem binding; input sem validação; CSRF/auth bypass em rotas web.
 - [ ] **Concorrência / jobs:** jobs sem idempotência onde retry é possível; exceções engolidas.
 
-## §5 Accessibility & Tests (Laravel)
+## §5 Testes (Laravel)
 
 - [ ] Testes de feature cobrem authz (403) e validação, não só o caminho feliz.
 - [ ] Factories/seeders de teste usados de forma isolada; sem depender de estado manual da máquina.
@@ -47,6 +47,6 @@ npm run build                                   # somente se a mudança tocar o 
 ```
 
 Sinais comuns em análise estática Laravel/PHP:
-- queries N+1 / lazy loading inesperado em hot paths;
+- queries N+1 / lazy loading inesperado em caminhos quentes;
 - tipos incompatíveis com PHPStan level do projeto;
 - uso de APIs removidas/depreciadas da major do Laravel instalada.

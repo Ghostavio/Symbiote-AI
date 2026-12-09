@@ -1,15 +1,15 @@
 # Adaptador de Stack — Svelte
 
-Convenções recomendadas para projetos **Svelte** acoplados ao **Symbiote-AI**. Ao aplicar este adaptador via `simbiose`, incorpore apenas o que se alinha à versão do Svelte (4 ou 5), ao bundler (Vite, SvelteKit) e às bibliotecas reais do projeto host no `.claude/PROJECT_REFERENCE.md`.
+Convenções recomendadas para projetos **Svelte** acoplados ao **Symbiote-AI**. Ao aplicar este adaptador via `simbiose`, incorpore apenas o que se alinha à versão do Svelte (Svelte 5 é o padrão atual; SvelteKit 3 e `@inertiajs/svelte` 3 exigem Svelte 5), ao bundler (Vite, SvelteKit) e às bibliotecas reais do projeto host no `.claude/PROJECT_REFERENCE.md`.
 
 ## Componentes e reatividade
 
-- **Svelte 5 (quando o host usa runes):** prefira `$state`, `$derived`, `$effect` e `$props` / `$bindable` conforme a versão; evite misturar padrões legados de `let` reativo e stores sem necessidade.
-- **Svelte 4 (quando ainda for o padrão do host):** preserve `let`, `$:` e stores (`writable`/`readable`) de forma consistente; não migre para runes sem decisão explícita.
+- **Svelte 5 (runes):** prefira `$state`, `$derived`, `$effect` e `$props` / `$bindable`; evite misturar padrões legados de `let` reativo e stores sem necessidade.
+- **Sintaxe Svelte 4 (legado):** o Svelte 5 ainda compila por componente a sintaxe legada (`let`, `$:`, `on:click`, `<slot>`, `export let`); preserve-a onde o host ainda a usa e **não migre sem decisão explícita**.
 - **Props e eventos:** contratos claros nas fronteiras do componente; em TypeScript, tipagem explícita de props/events; evite `any` injustificado.
-- **`$effect` com parcimônia:** use efeitos para sincronizar com o mundo externo (APIs do browser, timers, SDKs), sempre com cleanup; lógica disparada por ação do usuário pertence a handlers, não a efeitos.
-- **Estado mínimo:** derive valores com `$derived` / `$:` em vez de duplicar estado sincronizado; eleve estado só quando compartilhado de verdade.
-- **Listas:** `key`/`{#each ... (id)}` com identificador estável de domínio (nunca índice em listas dinâmicas, filtráveis ou reordenáveis).
+- **`$effect` com parcimônia:** use efeitos para sincronizar com o mundo externo (APIs do browser, timers, SDKs), com cleanup quando o efeito registra algo (listener, timer, assinatura); lógica disparada por ação do usuário pertence a handlers, não a efeitos.
+- **Estado mínimo:** derive valores com `$derived` / `$:` em vez de duplicar estado sincronizado; eleve estado só quando compartilhado de verdade. Objeto/array em `$state` é reativo em profundidade; use `$state.raw` quando quiser exigir reatribuição.
+- **Listas:** use `{#each}` com chave estável de domínio, como `{#each itens as item (item.id)}` (nunca índice em listas dinâmicas, filtráveis ou reordenáveis).
 
 ## Organização por feature (referência)
 
@@ -32,19 +32,20 @@ src/
 - **Estilização:** preserve a estratégia do host (Tailwind, CSS scoped de Svelte, design tokens); não introduza outro sistema de estilo sem acordo.
 - **Acessibilidade:** HTML semântico (`<button>`, `<a href>`, `<label for>`), `aria-label` em controles só com ícone, foco/teclado em diálogos e menus. Para E2E, siga a convenção de seletores do projeto (nunca acoplar testes a classes CSS voláteis).
 
-## Pairing com Inertia (opcional)
+## Acoplamento com Inertia (opcional)
 
 Muitos apps **Laravel + Inertia + Svelte** acoplam este adaptador junto com `stacks/laravel`:
 
 - Páginas Inertia vivem no frontend (ex.: `resources/js/pages`); props vêm do backend — trate-as como contrato versionável.
-- Use os primitives do `@inertiajs/svelte` adotados pelo host (`<Form>`, `router`, `useForm`, visitas, deferred props) em vez de reinventar XHR.
+- Use as primitivas do `@inertiajs/svelte` adotadas pelo host (`<Form>`, `router`, `useForm`, visitas, deferred props) em vez de reinventar XHR.
 - Não coloque regras de negócio de servidor no cliente; validação de UI complementa, não substitui, a validação no Laravel.
 - SSR/Vite: siga o pipeline do host (`@inertiajs/vite`, manifest); se a UI não aparecer após mudança de assets, rebuild/`npm run dev` conforme o projeto.
 
 ## SvelteKit (quando aplicável)
 
 - Respeite `load` functions, `+page`/`+layout` e fronteiras server/client do Kit.
-- Dados sensíveis ficam só no server; não vaze secrets em `public` env.
+- Dados sensíveis ficam só no server. Secrets expostos ao cliente: `VITE_*` (Vite e Inertia), `PUBLIC_*` (SvelteKit 2 via `$env/.../public`) ou variável com `public: true` em `src/env.ts` (SvelteKit 3 via `$app/env/public`).
+- Evite estado em variável de módulo no server (fica compartilhado entre requisições).
 
 ## Testes e comandos
 
@@ -63,4 +64,4 @@ Se o host adotar [`docs/e2e.md`](../../../docs/e2e.md), use POM e `data-testid`.
 
 ## Preferências de editor (opcional)
 
-O arquivo [`editor-settings.json`](editor-settings.json) traz overrides para `[svelte]`, `[typescript]` e `[javascript]` (Prettier / Svelte extension). Mescle em `.cursor/settings.json` apenas mediante aprovação no plano de integração.
+O arquivo [`editor-settings.json`](editor-settings.json) traz overrides para `[svelte]`, `[typescript]`, `[javascript]` e `[css]`. A chave `[svelte]` usa a extensão Svelte; as demais assumem Prettier/ESLint no host — se o projeto formata com outra ferramenta (ex.: `vp check` no starter Laravel + Svelte), mescle só o que fizer sentido. Mescle em `.cursor/settings.json` apenas mediante aprovação no plano de integração.

@@ -6,6 +6,8 @@ The **Symbiote-AI** core (`processes/`, `AGENTS.md`, `GEMINI.md`, wrappers, and 
 
 A single project can combine orthogonal adapters (for example: `stacks/angular` + `cloud/aws` + `observability/opentelemetry`, `stacks/react` + `cloud/cloudflare` + `observability/opentelemetry`, or `stacks/laravel` + `stacks/svelte` in an Inertia app).
 
+Two adapters in the same category can also be coupled together when the project has two layers. In that case, fill each command placeholder with the project script that covers both layers or, if there is none, record one command per layer in the project reference.
+
 ## Category structure
 
 ```text
@@ -21,8 +23,8 @@ adapters/
 | --- | --- | --- |
 | `stack` | [`angular`](../../adapters/stacks/angular/conventions.md) | Modern Angular conventions (standalone, Signals, `OnPush`, `inject()`, Vitest, Playwright), checks for `phase-code-review`, and editor preset |
 | `stack` | [`react`](../../adapters/stacks/react/conventions.md) | Modern React conventions (functional components, Hooks, client/server state, RSC, component/E2E testing, and TypeScript when configured), checks for `phase-code-review`, and editor preset |
-| `stack` | [`laravel`](../../adapters/stacks/laravel/conventions.md) | Modern Laravel conventions (Form Requests, Eloquent, queues, schema-only migrations, Pest/PHPUnit, Pint, Inertia pairing), checks for `phase-code-review`, and editor preset |
-| `stack` | [`svelte`](../../adapters/stacks/svelte/conventions.md) | Modern Svelte conventions (Svelte 5 runes, components, TypeScript when configured, Vite/SvelteKit, optional Inertia pairing), checks for `phase-code-review`, and editor preset |
+| `stack` | [`laravel`](../../adapters/stacks/laravel/conventions.md) | Modern Laravel conventions (Form Requests, Eloquent, queues, migrations, Pest/PHPUnit, Pint, Inertia coupling), checks for `phase-code-review`, and editor preset |
+| `stack` | [`svelte`](../../adapters/stacks/svelte/conventions.md) | Modern Svelte conventions (Svelte 5 runes, components, TypeScript when configured, Vite/SvelteKit, optional Inertia coupling), checks for `phase-code-review`, and editor preset |
 | `cloud` | [`cloudflare`](../../adapters/cloud/cloudflare/conventions.md) | Cloudflare Workers/Pages conventions (official MCP connectors + Wrangler CLI, bindings, secrets, KV/D1/R2/Durable Objects/Queues, edge caching, isolated runtime) and checks for `phase-code-review` |
 | `cloud` | [`aws`](../../adapters/cloud/aws/conventions.md) | AWS and IaC conventions (official AWS MCP + AWS CLI/IaC, least-privilege IAM, secrets, Lambda/ECS, SQS/SNS/EventBridge, S3/DynamoDB/RDS, resilience, cost) and checks for `phase-code-review` |
 | `observability` | [`opentelemetry`](../../adapters/observability/opentelemetry/conventions.md) | Vendor-neutral OpenTelemetry conventions (correlated structured logs, W3C tracing, bounded-cardinality RED/USE metrics, PII redaction, SLOs, and safe Kubernetes `kubectl` log inspection) and checks for `phase-code-review` |
