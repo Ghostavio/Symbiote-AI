@@ -50,7 +50,7 @@ Muitos apps **Laravel + Inertia + Svelte** acoplam este adaptador junto com `sta
 
 ### Comandos do projeto
 
-Preencha `<LINT_CMD>`, `<TYPECHECK_CMD>`, `<TEST_CMD>`, `<E2E_CMD>`, `<BUILD_CMD>` e `<DEV_CMD>` no `.claude/PROJECT_REFERENCE.md` **apenas com scripts confirmados** (`package.json`). Evite `npx` sem `--no-install` que baixe ferramentas fora do lockfile. Os `commands` do `adapter.json` são sugestões (ex.: `svelte-check`, `vite build`).
+Preencha `<LINT_CMD>`, `<TYPECHECK_CMD>`, `<TEST_CMD>`, `<E2E_CMD>`, `<BUILD_CMD>` e `<DEV_CMD>` no `.claude/PROJECT_REFERENCE.md` **apenas com scripts confirmados** no `package.json` do host. No template oficial do SvelteKit, o script `check` costuma ser a checagem de tipos (inclui `svelte-kit sync` e pode usar `jsconfig.json`); mapeie-o para `<TYPECHECK_CMD>` quando for o caso, e só preencha `<LINT_CMD>` se existir um linter real separado. Evite `npx` sem `--no-install` (pode baixar fora do lockfile). Este adaptador **não** declara `commands` no `adapter.json`, para o `simbiose`/`integrar` não preencher ferramentas não confirmadas.
 
 ### Componentes / unitários
 

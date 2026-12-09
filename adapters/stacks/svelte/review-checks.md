@@ -40,8 +40,9 @@ Execute **apenas** ferramentas confirmadas no host (`.claude/PROJECT_REFERENCE.m
 Exemplos condicionais:
 
 ```bash
-npm run check                                    # ou o script de svelte-check / lint do host
-npx --no-install svelte-check --tsconfig ./tsconfig.json   # somente se svelte-check estiver instalado
+npm run check                                    # typecheck do host (ex.: SvelteKit: sync + svelte-check)
+npm run lint                                     # somente se o host tiver um linter real separado
+./node_modules/.bin/svelte-check                 # binário local, se instalado e sem script de check
 npm test                                         # Vitest/Jest se configurado
 npm run build                                    # Vite / SvelteKit build
 npm run test:e2e                                 # Playwright ou runner E2E do host

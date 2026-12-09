@@ -730,6 +730,47 @@ class ValidateKitTests(unittest.TestCase):
             f"Expected language-scoped editor settings only, got: {list(editor_settings)}",
         )
 
+    def test_laravel_and_svelte_adapter_manifests_and_scoped_editor_settings(self):
+        expected = [
+            (
+                "laravel",
+                ["artisan"],
+                ["laravel/framework"],
+                ["composer.json"],
+                ["[php]", "[blade]"],
+            ),
+            (
+                "svelte",
+                [],
+                ["svelte", "@sveltejs/vite-plugin-svelte"],
+                ["vite.config.ts", "vite.config.js", "composer.json"],
+                ["[svelte]", "[typescript]", "[javascript]", "[css]"],
+            ),
+        ]
+        for adapter_id, req_files, req_packages, banned_files, editor_keys in expected:
+            with self.subTest(adapter=adapter_id):
+                adapter_dir = REPO_ROOT / "adapters" / "stacks" / adapter_id
+                manifest = json.loads((adapter_dir / "adapter.json").read_text(encoding="utf-8"))
+                self.assertEqual(manifest["id"], adapter_id)
+                self.assertEqual(manifest["category"], "stack")
+                self.assertNotIn("commands", manifest)
+                for fname in req_files:
+                    self.assertIn(fname, manifest["detect"].get("files", []))
+                for pkg in req_packages:
+                    self.assertIn(pkg, manifest["detect"].get("packages", []))
+                for fname in banned_files:
+                    self.assertNotIn(fname, manifest["detect"].get("files", []))
+
+                editor_settings = json.loads(
+                    (adapter_dir / manifest["files"]["editor_settings"]).read_text(encoding="utf-8")
+                )
+                for key in editor_keys:
+                    self.assertIn(key, editor_settings)
+                self.assertTrue(
+                    all(k.startswith("[") and k.endswith("]") for k in editor_settings),
+                    f"Expected language-scoped editor settings only, got: {list(editor_settings)}",
+                )
+
     def test_cloud_and_observability_adapters_manifests_avoid_unconfirmed_commands_and_generic_files(self):
         expected = [
             ("cloud", "cloudflare", "cloud", ["wrangler.toml"], ["wrangler"]),
@@ -762,6 +803,7 @@ class ValidateKitTests(unittest.TestCase):
         combos = [
             ("stacks/react", "cloud/cloudflare", "observability/opentelemetry"),
             ("stacks/angular", "cloud/aws", "observability/opentelemetry"),
+            ("stacks/laravel", "stacks/svelte"),
         ]
         for combo in combos:
             with self.subTest(combo="+".join(combo)):

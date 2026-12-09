@@ -12,13 +12,6 @@
       "laravel/framework"
     ]
   },
-  "commands": {
-    "lint": "vendor/bin/pint --test",
-    "typecheck": "vendor/bin/phpstan analyse",
-    "test": "php artisan test --compact",
-    "build": "npm run build",
-    "dev": "php artisan serve"
-  },
   "files": {
     "conventions": "conventions.md",
     "review_checks": "review-checks.md",

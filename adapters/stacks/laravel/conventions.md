@@ -20,8 +20,8 @@ Convenções recomendadas para projetos **Laravel** acoplados ao **Symbiote-AI**
 ## Eloquent, banco e migrations
 
 - **N+1:** ao carregar relações para listagens/detalhes, use eager loading (`with`, `loadMissing`) ou a estratégia do projeto; revise loops que disparam queries.
-- **Mass assignment:** mantenha `$fillable` / `$guarded` (ou casts) conscientes; não desative proteção sem necessidade.
-- **Casts sensíveis:** use cast `encrypted` (ou vault do host) para credenciais recuperáveis; marque atributos sensíveis como `$hidden` na serialização.
+- **Mass assignment:** mantenha `$fillable` / `$guarded` (e a seleção explícita de atributos) alinhados ao host; não desative essa proteção sem necessidade. Casts não substituem mass assignment.
+- **Casts:** usam-se para transformar valores (datas, enums, `encrypted`, etc.); para credenciais recuperáveis, prefira cast `encrypted` (ou vault do host). Marque atributos sensíveis como `$hidden` na serialização.
 - **Migrations = schema:** migrations alteram estrutura (tabelas, colunas, índices, FKs). Não faça backfill, seed ou reescrita de linhas dentro de migration — use o mecanismo de data migration/seeder do projeto quando existir.
 - **IDs:** siga o padrão do host (UUID, ULID, bigint). Não troque o esquema de chaves sem decisão explícita.
 
@@ -57,7 +57,7 @@ app/
 
 ### Comandos do projeto
 
-Preencha `<LINT_CMD>`, `<TYPECHECK_CMD>`, `<TEST_CMD>`, `<E2E_CMD>`, `<BUILD_CMD>` e `<DEV_CMD>` no `.claude/PROJECT_REFERENCE.md` **apenas com ferramentas confirmadas no host** (ex.: `vendor/bin/pint`, `vendor/bin/phpstan`, `php artisan test`, scripts npm do frontend). Os `commands` do `adapter.json` são sugestões — substitua pelos scripts reais (`composer test`, `composer ci:check`, etc.).
+Preencha `<LINT_CMD>`, `<TYPECHECK_CMD>`, `<TEST_CMD>`, `<E2E_CMD>`, `<BUILD_CMD>` e `<DEV_CMD>` no `.claude/PROJECT_REFERENCE.md` **apenas com ferramentas e scripts confirmados no host** (ex.: `vendor/bin/pint`, `vendor/bin/phpstan` se existir, `php artisan test`, `composer test` / `composer ci:check`, scripts npm do frontend quando o app os tiver). Este adaptador **não** declara `commands` no `adapter.json`, para o `simbiose`/`integrar` não preencher ferramentas não confirmadas.
 
 ### Feature / unit (Pest ou PHPUnit)
 
@@ -71,4 +71,4 @@ Se houver Playwright (ou outro runner) no host, registre a convenção de seleto
 
 ## Preferências de editor (opcional)
 
-O arquivo [`editor-settings.json`](editor-settings.json) traz overrides por linguagem (`[php]`, `[blade]`) alinhados a Pint/Intelephense quando presentes. Mescle em `.cursor/settings.json` apenas mediante aprovação no plano de integração.
+O arquivo [`editor-settings.json`](editor-settings.json) traz overrides por linguagem (`[php]`, `[blade]`) para as extensões `open-southeners.laravel-pint` e `shufo.vscode-blade-formatter`. Mescle em `.cursor/settings.json` apenas mediante aprovação no plano de integração.

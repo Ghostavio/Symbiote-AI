@@ -12,13 +12,6 @@
       "@inertiajs/svelte"
     ]
   },
-  "commands": {
-    "lint": "npm run check",
-    "typecheck": "npx svelte-check --tsconfig ./tsconfig.json",
-    "test": "npm test",
-    "build": "npm run build",
-    "dev": "npm run dev"
-  },
   "files": {
     "conventions": "conventions.md",
     "review_checks": "review-checks.md",

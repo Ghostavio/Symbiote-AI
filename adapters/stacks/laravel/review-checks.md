@@ -4,10 +4,10 @@ Checklist especializado para carregar em [`processes/phase-code-review.md`](../.
 
 ## §2 Code Quality & Patterns (Laravel)
 
-- [ ] Tipagem explícita em APIs públicas PHP; sem `any`/misturas injustificadas quando o host usa análise estática.
+- [ ] Tipagem explícita em APIs públicas PHP; sem `mixed`/tipos ausentes injustificados nem `@phpstan-ignore` sem justificativa quando o host usa análise estática.
 - [ ] Controllers finos; validação/autorização de entrada em Form Requests (ou equivalente do projeto).
 - [ ] Estilo alinhado ao formatador do host (Pint ou outro) sem desabilitar regras sem justificativa.
-- [ ] Sem `dd`, `dump`, `ray`, `var_dump` ou `console` de debug deixados em código de produção.
+- [ ] Sem `dd`, `dump`, `ray` ou `var_dump` deixados em código de produção.
 - [ ] Facades/helpers usados de forma consistente com as camadas do host (sem furar fronteiras “sem Illuminate”).
 
 ## §3 Architecture & Layer Consistency (Laravel)
