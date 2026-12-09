@@ -172,12 +172,19 @@ class ShellExamplesTests(unittest.TestCase):
         self.assertEqual(found, [], "comando lê arquivo sem conferir antes; use grep -q '[^[:space:]]' \"<arquivo>\" && na mesma linha")
         self.assertEqual(checked, GUARDED_COMMANDS)
 
-        # No Bitbucket, o subshell para com erro antes do payload.
+        # No Bitbucket, o subshell para com erro antes do payload: arquivo ausente ou vazio no shell,
+        # título ou descrição sem texto no python3, que roda com -I.
         text = (REPO_ROOT / "processes" / "setup-bitbucket-mcp.md").read_text(encoding="utf-8")
         block = next(block for block in fenced_blocks(text, "bash") if "PAYLOAD=" in block)
         guard = 'if [ ! -s "<pasta>/titulo.txt" ] || [ ! -s "<pasta>/corpo.md" ]; then'
         self.assertIn(guard, block)
         self.assertIn("exit 1", block[block.index(guard) : block.index("PAYLOAD=")])
+        self.assertIn("python3 -I -c '", block)
+        self.assertNotRegex(block, r"python3\s+-c\b")
+        blank = "if not titulo.strip() or not corpo.strip():"
+        self.assertIn(blank, block)
+        self.assertLess(block.index(blank), block.index("payload = {"))
+        self.assertIn('sys.exit("ERRO:', block[block.index(blank) : block.index("payload = {")])
 
     def test_cleanup_removes_every_file_of_the_flow(self):
         cleaned = set()
@@ -241,9 +248,17 @@ class ShellExamplesTests(unittest.TestCase):
         self.assertLess(read, check)
         self.assertLess(check, block.index("PAYLOAD="))
         self.assertNotRegex(block, r'(?<!")\$SOURCE_BRANCH')
+        # O destination só entra dentro do if que confere se destino.txt existe.
+        lines = block.splitlines()
         self.assertEqual(block.count('"destination"'), 1)
-        self.assertIn("if destino:", block)
-        self.assertLess(block.index("if destino:"), block.index('"destination"'))
+        exists = [i for i, line in enumerate(lines) if line.strip() == "if os.path.lexists(arquivo_destino):"]
+        self.assertEqual(len(exists), 1)
+        dest = next(i for i, line in enumerate(lines) if '"destination"' in line)
+        indent = len(lines[exists[0]]) - len(lines[exists[0]].lstrip())
+        self.assertLess(exists[0], dest)
+        for line in lines[exists[0] + 1 : dest + 1]:
+            if line.strip():
+                self.assertGreater(len(line) - len(line.lstrip()), indent, line)
 
         # GitLab: outro ramo de destino entra por destino.txt, conferido antes.
         text = (REPO_ROOT / "processes" / "setup-gitlab-mcp.md").read_text(encoding="utf-8")

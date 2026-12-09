@@ -214,7 +214,7 @@ Use quando o cliente de IA não suportar MCP remoto ou quando o Rovo MCP Server 
      ## Item
      [URL ou referência do item no board configurado]
      ```
-  3. Rode o bloco no ramo da tarefa, já enviado ao Bitbucket. O bloco só segue se os arquivos existem e não estão vazios. O ramo de origem vem do `git`. Sem `destino.txt`, o payload não traz `destination`, e o Bitbucket usa o ramo principal do repositório (`repository.mainbranch`). Se o PR vai para outro ramo que não o principal, grave o nome dele em `<pasta>/destino.txt`: o bloco o lê do arquivo. Nenhum nome de ramo é digitado no comando:
+  3. Rode o bloco no ramo da tarefa, já enviado ao Bitbucket. O bloco só segue se os arquivos existem e têm texto; se não, ele para com uma mensagem de erro, sem chamar o `curl`. O ramo de origem vem do `git`. Sem `destino.txt`, o payload não traz `destination`, e o Bitbucket usa o ramo principal do repositório (`repository.mainbranch`). Se o PR vai para outro ramo que não o principal, grave o nome dele em `<pasta>/destino.txt`: o bloco o lê do arquivo. Se `destino.txt` existe, ele traz só o nome do ramo; vazio ou com mais de um nome, o bloco para com erro. Nenhum nome de ramo é digitado no comando:
      ```bash
      (
        case "${BITBUCKET_EMAIL:-}" in "" | *[[:space:]]*)
@@ -236,23 +236,25 @@ Use quando o cliente de IA não suportar MCP remoto ou quando o Rovo MCP Server 
          echo "ERRO: titulo.txt ou corpo.md ausente ou vazio." >&2
          exit 1
        fi
-       PAYLOAD="$(python3 -c '
+       PAYLOAD="$(python3 -I -c '
      import json, os, sys
      ramo, arquivo_titulo, arquivo_corpo, arquivo_destino = sys.argv[1:5]
      with open(arquivo_titulo, encoding="utf-8") as f:
          titulo = f.read().rstrip("\n")
      with open(arquivo_corpo, encoding="utf-8") as f:
          corpo = f.read()
+     if not titulo.strip() or not corpo.strip():
+         sys.exit("ERRO: titulo.txt ou corpo.md sem texto.")
      payload = {
          "title": titulo,
          "description": corpo,
          "source": {"branch": {"name": ramo}},
      }
-     destino = ""
-     if os.path.isfile(arquivo_destino):
+     if os.path.lexists(arquivo_destino):
          with open(arquivo_destino, encoding="utf-8") as f:
-             destino = f.read().rstrip("\n")
-     if destino:
+             destino = f.read().strip()
+         if not destino or any(c.isspace() for c in destino):
+             sys.exit("ERRO: destino.txt vazio ou com mais de um nome.")
          payload["destination"] = {"branch": {"name": destino}}
      print(json.dumps(payload))
      ' "$SOURCE_BRANCH" "<pasta>/titulo.txt" "<pasta>/corpo.md" "<pasta>/destino.txt")" || exit 1
@@ -305,5 +307,5 @@ Valide primeiro operações **somente leitura** e avance para escrita apenas se 
 
 ## O que este setup garante e o que não garante
 
-- **Garante:** separação explícita entre Bitbucket Cloud e Bitbucket Data Center, transporte Streamable HTTP nativo sem `npx` sem versão fixa, OAuth 2.1 como padrão (com alternativa de API token usando escopos do Rovo MCP e geração de Base64 fora do histórico), fallback REST com validação de credencial vazia/espaço/CR/LF em subshell (`curl -H @-` e `PAYLOAD=... || exit 1`), título e descrição do PR lidos de arquivo (o bloco para se um deles falta ou está vazio), ramo de origem lido do `git` e ramo de destino opcional lido de arquivo, sem nome de ramo digitado, aviso contra `curl -v`/`--trace`/`set -x`, e alinhamento à Política de automação (abrir PR sob confirmação; aprovar, mesclar e deploy só a pessoa).
+- **Garante:** separação explícita entre Bitbucket Cloud e Bitbucket Data Center, transporte Streamable HTTP nativo sem `npx` sem versão fixa, OAuth 2.1 como padrão (com alternativa de API token usando escopos do Rovo MCP e geração de Base64 fora do histórico), fallback REST com validação de credencial vazia/espaço/CR/LF em subshell (`curl -H @-` e `PAYLOAD=... || exit 1`), título e descrição do PR lidos de arquivo (o bloco para se um deles falta ou está sem texto), ramo de origem lido do `git`, ramo de destino opcional lido de `destino.txt` (o bloco para se o arquivo existe e não traz um nome só), nenhum nome de ramo digitado, payload montado com `python3 -I`, que não carrega módulos da pasta atual, aviso contra `curl -v`/`--trace`/`set -x`, e alinhamento à Política de automação (abrir PR sob confirmação; aprovar, mesclar e deploy só a pessoa).
 - **Não garante:** que um escopo de escrita (`write:bitbucket:agent-interface` ou `write:pullrequest:bitbucket`) bloqueie tecnicamente aprovação ou merge no servidor (isso depende da Política de automação e das regras de branch do repositório), que variáveis exportadas no shell fiquem invisíveis para processos filhos do mesmo ambiente, nem que o administrador da organização tenha habilitado o Atlassian MCP server ou os grupos `read_bitbucket`/`write_bitbucket` — confirme no checklist acima e, se bloqueado, registre o fallback na referência do projeto.
