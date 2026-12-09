@@ -26,10 +26,23 @@ INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
 HEREDOC_RE = re.compile(r"<<-?\s*['\"]?[A-Za-z_][A-Za-z0-9_]*")
 # Nome da CLI e as duas palavras seguintes, que dizem o subcomando (ex.: "gh pr create", "glab mr note").
 CLI_RE = re.compile(r"\b(gh|glab)\s+(\S+)\s+(\S+)")
-# Opções que recebem texto livre em cada CLI; o valor aceito é "$(cat "<arquivo>")".
-TEXT_OPTIONS = {
-    "gh": ("--title", "-t", "--body", "-b"),
-    "glab": ("--title", "-t", "--description", "-d", "--message", "-m"),
+# As opções longas recebem texto livre em qualquer subcomando. As curtas só nos subcomandos abaixo:
+# em outros, a mesma letra é outra coisa (em `gh pr list`, `-t` é o template; em `glab mr create`, `-m` é o milestone).
+LONG_TEXT_OPTIONS = ("--title", "--body", "--description", "--message")
+SHORT_TEXT_OPTIONS = {
+    "gh pr create": ("-t", "-b"),
+    "gh pr edit": ("-t", "-b"),
+    "gh pr comment": ("-b",),
+    "gh pr merge": ("-t", "-b"),
+    "gh issue create": ("-t", "-b"),
+    "gh issue edit": ("-t", "-b"),
+    "gh issue comment": ("-b",),
+    "glab mr create": ("-t", "-d"),
+    "glab mr update": ("-t", "-d"),
+    "glab mr note": ("-m",),
+    "glab issue create": ("-t", "-d"),
+    "glab issue update": ("-t", "-d"),
+    "glab issue note": ("-m",),
 }
 FILE_VALUE = r'"\$\(cat "<[^"\n]+"\)"'
 STDIN_FILE_OPTION_RE = re.compile(r"(?:^|\s)(?:--body-file|-F|--description-file)(?:\s+|=)-(?=\s|$)")
@@ -51,6 +64,8 @@ TOKEN_CHECKS = {
     "processes/setup-bitbucket-mcp.md": ("BITBUCKET_EMAIL", "BITBUCKET_API_TOKEN"),
 }
 BASH_TEST_RE = re.compile(r"(?:^|[\s;&|(!])\[\[\s")
+CURL_LINE_RE = re.compile(r"^[^#\n]*\bcurl\s", re.MULTILINE)
+XTRACE_RE = re.compile(r"^[^#\n]*\bset\s+(?:-[A-Za-z]*x|-o\s+xtrace)", re.MULTILINE)
 BRANCH_PLACEHOLDER_RE = re.compile(
     r"--(?:target|source)-branch(?:\s+|=)\S*<"
     r"|\bglab\s+mr\s+create\b[^\n]*\s-b\s+\S*<"
@@ -89,6 +104,17 @@ def cli_commands(snippet: str) -> list[tuple[str, str, str]]:
     return found
 
 
+def unsafe_commands(snippet: str) -> list[str]:
+    """Comandos que passam texto livre fora de arquivo."""
+    found = []
+    for key, _, command in cli_commands(snippet):
+        options = "|".join(re.escape(opt) for opt in LONG_TEXT_OPTIONS + SHORT_TEXT_OPTIONS.get(key, ()))
+        unsafe = re.search(rf"(?:^|\s)(?:{options})(?:\s+|=)(?!{FILE_VALUE})", command)
+        if unsafe or STDIN_FILE_OPTION_RE.search(command):
+            found.append(command.strip())
+    return found
+
+
 class ShellExamplesTests(unittest.TestCase):
     def setUp(self):
         self.markdown = kit_markdown()
@@ -103,17 +129,19 @@ class ShellExamplesTests(unittest.TestCase):
             for snippet in shell_snippets(text)
             for match in HEREDOC_RE.finditer(snippet)
         ]
-        self.assertEqual(found, [], "here-document num exemplo de shell; o texto entra por arquivo")
+        self.assertEqual(
+            found,
+            [],
+            "here-document num exemplo de shell do kit; a regra vale para todo here-document dos exemplos de shell, e o texto entra por arquivo",
+        )
 
     def test_free_text_options_read_the_text_from_a_file(self):
-        found = []
-        for rel, text in self.markdown:
-            for snippet in shell_snippets(text):
-                for key, _, command in cli_commands(snippet):
-                    options = "|".join(re.escape(opt) for opt in TEXT_OPTIONS[key.split()[0]])
-                    unsafe = re.search(rf"(?:^|\s)(?:{options})(?:\s+|=)(?!{FILE_VALUE})", command)
-                    if unsafe or STDIN_FILE_OPTION_RE.search(command):
-                        found.append(f"{rel}: {command.strip()}")
+        found = [
+            f"{rel}: {command}"
+            for rel, text in self.markdown
+            for snippet in shell_snippets(text)
+            for command in unsafe_commands(snippet)
+        ]
         self.assertEqual(found, [], 'texto livre fora de arquivo; use --body-file "<arquivo>" ou "$(cat "<arquivo>")"')
 
         # No Bitbucket, o payload lê o título e a descrição dos arquivos.
@@ -122,6 +150,14 @@ class ShellExamplesTests(unittest.TestCase):
         self.assertEqual(len(blocks), 1)
         self.assertIn('"<pasta>/titulo.txt" "<pasta>/corpo.md" "<pasta>/destino.txt")" || exit 1', blocks[0])
         self.assertNotRegex(blocks[0], r"\b(?:TITLE|BODY)=")
+
+    def test_short_options_count_only_where_they_take_free_text(self):
+        self.assertEqual(unsafe_commands("gh pr list --json number -t '{{.number}}'"), [])
+        self.assertEqual(unsafe_commands('glab mr create --fill -m "v1.0"'), [])
+        self.assertNotEqual(unsafe_commands('gh issue comment 1 -b "texto"'), [])
+        self.assertNotEqual(unsafe_commands('glab mr create -t "texto"'), [])
+        self.assertNotEqual(unsafe_commands('glab mr note create 1 -m "texto"'), [])
+        self.assertNotEqual(unsafe_commands('gh pr list --title "texto"'), [])
 
     def test_commands_run_only_when_their_files_exist_and_are_not_empty(self):
         found, checked = [], set()
@@ -173,17 +209,21 @@ class ShellExamplesTests(unittest.TestCase):
             for idx, block in enumerate(blocks):
                 with self.subTest(arquivo=rel, bloco=idx):
                     self.assertIsNone(BASH_TEST_RE.search(block), f"{rel} bloco {idx}: [[ ]] não existe em sh")
+                    self.assertIsNone(XTRACE_RE.search(block), f"{rel} bloco {idx}: set -x mostra o token")
                     stripped = block.strip()
                     self.assertTrue(stripped.startswith("(") and stripped.endswith(")"), f"{rel} bloco {idx}: fora de ( ... )")
+                    curl = CURL_LINE_RE.search(block)
+                    self.assertIsNotNone(curl)
                     for name in names:
                         check = f'case "${{{name}:-}}" in "" | *[[:space:]]*)'
-                        self.assertIn(check, block)
-                        self.assertLess(block.index(check), block.index("curl "))
+                        statement = re.search(rf"^[ \t]*{re.escape(check)}", block, re.MULTILINE)
+                        self.assertIsNotNone(statement, f"{rel} bloco {idx}: falta o case de {name} no início de uma linha")
+                        self.assertLess(statement.start(), curl.start())
                     for line in block.splitlines():
                         if "ERRO" in line:
                             self.assertNotIn("$", line, f"{rel} bloco {idx}: a mensagem de erro não mostra o valor")
 
-    def test_branch_names_come_from_git(self):
+    def test_pr_and_mr_examples_read_branch_names_from_git_or_a_file(self):
         found = [
             f"{rel}: {match.group(0)}"
             for rel, text in self.markdown
