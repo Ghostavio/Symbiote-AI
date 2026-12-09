@@ -204,52 +204,60 @@ Use quando o cliente de IA não suportar MCP remoto ou quando o Rovo MCP Server 
       "https://api.bitbucket.org/2.0/user/workspaces"
   )
   ```
-- **Criação segura de PR via API** (requer `python3`; rodar somente após validação pré-PR e confirmação explícita do usuário; subshell `( ... )`, validação de credenciais, heredoc com delimitador entre aspas simples `<<'EOF'` e verificação de falha do `python3` antes do `POST`):
-  ```bash
-  (
-    case "${BITBUCKET_EMAIL:-}" in "" | *[[:space:]]*)
-      echo "ERRO: BITBUCKET_EMAIL vazio ou com espaço/quebra de linha." >&2
-      exit 1
-      ;;
-    esac
-    case "${BITBUCKET_API_TOKEN:-}" in "" | *[[:space:]]*)
-      echo "ERRO: BITBUCKET_API_TOKEN vazio ou com espaço/quebra de linha." >&2
-      exit 1
-      ;;
-    esac
-    TITLE="$(cat <<'EOF'
-  [ID do item] - [título curto]
-  EOF
-  )"
-    BODY="$(cat <<'EOF'
-  ## Resumo
-  - [descreva a mudança]
+- **Criação segura de PR via API** (requer `python3`; rodar somente após validação pré-PR e confirmação explícita do usuário; subshell `( ... )`, validação de credenciais, título e descrição lidos de arquivo, ramo de origem lido do `git` e verificação de falha do `python3` antes do `POST`). O título e a descrição entram por arquivo, nunca no texto do comando:
+  1. Crie uma pasta temporária fora do repositório com `mktemp -d`. O caminho que ele mostra substitui `<pasta>` no bloco abaixo.
+  2. Com a ferramenta de edição de arquivos (não pelo shell), grave na pasta o título em `titulo.txt` (`[ID do item] - [título curto]`) e a descrição em `corpo.md`. Modelo da descrição:
+     ```markdown
+     ## Resumo
+     - [descreva a mudança]
 
-  ## Item
-  [URL ou referência do item no board configurado]
-  EOF
-  )"
-    export TITLE BODY
-    export SOURCE_BRANCH="<ramo-da-tarefa>"
-    export DEST_BRANCH="<main>"
-    PAYLOAD="$(python3 -c '
-  import json, os
-  print(json.dumps({
-      "title": os.environ["TITLE"],
-      "description": os.environ["BODY"],
-      "source": {"branch": {"name": os.environ["SOURCE_BRANCH"]}},
-      "destination": {"branch": {"name": os.environ["DEST_BRANCH"]}},
-  }))
-  ')" || exit 1
-    CREDENCIAL="$(printf '%s:%s' "$BITBUCKET_EMAIL" "$BITBUCKET_API_TOKEN" | base64 | tr -d '\n')"
-    printf 'Authorization: Basic %s\n' "$CREDENCIAL" | curl -fsS \
-      -X POST \
-      -H @- \
-      -H "Content-Type: application/json" \
-      -d "$PAYLOAD" \
-      "https://api.bitbucket.org/2.0/repositories/<workspace>/<repo_slug>/pullrequests"
-  )
-  ```
+     ## Item
+     [URL ou referência do item no board configurado]
+     ```
+  3. Rode o bloco no ramo da tarefa, já enviado ao Bitbucket. O ramo de origem vem do `git`, e o payload não traz `destination`: o Bitbucket usa então o ramo principal do repositório (`repository.mainbranch`). Nenhum nome de ramo é digitado no comando:
+     ```bash
+     (
+       case "${BITBUCKET_EMAIL:-}" in "" | *[[:space:]]*)
+         echo "ERRO: BITBUCKET_EMAIL vazio ou com espaço/quebra de linha." >&2
+         exit 1
+         ;;
+       esac
+       case "${BITBUCKET_API_TOKEN:-}" in "" | *[[:space:]]*)
+         echo "ERRO: BITBUCKET_API_TOKEN vazio ou com espaço/quebra de linha." >&2
+         exit 1
+         ;;
+       esac
+       SOURCE_BRANCH="$(git branch --show-current)"
+       if [ -z "$SOURCE_BRANCH" ]; then
+         echo "ERRO: nenhum ramo atual (HEAD destacado ou fora de um repositório git)." >&2
+         exit 1
+       fi
+       PAYLOAD="$(python3 -c '
+     import json, sys
+     ramo, arquivo_titulo, arquivo_corpo = sys.argv[1:4]
+     with open(arquivo_titulo, encoding="utf-8") as f:
+         titulo = f.read().rstrip("\n")
+     with open(arquivo_corpo, encoding="utf-8") as f:
+         corpo = f.read()
+     print(json.dumps({
+         "title": titulo,
+         "description": corpo,
+         "source": {"branch": {"name": ramo}},
+     }))
+     ' "$SOURCE_BRANCH" "<pasta>/titulo.txt" "<pasta>/corpo.md")" || exit 1
+       CREDENCIAL="$(printf '%s:%s' "$BITBUCKET_EMAIL" "$BITBUCKET_API_TOKEN" | base64 | tr -d '\n')"
+       printf 'Authorization: Basic %s\n' "$CREDENCIAL" | curl -fsS \
+         -X POST \
+         -H @- \
+         -H "Content-Type: application/json" \
+         -d "$PAYLOAD" \
+         "https://api.bitbucket.org/2.0/repositories/<workspace>/<repo_slug>/pullrequests"
+     )
+     ```
+  4. Apague os arquivos e a pasta:
+     ```bash
+     rm "<pasta>/titulo.txt" "<pasta>/corpo.md" && rmdir "<pasta>"
+     ```
 - **Alternativa manual:** abrir PR, revisar diff, comentar e consultar Bitbucket Pipelines diretamente pela interface web do Bitbucket Cloud.
 
 ---
@@ -286,5 +294,5 @@ Valide primeiro operações **somente leitura** e avance para escrita apenas se 
 
 ## O que este setup garante e o que não garante
 
-- **Garante:** separação explícita entre Bitbucket Cloud e Bitbucket Data Center, transporte Streamable HTTP nativo sem `npx` sem versão fixa, OAuth 2.1 como padrão (com alternativa de API token usando escopos do Rovo MCP e geração de Base64 fora do histórico), fallback REST com validação de credencial vazia/espaço/CR/LF em subshell (`curl -H @-` e `PAYLOAD=... || exit 1`), aviso contra `curl -v`/`--trace`/`set -x`, e alinhamento à Política de automação (abrir PR sob confirmação; aprovar, mesclar e deploy só a pessoa).
+- **Garante:** separação explícita entre Bitbucket Cloud e Bitbucket Data Center, transporte Streamable HTTP nativo sem `npx` sem versão fixa, OAuth 2.1 como padrão (com alternativa de API token usando escopos do Rovo MCP e geração de Base64 fora do histórico), fallback REST com validação de credencial vazia/espaço/CR/LF em subshell (`curl -H @-` e `PAYLOAD=... || exit 1`), título e descrição do PR lidos de arquivo e ramo de origem lido do `git`, sem nome de ramo digitado, aviso contra `curl -v`/`--trace`/`set -x`, e alinhamento à Política de automação (abrir PR sob confirmação; aprovar, mesclar e deploy só a pessoa).
 - **Não garante:** que um escopo de escrita (`write:bitbucket:agent-interface` ou `write:pullrequest:bitbucket`) bloqueie tecnicamente aprovação ou merge no servidor (isso depende da Política de automação e das regras de branch do repositório), que variáveis exportadas no shell fiquem invisíveis para processos filhos do mesmo ambiente, nem que o administrador da organização tenha habilitado o Atlassian MCP server ou os grupos `read_bitbucket`/`write_bitbucket` — confirme no checklist acima e, se bloqueado, registre o fallback na referência do projeto.

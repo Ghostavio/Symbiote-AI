@@ -149,9 +149,11 @@ class BoardSetupSkillsTests(unittest.TestCase):
             "convertProjectV2DraftIssueItemToIssue",
             "prepare o comando abaixo, mostre ao usuário e pare",
             "Nunca passe título ou descrição livre dentro de aspas duplas",
-            "--body-file - <<'EOF'",
-            "TITLE=$(cat <<'EOF'",
-            "BODY=$(cat <<'EOF'",
+            "O texto entra por arquivo",
+            "mktemp -d",
+            '--body-file "<pasta>/corpo.md"',
+            '--title "$(cat "<pasta>/titulo.txt")"',
+            '--body "$(cat "<pasta>/corpo.md")"',
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, text)
