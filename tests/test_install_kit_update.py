@@ -1683,6 +1683,109 @@ class UpdateTests(TempCase):
         self.assertEqual(installer.history_state(kit, installer.LISTING_FOLDERS), installer.HISTORY_FAILED)
         self.assertNotIn("git não respondeu", installer.HISTORY_TEXT[installer.HISTORY_NO_GIT])
 
+    def test_an_unborn_branch_is_history_empty_and_accepts_trust_record(self):
+        # 1) Clone recém-inicializado, com arquivos no índice mas ainda sem commit.
+        unborn = copy_without_git(self.kit.root, self.tmp / "kit-sem-commit")
+        git(unborn, "init", "--quiet")
+        git(unborn, "add", "-A")
+        self.assertEqual(installer.history_state(unborn, installer.LISTING_GIT), installer.HISTORY_EMPTY)
+
+        # 2) Ramo órfão num clone que já tinha commits em outro ramo.
+        orphan = self.tmp / "kit-orfao"
+        shutil.copytree(self.kit.root, orphan)
+        git(orphan, "checkout", "--quiet", "--orphan", "ramo-vazio")
+        self.assertEqual(installer.history_state(orphan, installer.LISTING_GIT), installer.HISTORY_EMPTY)
+
+        for label, kit in (("inicial", unborn), ("orfao", orphan)):
+            with self.subTest(caso=label):
+                code, data, files = self.update("--confiar-no-registro", kit_root=kit)
+                self.assertEqual(code, installer.EXIT_OK)
+                self.assertEqual(data["historico_do_kit"], installer.HISTORY_EMPTY)
+                self.assertEqual(data["contagem"]["so_pelo_registro"], 1)
+                self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_UPDATABLE)
+                self.assertIn("--confiar-no-registro", files["docs/guia.md"]["motivo"])
+
+        code, data, files = self.update("--aplicar", "--confiar-no-registro", kit_root=unborn)
+        self.assertEqual(code, installer.EXIT_OK)
+        self.assertEqual(data["historico_do_kit"], installer.HISTORY_EMPTY)
+        self.assertTrue(files["docs/guia.md"]["copiado"])
+        self.assertEqual(self.guia(), GUIA_V2)
+
+    def test_an_unreadable_head_commit_is_history_failed_and_refuses_trust_record(self):
+        head_commit = git(self.kit.root, "rev-parse", "HEAD")
+        head_ref = git(self.kit.root, "symbolic-ref", "HEAD")
+        blob_oid = git(self.kit.root, "rev-parse", "HEAD:docs/guia.md")
+
+        def make_broken(name, break_fn):
+            broken = self.tmp / name
+            shutil.copytree(self.kit.root, broken)
+            break_fn(broken)
+            return broken
+
+        def remove_head_object(root):
+            obj = root / ".git" / "objects" / head_commit[:2] / head_commit[2:]
+            obj.chmod(stat.S_IWRITE | stat.S_IREAD)
+            obj.unlink()
+
+        def corrupt_head_object(root):
+            obj = root / ".git" / "objects" / head_commit[:2] / head_commit[2:]
+            obj.chmod(stat.S_IWRITE | stat.S_IREAD)
+            obj.write_bytes(b"objeto corrompido")
+
+        def corrupt_head_ref(root):
+            (root / ".git" / Path(*head_ref.split("/"))).write_bytes(b"lixo\n")
+
+        def empty_head_ref(root):
+            (root / ".git" / Path(*head_ref.split("/"))).write_bytes(b"")
+
+        def detached_missing_object(root):
+            git(root, "checkout", "--quiet", "--detach", head_commit)
+            remove_head_object(root)
+
+        def ref_to_blob(root):
+            (root / ".git" / Path(*head_ref.split("/"))).write_text(f"{blob_oid}\n", encoding="utf-8")
+
+        def symref_outside_heads(root):
+            (root / ".git" / "HEAD").write_text("ref: refs/tags/nao-existe\n", encoding="utf-8")
+
+        cases = [
+            ("objeto-ausente", remove_head_object, True),
+            ("objeto-corrompido", corrupt_head_object, True),
+            ("ref-corrompida", corrupt_head_ref, True),
+            ("ref-vazia", empty_head_ref, False),
+            ("head-destacado-ausente", detached_missing_object, False),
+            ("ref-para-blob", ref_to_blob, False),
+            ("symref-fora-de-heads", symref_outside_heads, False),
+        ]
+        for name, break_fn, run_end_to_end in cases:
+            with self.subTest(caso=name):
+                broken = make_broken(f"kit-{name}", break_fn)
+                self.assertEqual(installer.history_state(broken, installer.LISTING_GIT), installer.HISTORY_FAILED)
+                if not run_end_to_end:
+                    continue
+                code, data, files = self.update("--aplicar", "--confiar-no-registro", kit_root=broken)
+                _, out, _ = run_cli(str(self.dest), "--atualizar", "--confiar-no-registro", kit_root=broken)
+                self.assertEqual(code, installer.EXIT_PENDING)
+                self.assertEqual(data["historico_do_kit"], installer.HISTORY_FAILED)
+                self.assertEqual(data["contagem"]["so_pelo_registro"], 0)
+                item = files["docs/guia.md"]
+                self.assertEqual(item["situacao"], installer.STATUS_CONFLICT)
+                self.assertIn("não conseguiu ler o histórico", item["motivo"])
+                self.assertFalse(item["copiado"])
+                self.assertEqual(self.guia(), MINI_FILES["docs/guia.md"])
+                self.assertIn("--confiar-no-registro não vale", out)
+
+        # Falha transitória/timeout ao ler HEAD^{commit} também responde "falhou", nunca "sem_commit".
+        real_run_git = installer._run_git
+
+        def fail_on_head(root, *args, **kwargs):
+            if args == ("rev-parse", "--verify", "--quiet", "HEAD^{commit}"):
+                return None
+            return real_run_git(root, *args, **kwargs)
+
+        with mock.patch.object(installer, "_run_git", side_effect=fail_on_head):
+            self.assertEqual(installer.history_state(self.kit.root, installer.LISTING_GIT), installer.HISTORY_FAILED)
+
     def test_the_option_without_update_is_a_usage_error(self):
         before = snapshot(self.dest)
         for extra in ((), ("--aplicar",)):
@@ -3094,6 +3197,10 @@ class UpdateDocsTests(unittest.TestCase):
         for word in ("código 2 antes de montar o plano", "fora do PATH", "outro dono", "índice", "consulta posterior"):
             with self.subTest(path="scripts/README.md", word=word):
                 self.assertIn(word, update)
+        output = installer_part.split("### Códigos de saída", 1)[1]
+        for word in ("só num ramo ainda sem commit", "commit de `HEAD`"):
+            with self.subTest(path="scripts/README.md", word=word):
+                self.assertIn(word, output)
 
     def test_scripts_readme_says_an_equal_file_keeps_its_permission(self):
         text = self.text("scripts/README.md")

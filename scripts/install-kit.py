@@ -827,6 +827,22 @@ def _has_git_folder(kit_root: Path) -> bool:
     return os.path.lexists(kit_root / ".git")
 
 
+def _is_unborn_head(kit_root: Path) -> bool:
+    """Diz se HEAD aponta para um ramo ainda sem commit, e não para uma ref ou objeto ilegível."""
+    symref = _run_git(kit_root, "symbolic-ref", "--quiet", "HEAD")
+    if symref is None or symref.returncode != 0:
+        return False
+    try:
+        ref = symref.stdout.rstrip(b"\r\n").decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    if not ref.startswith("refs/heads/") or len(ref) == len("refs/heads/") or "\n" in ref or "\r" in ref:
+        return False
+    # show-ref --verify --quiet devolve 1 quando a ref não existe, 0 quando existe e 128 num erro ou ref quebrada.
+    existing = _run_git(kit_root, "show-ref", "--verify", "--quiet", "--", ref)
+    return existing is not None and existing.returncode == 1
+
+
 def history_state(kit_root: Path, listing: str) -> str:
     """Diz se o histórico do git do kit está inteiro e pode provar uma versão publicada.
 
@@ -845,9 +861,15 @@ def history_state(kit_root: Path, listing: str) -> str:
     promisors = _git_text(kit_root, "config", "--get-regexp", r"^remote\..*\.promisor$")
     if promisors and any(line.split()[-1].lower() == "true" for line in promisors.splitlines() if line.split()):
         return HISTORY_PARTIAL
-    if _git_text(kit_root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}") is None:
+    head = _run_git(kit_root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    if head is None:
+        return HISTORY_FAILED
+    if head.returncode == 0:
+        commit = head.stdout.decode("utf-8", errors="replace").strip()
+        return HISTORY_OK if COMMIT_RE.fullmatch(commit) else HISTORY_FAILED
+    if head.returncode == 1 and _is_unborn_head(kit_root):
         return HISTORY_EMPTY
-    return HISTORY_OK
+    return HISTORY_FAILED
 
 
 def kit_relation(kit_root: Path, history: str, recorded: str | None, current: str | None) -> str:
