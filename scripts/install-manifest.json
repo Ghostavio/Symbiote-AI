@@ -44,6 +44,7 @@
     "CONTRIBUTING.md",
     "SECURITY.md",
     ".gitignore",
+    ".claude-plugin/**",
     ".github/workflows/*",
     "adapters/README.md",
     "docs/brand/**",

@@ -1,0 +1,11 @@
+{
+  "name": "symbiote-ai",
+  "description": "Skill de entrada do Symbiote-AI, que planeja e conduz a integração do kit a um projeto.",
+  "homepage": "https://github.com/Ghostavio/Symbiote-AI",
+  "repository": "https://github.com/Ghostavio/Symbiote-AI",
+  "license": "Apache-2.0",
+  "skills": ["./.claude/skills/simbiose"],
+  "author": {
+    "name": "Symbiote-AI contributors"
+  }
+}

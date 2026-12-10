@@ -119,6 +119,23 @@ Configure as integrações à medida que precisar delas. Para as que usam arquiv
 
 Comece a trabalhar com `start-workflow` e use o Fluxo Express para mudanças pequenas.
 
+### Instalar pelo marketplace do Claude Code
+
+No Claude Code, adicione o marketplace do próprio projeto e instale o plugin:
+
+```text
+/plugin marketplace add Ghostavio/Symbiote-AI
+/plugin install symbiote-ai@symbiote-ai
+```
+
+Rode `/reload-plugins` para carregar o plugin. Ele traz uma skill só, `/symbiote-ai:simbiose`. Use-a no projeto de destino para planejar a integração com a cópia do kit que acompanha o plugin. A integração só grava no projeto depois da aprovação do plano.
+
+O `/plugin install` deixa o plugin ativo em todos os projetos da máquina. Para instalar só num repositório, rode num terminal, na pasta dele, `claude plugin install symbiote-ai@symbiote-ai --scope project`. Com `--scope local` no lugar, a escolha fica só na sua máquina.
+
+Depois da integração, o projeto tem as próprias skills, adaptadas a ele, e são elas que você usa. Nesse projeto, o plugin não é mais necessário. Se você o instalou só para esse repositório, tire-o com `claude plugin uninstall symbiote-ai@symbiote-ai --scope project`, na pasta dele, ou com `--scope local`, se foi essa a escolha. Instalado para todos os projetos, ele sai de todos com `claude plugin uninstall symbiote-ai@symbiote-ai`.
+
+Por padrão, o Claude Code não atualiza sozinho um marketplace de terceiros como este. Para atualizar o plugin, rode `/plugin marketplace update symbiote-ai` no Claude Code e, em seguida, `claude plugin update symbiote-ai@symbiote-ai` num terminal. Reinicie o Claude Code para a atualização valer. A cópia do plugin que o Claude Code guarda tem o kit inteiro, mas não o histórico do Git. Por isso, para atualizar os arquivos de um projeto já integrado, use um clone do kit com histórico e siga [Atualizar um projeto que já tem o kit](#atualizar-um-projeto-que-já-tem-o-kit).
+
 ### Atualizar um projeto que já tem o kit
 
 Para levar uma versão nova do kit a um projeto que já o tem, atualize a pasta do kit e, nela, rode:
@@ -176,6 +193,7 @@ Symbiote-AI/
 │   ├── skills/<skill>/SKILL.md
 │   └── integrations/
 │       └── timetracking/         ← wrapper 7pace+Clockify (com .env.example, sem .env)
+├── .claude-plugin/               ← manifestos do plugin e do marketplace do Claude Code
 ├── .cursor/
 │   ├── settings.json             ← preferências mínimas do editor (formatação/lint ficam a cargo do projeto)
 │   └── rules/<skill>.mdc         ← wrappers Cursor (+ PROJECT-REFERENCE-md.mdc)

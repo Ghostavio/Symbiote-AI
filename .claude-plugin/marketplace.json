@@ -1,0 +1,14 @@
+{
+  "name": "symbiote-ai",
+  "owner": {
+    "name": "Symbiote-AI"
+  },
+  "plugins": [
+    {
+      "name": "symbiote-ai",
+      "source": "./",
+      "description": "Skill de entrada do Symbiote-AI, que planeja e conduz a integração do kit a um projeto."
+    }
+  ],
+  "description": "Marketplace do projeto Symbiote-AI."
+}
