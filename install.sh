@@ -38,7 +38,7 @@ set -eu
 
 # A versão que o script instala por padrão. Sobe com o CHANGELOG no corte de
 # cada versão; os testes conferem.
-DEFAULT_VERSION="v0.4.0"
+DEFAULT_VERSION="v0.5.0"
 DEFAULT_REPO="https://github.com/Ghostavio/Symbiote-AI.git"
 
 info() { printf 'symbiote-ai: %s\n' "$1" >&2; }
