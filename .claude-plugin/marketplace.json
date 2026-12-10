@@ -7,7 +7,7 @@
     {
       "name": "symbiote-ai",
       "source": "./",
-      "description": "Skills portáteis para aplicar o Symbiote-AI e conduzir desenvolvimento assistido por IA."
+      "description": "Skill de entrada do Symbiote-AI, que planeja e conduz a integração do kit a um projeto."
     }
   ],
   "description": "Marketplace do projeto Symbiote-AI."

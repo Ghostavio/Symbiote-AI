@@ -254,7 +254,7 @@ O registro é do projeto. Com o histórico do kit, um registro mudado à mão, c
 O `install-manifest.json` classifica cada arquivo rastreado do kit em uma, e só uma, destas listas:
 
 - `install`: vai para o projeto (processos, invólucros das ferramentas, `AGENTS.md`, `GEMINI.md`, a referência do projeto, as configurações das ferramentas, os modelos, os documentos de `docs/`, os scripts de horas e a checagem de escopo);
-- `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, CI, testes, `i18n/`, identidade visual, as páginas do Wiki em `wiki/` e o conferidor delas, o validador, o próprio instalador, o `install.sh` e esta lista);
+- `kit_only`: fica só no kit (README, guias de contribuição e de segurança, licença, NOTICE, CHANGELOG, `.gitignore`, os manifestos do plugin do Claude Code em `.claude-plugin/`, CI, testes, `i18n/`, identidade visual, as páginas do Wiki em `wiki/` e o conferidor delas, o validador, o próprio instalador, o `install.sh` e esta lista);
 - `adapters`: os adaptadores, que só entram quando escolhidos com `--adaptador`.
 
 A lista `merge` traz os caminhos que o plano marca como fusão pendente. O `validate-kit.py` reprova um arquivo rastreado que não esteja em nenhuma lista, ou que esteja em mais de uma, e uma entrada de `install` que não corresponda a nenhum arquivo. Ele reprova também um arquivo de `install` ou de `adapters` cujo caminho o registro de instalação recusa, como um nome com dois pontos ou um nome que o Windows reserva: o instalador bloquearia esse arquivo no projeto. Ao criar um arquivo no kit, classifique-o. Nenhuma entrada de `install` ou de `merge` pode cobrir `.symbiote-ai/`, a pasta do registro de instalação do projeto.

@@ -128,9 +128,13 @@ In Claude Code, add the project's marketplace and install the plugin:
 /plugin install symbiote-ai@symbiote-ai
 ```
 
-Run `/reload-plugins` to load the skills. Use `/symbiote-ai:simbiose` in the target project to preview integration using the kit bundled with the plugin. Installing the plugin makes the skills available. Integration writes to the project after you approve the plan.
+Run `/reload-plugins` to load the plugin. It brings a single skill, `/symbiote-ai:simbiose`. Use it in the target project to plan the integration with the copy of the kit that comes with the plugin. The integration writes to the project only after you approve the plan.
 
-To upgrade files in an already integrated project, use a checkout of the kit with Git history and follow [Update a project that already has the kit](#update-a-project-that-already-has-the-kit).
+`/plugin install` makes the plugin active in every project on the machine. To install it for one repository only, run `claude plugin install symbiote-ai@symbiote-ai --scope project` in a terminal, from that repository's folder. With `--scope local` instead, the choice stays on your machine only.
+
+After the integration, the project has its own skills, adapted to it, and those are the ones you use. The plugin is no longer needed in that project. If you installed it for that repository only, remove it with `claude plugin uninstall symbiote-ai@symbiote-ai --scope project`, from the repository's folder, or with `--scope local`, if that was your choice. Installed for every project, it leaves all of them with `claude plugin uninstall symbiote-ai@symbiote-ai`.
+
+By default, Claude Code does not update a third-party marketplace like this one on its own. To update the plugin, run `/plugin marketplace update symbiote-ai` in Claude Code and then `claude plugin update symbiote-ai@symbiote-ai` in a terminal. Restart Claude Code for the update to take effect. The copy of the plugin that Claude Code keeps has the whole kit, but not its Git history. So, to upgrade the files of an already integrated project, use a clone of the kit with Git history and follow [Update a project that already has the kit](#update-a-project-that-already-has-the-kit).
 
 ### Update a project that already has the kit
 
@@ -189,6 +193,7 @@ Symbiote-AI/
 │   ├── skills/<skill>/SKILL.md
 │   └── integrations/
 │       └── timetracking/         ← 7pace+Clockify wrapper (with .env.example, no .env)
+├── .claude-plugin/               ← Claude Code plugin and marketplace manifests
 ├── .cursor/
 │   ├── settings.json             ← minimal editor defaults (formatting/linting stay project-owned)
 │   └── rules/<skill>.mdc         ← Cursor wrappers (+ PROJECT-REFERENCE-md.mdc)
