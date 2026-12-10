@@ -1,0 +1,11 @@
+{
+  "name": "symbiote-ai",
+  "description": "Skills portáteis para aplicar o Symbiote-AI e conduzir desenvolvimento assistido por IA.",
+  "homepage": "https://github.com/Ghostavio/Symbiote-AI",
+  "repository": "https://github.com/Ghostavio/Symbiote-AI",
+  "license": "Apache-2.0",
+  "skills": "./.claude/skills",
+  "author": {
+    "name": "Symbiote-AI contributors"
+  }
+}

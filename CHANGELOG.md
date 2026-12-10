@@ -6,6 +6,9 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ## [Não lançado]
 
+### Adicionado
+- **Marketplace do Claude Code:** instala as skills do Symbiote-AI a partir do próprio repositório, incluindo `/symbiote-ai:simbiose`.
+
 ## [0.4.0] — 2026-11-30
 
 ### Adicionado

@@ -119,6 +119,19 @@ Configure integrations as you need them. For integrations that use `.env` files,
 
 Start working with `start-workflow` and use the Express Flow for small changes.
 
+### Install from the Claude Code marketplace
+
+In Claude Code, add the project's marketplace and install the plugin:
+
+```text
+/plugin marketplace add Ghostavio/Symbiote-AI
+/plugin install symbiote-ai@symbiote-ai
+```
+
+Run `/reload-plugins` to load the skills. Use `/symbiote-ai:simbiose` in the target project to preview integration using the kit bundled with the plugin. Installing the plugin makes the skills available. Integration writes to the project after you approve the plan.
+
+To upgrade files in an already integrated project, use a checkout of the kit with Git history and follow [Update a project that already has the kit](#update-a-project-that-already-has-the-kit).
+
 ### Update a project that already has the kit
 
 To bring a new kit version to a project that already has the kit, update the kit folder and, from it, run:

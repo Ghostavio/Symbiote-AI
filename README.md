@@ -119,6 +119,19 @@ Configure as integrações à medida que precisar delas. Para as que usam arquiv
 
 Comece a trabalhar com `start-workflow` e use o Fluxo Express para mudanças pequenas.
 
+### Instalar pelo marketplace do Claude Code
+
+No Claude Code, adicione o marketplace do próprio projeto e instale o plugin:
+
+```text
+/plugin marketplace add Ghostavio/Symbiote-AI
+/plugin install symbiote-ai@symbiote-ai
+```
+
+Rode `/reload-plugins` para carregar as skills. Use `/symbiote-ai:simbiose` no projeto de destino para planejar a integração com a cópia do kit que acompanha o plugin. A instalação do plugin disponibiliza as skills. A integração grava no projeto depois da aprovação do plano.
+
+Para atualizar os arquivos de um projeto já integrado, use um clone do kit com histórico e siga [Atualizar um projeto que já tem o kit](#atualizar-um-projeto-que-já-tem-o-kit).
+
 ### Atualizar um projeto que já tem o kit
 
 Para levar uma versão nova do kit a um projeto que já o tem, atualize a pasta do kit e, nela, rode:
