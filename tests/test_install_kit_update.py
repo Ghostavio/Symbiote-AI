@@ -1781,6 +1781,15 @@ class UpdateTests(TempCase):
             (root / ".git" / "refs" / "heads" / "ramo-wt").unlink()
             return wt
 
+        # Sem reflog, só a leitura da ref separa a ref quebrada da ref ausente.
+        def corrupt_ref_without_reflog(root):
+            corrupt_head_ref(root)
+            (root / ".git" / "logs" / Path(*head_ref.split("/"))).unlink()
+
+        def refs_heads_file_without_reflog(root):
+            refs_heads_became_file(root)
+            shutil.rmtree(root / ".git" / "logs")
+
         cases = [
             ("objeto-ausente", remove_head_object),
             ("objeto-corrompido", corrupt_head_object),
@@ -1795,6 +1804,8 @@ class UpdateTests(TempCase):
             ("refs-heads-arquivo", refs_heads_became_file),
             ("ref-virou-pasta", branch_ref_became_directory),
             ("worktree-ramo-apagado", worktree_with_deleted_branch),
+            ("ref-corrompida-sem-reflog", corrupt_ref_without_reflog),
+            ("refs-heads-arquivo-sem-reflog", refs_heads_file_without_reflog),
         ]
         for name, break_fn in cases:
             with self.subTest(caso=name):
@@ -1847,12 +1858,21 @@ class UpdateTests(TempCase):
                 return subprocess.CompletedProcess(["git", *args], 129, b"", b"error: unknown option")
             return real_run_git(root, *args, **kwargs)
 
-        chained = make_broken("kit-legado-symref", chained_broken_symref)
+        legacy_cases = (
+            ("symref-encadeada-quebrada", chained_broken_symref),
+            ("ref-apagada-com-historico", deleted_branch_ref_with_history),
+            ("packed-refs-apagado", deleted_packed_refs),
+            ("ref-corrompida-sem-reflog", corrupt_ref_without_reflog),
+            ("refs-heads-arquivo-sem-reflog", refs_heads_file_without_reflog),
+        )
         with mock.patch.dict(os.environ, ISOLATED_GIT), mock.patch.object(
             installer, "_run_git", side_effect=legacy_git
         ):
             self.assertEqual(installer.history_state(unborn, installer.LISTING_GIT), installer.HISTORY_EMPTY)
-            self.assertEqual(installer.history_state(chained, installer.LISTING_GIT), installer.HISTORY_FAILED)
+            for name, break_fn in legacy_cases:
+                with self.subTest(legado=name):
+                    broken = make_broken(f"kit-legado-{name}", break_fn)
+                    self.assertEqual(installer.history_state(broken, installer.LISTING_GIT), installer.HISTORY_FAILED)
 
     def test_the_option_without_update_is_a_usage_error(self):
         before = snapshot(self.dest)

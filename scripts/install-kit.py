@@ -874,8 +874,9 @@ def _ref_is_absent(kit_root: Path, ref: str) -> bool:
     """Confirma que a referência não existe, distinguindo ausência de erro ou ref quebrada.
 
     git show-ref --exists (Git 2.43+) devolve 2 quando a ref não existe, 0 quando existe
-    e 1 num erro ou ref ilegível; num Git mais antigo (129), confirma a ausência em
-    packed-refs (--verify --quiet) e no caminho solto (lstat).
+    e 1 num erro ou ref ilegível; um nome inválido também dá 2, e quem chama o recusa
+    no reflog exists (128). Num Git mais antigo (129), --verify --quiet dá 1 tanto na
+    ref ausente quanto na ilegível, e o lstat do caminho solto separa as duas.
     """
     exists = _run_git(kit_root, "show-ref", "--exists", "--", ref)
     if exists is None:
@@ -906,7 +907,9 @@ def _is_unborn_head(kit_root: Path) -> bool:
         return False
     if not _ref_is_absent(kit_root, ref):
         return False
-    # Um ramo que já teve commit mantém reflog mesmo se o arquivo da ref foi apagado.
+    # Um ramo que já teve commit mantém reflog mesmo se o arquivo da ref foi apagado,
+    # a menos que o reflog também tenha sumido ou nunca tenha sido gravado
+    # (core.logAllRefUpdates=false): aí a ref perdida parece um ramo sem commit.
     reflog = _run_git(kit_root, "reflog", "exists", "--", ref)
     return reflog is not None and reflog.returncode == 1
 
