@@ -19,8 +19,8 @@ NUNCA reescreva arquivos sem antes apresentar o PLANO e obter confirmação expl
 
 Inspecione o repositório host (sem alterar nada ainda):
 
-- **Stack & linguagem:** `package.json`, `pom.xml`/`build.gradle`, `go.mod`, `*.csproj`, `pyproject.toml`/`requirements.txt`, `Cargo.toml`, etc.
-- **Gerenciador de pacotes:** yarn/npm/pnpm/bun, maven/gradle, pip/poetry/uv, cargo…
+- **Stack & linguagem:** `package.json`, `composer.json`, `pom.xml`/`build.gradle`, `go.mod`, `*.csproj`, `pyproject.toml`/`requirements.txt`, `Cargo.toml`, etc.
+- **Gerenciador de pacotes:** yarn/npm/pnpm/bun, composer, maven/gradle, pip/poetry/uv, cargo…
 - **Comandos:** test, lint, typecheck, build, e2e — leia `scripts` do `package.json`/Makefile/CI.
 - **Layout:** monorepo? onde fica o código-fonte (`src/`), os testes, os e2e? convenção de módulos?
 - **Framework de teste:** Vitest/Jest/Playwright/Cypress, JUnit, pytest, go test, xUnit…

@@ -66,10 +66,10 @@ Cada adaptador vive em `adapters/<categoria_dir>/<id>/` (onde `<categoria_dir>` 
 - **`version`** *(opcional)*: versão semântica do adaptador (ex.: `"1.0.0"`).
 - **`description`** *(obrigatório)*: descrição concisa de quando aplicar o adaptador.
 - **`detect`** *(obrigatório)*: objeto com pelo menos uma lista não vazia entre `files`, `packages` ou `directories` — usado por `simbiose`/`integrar` para sugerir o acoplamento automaticamente.
-- **`commands`** *(opcional)*: comandos sugeridos para preencher `<LINT_CMD>`, `<TYPECHECK_CMD>`, `<TEST_CMD>`, `<E2E_CMD>`, `<BUILD_CMD>` ou `<DEV_CMD>` quando não detectados diretamente no projeto.
+- **`commands`** *(opcional)*: comandos sugeridos para preencher `<LINT_CMD>`, `<TYPECHECK_CMD>`, `<TEST_CMD>`, `<E2E_CMD>`, `<BUILD_CMD>` ou `<DEV_CMD>` quando não detectados diretamente no projeto (omita ferramentas que não estejam garantidas no host).
 - **`files`** *(obrigatório)*: caminhos relativos dentro do diretório do adaptador (os nomes de arquivo podem ser personalizados desde que respeitem o manifesto e permaneçam dentro da pasta do adaptador):
   - `conventions` *(obrigatório)*: convenções de código, arquitetura e testes a compor em `.claude/PROJECT_REFERENCE.md` e `AGENTS.md`.
-  - `review_checks` *(obrigatório)*: checklist específico carregado em [`processes/phase-code-review.md`](../processes/phase-code-review.md) (§2–§4) a partir do caminho declarado em `adapter.json`.
+  - `review_checks` *(obrigatório)*: checklist específico carregado em [`processes/phase-code-review.md`](../processes/phase-code-review.md) (§2–§5 e §7–§8, nas seções que o checklist declarar) a partir do caminho declarado em `adapter.json`.
   - `editor_settings` *(opcional)*: JSON com preferências de editor/formatador específicas da stack (no caminho declarado em `files.editor_settings`) para mesclar em `.cursor/settings.json` mediante aprovação.
   - `skills` *(opcional)*: lista de subdiretórios relativos contendo `SKILL.md` com frontmatter válido (`name` e `description`). Quando o adaptador é acoplado, cada skill é instalada seguindo a convenção de fonte única de verdade do kit: o corpo vira canônico em `processes/<name>.md` e os wrappers finos correspondentes (`.agents/skills/<name>/SKILL.md`, `.claude/skills/<name>/SKILL.md`, `.cursor/rules/<name>.mdc`, `AGENTS.md`, `.github/copilot-instructions.md`) apontam para ele.
 
