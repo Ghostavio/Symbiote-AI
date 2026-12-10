@@ -42,8 +42,12 @@ RECORD = ".symbiote-ai/instalacao.json"
 GIT = shutil.which("git")
 # Num gancho do git, estas variáveis apontariam o comando para outro repositório.
 GIT_REDIRECT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")
-# Os repositórios de mentira não leem a configuração global nem a do sistema.
-ISOLATED_GIT = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+# Os repositórios de mentira não leem a configuração global nem a do sistema, e usam refs em arquivos.
+ISOLATED_GIT = {
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_DEFAULT_REF_FORMAT": "files",
+}
 COMMITTER = (
     "-c",
     "user.name=Teste",
@@ -1688,13 +1692,15 @@ class UpdateTests(TempCase):
         unborn = copy_without_git(self.kit.root, self.tmp / "kit-sem-commit")
         git(unborn, "init", "--quiet")
         git(unborn, "add", "-A")
-        self.assertEqual(installer.history_state(unborn, installer.LISTING_GIT), installer.HISTORY_EMPTY)
 
         # 2) Ramo órfão num clone que já tinha commits em outro ramo.
         orphan = self.tmp / "kit-orfao"
         shutil.copytree(self.kit.root, orphan)
         git(orphan, "checkout", "--quiet", "--orphan", "ramo-vazio")
-        self.assertEqual(installer.history_state(orphan, installer.LISTING_GIT), installer.HISTORY_EMPTY)
+
+        with mock.patch.dict(os.environ, ISOLATED_GIT):
+            self.assertEqual(installer.history_state(unborn, installer.LISTING_GIT), installer.HISTORY_EMPTY)
+            self.assertEqual(installer.history_state(orphan, installer.LISTING_GIT), installer.HISTORY_EMPTY)
 
         for label, kit in (("inicial", unborn), ("orfao", orphan)):
             with self.subTest(caso=label):
@@ -1719,8 +1725,7 @@ class UpdateTests(TempCase):
         def make_broken(name, break_fn):
             broken = self.tmp / name
             shutil.copytree(self.kit.root, broken)
-            break_fn(broken)
-            return broken
+            return break_fn(broken) or broken
 
         def remove_head_object(root):
             obj = root / ".git" / "objects" / head_commit[:2] / head_commit[2:]
@@ -1748,21 +1753,54 @@ class UpdateTests(TempCase):
         def symref_outside_heads(root):
             (root / ".git" / "HEAD").write_text("ref: refs/tags/nao-existe\n", encoding="utf-8")
 
+        def chained_broken_symref(root):
+            (root / ".git" / "HEAD").write_text("ref: refs/heads/ramo-indireto\n", encoding="utf-8")
+            (root / ".git" / "refs" / "heads" / "ramo-indireto").write_text(
+                "ref: refs/heads/ramo-ausente\n", encoding="utf-8"
+            )
+
+        def deleted_branch_ref_with_history(root):
+            (root / ".git" / Path(*head_ref.split("/"))).unlink()
+
+        def deleted_packed_refs(root):
+            git(root, "pack-refs", "--all")
+            (root / ".git" / "packed-refs").unlink()
+
+        def refs_heads_became_file(root):
+            shutil.rmtree(root / ".git" / "refs" / "heads")
+            (root / ".git" / "refs" / "heads").write_text("nao e pasta\n", encoding="utf-8")
+
+        def branch_ref_became_directory(root):
+            ref_path = root / ".git" / Path(*head_ref.split("/"))
+            ref_path.unlink()
+            ref_path.mkdir()
+
+        def worktree_with_deleted_branch(root):
+            wt = self.tmp / "kit-wt-perdida"
+            git(root, "worktree", "add", "--quiet", "-b", "ramo-wt", str(wt))
+            (root / ".git" / "refs" / "heads" / "ramo-wt").unlink()
+            return wt
+
         cases = [
-            ("objeto-ausente", remove_head_object, True),
-            ("objeto-corrompido", corrupt_head_object, True),
-            ("ref-corrompida", corrupt_head_ref, True),
-            ("ref-vazia", empty_head_ref, False),
-            ("head-destacado-ausente", detached_missing_object, False),
-            ("ref-para-blob", ref_to_blob, False),
-            ("symref-fora-de-heads", symref_outside_heads, False),
+            ("objeto-ausente", remove_head_object),
+            ("objeto-corrompido", corrupt_head_object),
+            ("ref-corrompida", corrupt_head_ref),
+            ("ref-vazia", empty_head_ref),
+            ("head-destacado-ausente", detached_missing_object),
+            ("ref-para-blob", ref_to_blob),
+            ("symref-fora-de-heads", symref_outside_heads),
+            ("symref-encadeada-quebrada", chained_broken_symref),
+            ("ref-apagada-com-historico", deleted_branch_ref_with_history),
+            ("packed-refs-apagado", deleted_packed_refs),
+            ("refs-heads-arquivo", refs_heads_became_file),
+            ("ref-virou-pasta", branch_ref_became_directory),
+            ("worktree-ramo-apagado", worktree_with_deleted_branch),
         ]
-        for name, break_fn, run_end_to_end in cases:
+        for name, break_fn in cases:
             with self.subTest(caso=name):
                 broken = make_broken(f"kit-{name}", break_fn)
-                self.assertEqual(installer.history_state(broken, installer.LISTING_GIT), installer.HISTORY_FAILED)
-                if not run_end_to_end:
-                    continue
+                with mock.patch.dict(os.environ, ISOLATED_GIT):
+                    self.assertEqual(installer.history_state(broken, installer.LISTING_GIT), installer.HISTORY_FAILED)
                 code, data, files = self.update("--aplicar", "--confiar-no-registro", kit_root=broken)
                 _, out, _ = run_cli(str(self.dest), "--atualizar", "--confiar-no-registro", kit_root=broken)
                 self.assertEqual(code, installer.EXIT_PENDING)
@@ -1775,16 +1813,46 @@ class UpdateTests(TempCase):
                 self.assertEqual(self.guia(), MINI_FILES["docs/guia.md"])
                 self.assertIn("--confiar-no-registro não vale", out)
 
-        # Falha transitória/timeout ao ler HEAD^{commit} também responde "falhou", nunca "sem_commit".
+        # Falhas de execução ou códigos inesperados em qualquer etapa respondem "falhou", nunca "sem_commit".
+        unborn = copy_without_git(self.kit.root, self.tmp / "kit-falha-simulada")
+        git(unborn, "init", "--quiet")
+        git(unborn, "add", "-A")
         real_run_git = installer._run_git
 
-        def fail_on_head(root, *args, **kwargs):
-            if args == ("rev-parse", "--verify", "--quiet", "HEAD^{commit}"):
-                return None
+        for label, target_prefix, fake_result in (
+            ("timeout-em-head", ("rev-parse", "--verify", "--quiet", "HEAD^{commit}"), None),
+            (
+                "erro-128-em-head",
+                ("rev-parse", "--verify", "--quiet", "HEAD^{commit}"),
+                subprocess.CompletedProcess(["git"], 128, b"", b"fatal: erro"),
+            ),
+            ("timeout-em-symbolic-ref", ("symbolic-ref",), None),
+            ("timeout-em-show-ref", ("show-ref",), None),
+            ("timeout-em-reflog", ("reflog",), None),
+        ):
+            with self.subTest(simulado=label):
+                def fail_step(root, *args, _prefix=target_prefix, _result=fake_result, **kwargs):
+                    if args[: len(_prefix)] == _prefix:
+                        return _result
+                    return real_run_git(root, *args, **kwargs)
+
+                with mock.patch.dict(os.environ, ISOLATED_GIT), mock.patch.object(
+                    installer, "_run_git", side_effect=fail_step
+                ):
+                    self.assertEqual(installer.history_state(unborn, installer.LISTING_GIT), installer.HISTORY_FAILED)
+
+        # Compatibilidade com Git anterior ao 2.43 (sem --no-recurse nem --exists: código 129).
+        def legacy_git(root, *args, **kwargs):
+            if "--no-recurse" in args or "--exists" in args:
+                return subprocess.CompletedProcess(["git", *args], 129, b"", b"error: unknown option")
             return real_run_git(root, *args, **kwargs)
 
-        with mock.patch.object(installer, "_run_git", side_effect=fail_on_head):
-            self.assertEqual(installer.history_state(self.kit.root, installer.LISTING_GIT), installer.HISTORY_FAILED)
+        chained = make_broken("kit-legado-symref", chained_broken_symref)
+        with mock.patch.dict(os.environ, ISOLATED_GIT), mock.patch.object(
+            installer, "_run_git", side_effect=legacy_git
+        ):
+            self.assertEqual(installer.history_state(unborn, installer.LISTING_GIT), installer.HISTORY_EMPTY)
+            self.assertEqual(installer.history_state(chained, installer.LISTING_GIT), installer.HISTORY_FAILED)
 
     def test_the_option_without_update_is_a_usage_error(self):
         before = snapshot(self.dest)
