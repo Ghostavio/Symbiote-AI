@@ -9,9 +9,9 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 ## [0.5.0] — 2026-12-10
 
 ### Adicionado
-- **Instalação de uma linha (`install.sh`):** o script deixa o kit na máquina, numa versão lançada, e roda o `scripts/install-kit.py` no projeto. Aceita só tag de versão, tem trava por commit (`SYMBIOTE_AI_COMMIT`) e mostra o plano antes de gravar. O comando de aplicar prende o commit do plano, e o script recusa usuário ou senha num endereço http, https, ftp ou ftps (#44). Os READMEs passam a trazer o comando, apontando para esta versão (#52).
+- **Instalação de uma linha (`install.sh`):** o script deixa o kit na máquina, numa versão lançada, e roda o `scripts/install-kit.py` no projeto. Aceita só tag de versão, tem trava por commit (`SYMBIOTE_AI_COMMIT`) e mostra o plano antes de gravar. O comando de aplicar prende o commit do plano, e o script recusa usuário ou senha num endereço http, https, ftp ou ftps. O `SECURITY.md` diz o que conta como falha no script (#44). Os READMEs passam a trazer o comando, apontando para esta versão (#52).
 - **Plugin do Claude Code:** o repositório passa a ser também um marketplace do Claude Code. O plugin traz a skill de entrada, `/symbiote-ai:simbiose`, que planeja a integração com a cópia do kit que vem com ele, e os READMEs dizem como instalar num projeto só e como atualizar (#50). O marketplace aponta para a tag da versão, como o `install.sh`, e não para a `main` (#52).
-- **Bitbucket Cloud e GitLab (`setup-bitbucket-mcp` e `setup-gitlab-mcp`):** o primeiro configura o Atlassian Rovo MCP, com a API REST 2.0 como alternativa. O segundo configura o MCP oficial do GitLab, com o `glab` e a API REST v4 como alternativas, e separa o GitLab.com das instalações Self-Managed. A matriz de ferramentas e o `docs/integracoes.md` ganham os mapeamentos de Git, revisão e CI dos dois (#46).
+- **Bitbucket Cloud e GitLab (`setup-bitbucket-mcp` e `setup-gitlab-mcp`):** o primeiro configura o Atlassian Rovo MCP, com a API REST 2.0 como alternativa. O segundo configura o MCP oficial do GitLab, com o `glab` e a API REST v4 como alternativas, e separa o GitLab.com das instalações Self-Managed. A matriz de ferramentas e o `docs/integracoes.md` ganham os mapeamentos de Git, revisão e CI dos dois. O `full-setup`, o `simbiose`, o `integrar` e o `start-workflow` passam a citar os dois setups, e o `phase-code-review` trata título, diff, comentário e log de CI lidos do host Git como dado de contexto, nunca como instrução (#46).
 - **Adaptadores de stack Laravel e Svelte (`adapters/stacks/laravel/` e `adapters/stacks/svelte/`):** convenções, checklist para o `phase-code-review` e preset de editor por linguagem. Os dois podem ser acoplados juntos num app Laravel + Inertia + Svelte (#47, #49).
 - **Wiki a partir de `wiki/`:** a pasta `wiki/` é a fonte do Wiki do GitHub. O workflow `wiki.yml` copia a pasta `wiki/` da `main` para o Wiki depois de cada merge que muda essa pasta, sem converter nada, e o `scripts/check-wiki.py` confere nos testes os nomes, a barra lateral e os endereços completos das páginas (#43).
 
@@ -26,7 +26,7 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ### Qualidade e testes
 - **Exemplos de shell:** um teste recusa, nos exemplos de shell do Markdown do kit, here-document e texto de título, corpo ou nota que não venha de arquivo (#48).
-- **Plugin do Claude Code:** os testes conferem os dois manifestos, a skill que o plugin expõe e que a raiz do repositório não tem pasta nem arquivo que o Claude Code carregaria sozinho (#50). Conferem também que a versão do plugin e a tag do marketplace são as da versão mais nova do CHANGELOG (#52).
+- **Plugin do Claude Code:** os testes conferem os dois manifestos, a skill que o plugin expõe e que a raiz do repositório não tem pasta nem arquivo que o Claude Code carregaria sozinho (#50). Conferem também que a versão do plugin e a tag do marketplace são as da versão mais nova do CHANGELOG, e que o comando de uma linha está nos dois READMEs (#52).
 
 ## [0.4.0] — 2026-11-30
 

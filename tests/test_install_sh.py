@@ -109,8 +109,10 @@ class InstallShTextTest(unittest.TestCase):
         # Os READMEs citam o endereço desde a v0.5.0; a cada corte, a tag deles sobe com a versão padrão.
         raw = r"raw\.githubusercontent\.com/Ghostavio/Symbiote-AI/([^/\s]+)/install\.sh"
         for name in ("README.md", "README.en.md"):
-            for tag in re.findall(raw, (REPO_ROOT / name).read_text(encoding="utf-8")):
-                with self.subTest(readme=name):
+            tags = re.findall(raw, (REPO_ROOT / name).read_text(encoding="utf-8"))
+            with self.subTest(readme=name):
+                self.assertTrue(tags, "o README deve trazer o comando de uma linha do install.sh")
+                for tag in tags:
                     self.assertEqual(tag, default_version())
 
 
