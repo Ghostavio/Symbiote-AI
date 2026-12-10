@@ -40,6 +40,8 @@ KIT_OWN_FILES = (
     "CONTRIBUTING.md",
     "SECURITY.md",
     ".gitignore",
+    ".claude-plugin/marketplace.json",
+    ".claude-plugin/plugin.json",
     ".github/workflows/ci.yml",
     "adapters/README.md",
     "docs/brand/symbiote-ai.png",
