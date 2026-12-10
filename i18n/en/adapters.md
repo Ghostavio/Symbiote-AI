@@ -71,7 +71,7 @@ Each adapter lives under `adapters/<category_dir>/<id>/` (where `<category_dir>`
 - **`commands`** *(optional)*: suggested commands to populate `<LINT_CMD>`, `<TYPECHECK_CMD>`, `<TEST_CMD>`, `<E2E_CMD>`, `<BUILD_CMD>`, or `<DEV_CMD>` when not detected directly in the project (omit tools that are not guaranteed to be installed in the host).
 - **`files`** *(required)*: relative paths contained inside the adapter directory (filenames may be customized as long as they match the manifest and stay within the adapter directory):
   - `conventions` *(required)*: code, architecture, and testing conventions composed into `.claude/PROJECT_REFERENCE.md` and `AGENTS.md`.
-  - `review_checks` *(required)*: specialized checklist loaded by [`processes/phase-code-review.md`](../../processes/phase-code-review.md) (§2–§4) from the path declared in `adapter.json`.
+  - `review_checks` *(required)*: specialized checklist loaded by [`processes/phase-code-review.md`](../../processes/phase-code-review.md) (§2–§5 and §7–§8, in the sections the checklist declares) from the path declared in `adapter.json`.
   - `editor_settings` *(optional)*: JSON with language-scoped editor/formatter preferences (at the path declared in `files.editor_settings`) merged into `.cursor/settings.json` upon approval.
   - `skills` *(optional)*: list of relative subdirectories containing a `SKILL.md` with valid frontmatter (`name` and `description`). When coupled, each approved skill is installed following the kit's single-source-of-truth convention: its body becomes a canonical procedure in `processes/<name>.md`, and thin wrappers (`.agents/skills/<name>/SKILL.md`, `.claude/skills/<name>/SKILL.md`, `.cursor/rules/<name>.mdc`, `AGENTS.md`, `.github/copilot-instructions.md`) point to it.
 
