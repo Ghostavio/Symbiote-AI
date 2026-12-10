@@ -12,7 +12,7 @@ Convenções recomendadas para projetos **Laravel** acoplados ao **Symbiote-AI**
 ## HTTP, validação e autorização
 
 - **Controllers finos:** orquestrem Form Requests, policies/gates e serviços/commands; evite regras de negócio longas no controller.
-- **Validação HTTP:** em fluxos simples, `$request->validate()` no controller é idiomático; use Form Request (ou equivalente do projeto) quando a validação/autorização de entrada for reutilizada ou mais complexa.
+- **Validação HTTP:** em fluxos simples, `$request->validate()` no controller é idiomático; use Form Request (ou equivalente do projeto) quando a validação for reutilizada ou mais complexa. `$request->validate()` só valida a entrada: a autorização da ação fica no `authorize()` do Form Request, em policy, gate ou middleware, conforme o host.
 - **Policies / Gates:** proteja rotas e ações com o mecanismo de autorização já adotado; nunca confie só em ocultar UI.
 - **Rotas nomeadas:** prefira rotas nomeadas e `route()` para URLs; registre middlewares no lugar certo (grupo de rotas / bootstrap).
 - **API Resources:** em APIs JSON, prefira Eloquent API Resources (ou o serializador do host) em vez de expor models crus.
@@ -20,7 +20,7 @@ Convenções recomendadas para projetos **Laravel** acoplados ao **Symbiote-AI**
 ## Eloquent, banco e migrations
 
 - **N+1:** ao carregar relações para listagens/detalhes, use eager loading (`with`, `loadMissing`) ou a estratégia do projeto; revise loops que disparam queries.
-- **Mass assignment:** mantenha `$fillable` / `$guarded` ou os atributos equivalentes do Laravel 13 (`#[Fillable]`, `#[Hidden]`) e a seleção explícita de atributos alinhados ao host; não desative essa proteção sem necessidade. Casts não substituem mass assignment.
+- **Mass assignment:** mantenha `$fillable` / `$guarded` ou os atributos equivalentes do Laravel 13 (`#[Fillable]`, `#[Guarded]`) e a seleção explícita de atributos alinhados ao host; não desative essa proteção sem necessidade. Casts não substituem mass assignment.
 - **Casts:** usam-se para transformar valores (datas, enums, `encrypted`, etc.); para credenciais recuperáveis, prefira cast `encrypted` (ou vault do host). Marque atributos sensíveis com `$hidden` ou `#[Hidden]` na serialização.
 - **Migrations e dados:** siga a prática do host. Backfill grande funciona melhor como comando ou job reexecutável; mudança pequena e determinística de dados pode ficar na migration, avaliando lock, transação e ordem de deploy. Não edite migration já aplicada em ambiente compartilhado — crie uma nova.
 - **IDs:** siga o padrão do host (UUID, ULID, bigint). Não troque o esquema de chaves sem decisão explícita.
