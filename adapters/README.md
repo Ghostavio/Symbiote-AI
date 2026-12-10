@@ -2,7 +2,9 @@
 
 O core do **Symbiote-AI** (`processes/`, `AGENTS.md`, `GEMINI.md`, wrappers e `.cursor/settings.json`) é **neutro de stack**. Especializações por tecnologia, nuvem ou observabilidade vivem aqui como **adaptadores opcionais e composíveis**, acoplados seletivamente via `simbiose` (e seu procedimento de integração em [`processes/integrar.md`](../processes/integrar.md)).
 
-Um mesmo projeto pode combinar adaptadores ortogonais (por exemplo: `stacks/angular` + `cloud/aws` + `observability/opentelemetry`, ou `stacks/react` + `cloud/cloudflare` + `observability/opentelemetry`).
+Um mesmo projeto pode combinar adaptadores ortogonais (por exemplo: `stacks/angular` + `cloud/aws` + `observability/opentelemetry`, `stacks/react` + `cloud/cloudflare` + `observability/opentelemetry`, ou `stacks/laravel` + `stacks/svelte` em um app Inertia).
+
+Dois adaptadores da mesma categoria também podem ser acoplados juntos quando o projeto tem duas camadas. Nesse caso, preencha cada marcador de comando com o script do projeto que cobre as duas ou, se não houver, registre na referência do projeto um comando por camada.
 
 ## Estrutura de categorias
 
@@ -19,6 +21,8 @@ adapters/
 | --- | --- | --- |
 | `stack` | [`angular`](stacks/angular/conventions.md) | Convenções Angular modernas (standalone, Signals, `OnPush`, `inject()`, Vitest, Playwright), checks para `phase-code-review` e preset de editor |
 | `stack` | [`react`](stacks/react/conventions.md) | Convenções React modernas (componentes funcionais, Hooks, estado cliente/servidor, RSC, testes de componente/E2E e TypeScript quando configurado), checks para `phase-code-review` e preset de editor |
+| `stack` | [`laravel`](stacks/laravel/conventions.md) | Convenções Laravel modernas (Form Requests, Eloquent, filas, migrations, Pest/PHPUnit, Pint, acoplamento com Inertia), checks para `phase-code-review` e preset de editor |
+| `stack` | [`svelte`](stacks/svelte/conventions.md) | Convenções Svelte modernas (Svelte 5 runes, componentes, TypeScript quando configurado, Vite/SvelteKit, acoplamento opcional com Inertia), checks para `phase-code-review` e preset de editor |
 | `cloud` | [`cloudflare`](cloud/cloudflare/conventions.md) | Convenções Cloudflare Workers/Pages (bindings, segredos, KV/D1/R2/Durable Objects/Queues, cache de borda e runtime isolado) e checks para `phase-code-review` |
 | `cloud` | [`aws`](cloud/aws/conventions.md) | Convenções AWS e IaC (IAM de menor privilégio, segredos, Lambda/ECS, SQS/SNS/EventBridge, S3/DynamoDB/RDS, resiliência e custo) e checks para `phase-code-review` |
 | `observability` | [`opentelemetry`](observability/opentelemetry/conventions.md) | Convenções OpenTelemetry neutras de fornecedor (logs estruturados correlacionados, tracing W3C, métricas RED/USE sem explosão de cardinalidade, redação de PII e SLOs) e checks para `phase-code-review` |
