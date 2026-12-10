@@ -71,4 +71,4 @@ Se houver Playwright (ou outro runner) no host, registre a convenção de seleto
 
 ## Preferências de editor (opcional)
 
-O arquivo [`editor-settings.json`](editor-settings.json) traz overrides por linguagem (`[php]`, `[blade]`) para as extensões `open-southeners.laravel-pint` e `shufo.vscode-blade-formatter`. Mescle em `.cursor/settings.json` apenas mediante aprovação no plano de integração.
+O arquivo [`editor-settings.json`](editor-settings.json) traz overrides por linguagem (`[php]`, `[blade]`) para as extensões `open-southeners.laravel-pint` e `shufo.vscode-blade-formatter`. A extensão do Pint recorre a um Pint global quando o projeto não tem o binário (`laravel-pint.fallbackToGlobalBin`, ligado por padrão): em host sem Pint, não mescle a chave `[php]` ou desligue essa opção nas configurações do host. Os imports ficam com o próprio Pint (o preset `laravel` dele ordena e remove os não usados), por isso o arquivo não pede `source.organizeImports`. Mescle em `.cursor/settings.json` apenas mediante aprovação no plano de integração.
