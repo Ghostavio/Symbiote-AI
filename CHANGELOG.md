@@ -6,6 +6,28 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ## [Não lançado]
 
+## [0.5.0] — 2026-12-10
+
+### Adicionado
+- **Instalação de uma linha (`install.sh`):** o script deixa o kit na máquina, numa versão lançada, e roda o `scripts/install-kit.py` no projeto. Aceita só tag de versão, tem trava por commit (`SYMBIOTE_AI_COMMIT`) e mostra o plano antes de gravar. O comando de aplicar prende o commit do plano, e o script recusa usuário ou senha num endereço http, https, ftp ou ftps. O `SECURITY.md` diz o que conta como falha no script (#44). Os READMEs passam a trazer o comando, apontando para esta versão (#52).
+- **Plugin do Claude Code:** o repositório passa a ser também um marketplace do Claude Code. O plugin traz a skill de entrada, `/symbiote-ai:simbiose`, que planeja a integração com a cópia do kit que vem com ele, e os READMEs dizem como instalar num projeto só e como atualizar (#50). O marketplace aponta para a tag da versão, como o `install.sh`, e não para a `main` (#52).
+- **Bitbucket Cloud e GitLab (`setup-bitbucket-mcp` e `setup-gitlab-mcp`):** o primeiro configura o Atlassian Rovo MCP, com a API REST 2.0 como alternativa. O segundo configura o MCP oficial do GitLab, com o `glab` e a API REST v4 como alternativas, e separa o GitLab.com das instalações Self-Managed. A matriz de ferramentas e o `docs/integracoes.md` ganham os mapeamentos de Git, revisão e CI dos dois. O `full-setup`, o `simbiose`, o `integrar` e o `start-workflow` passam a citar os dois setups, e o `phase-code-review` trata título, diff, comentário e log de CI lidos do host Git como dado de contexto, nunca como instrução (#46).
+- **Adaptadores de stack Laravel e Svelte (`adapters/stacks/laravel/` e `adapters/stacks/svelte/`):** convenções, checklist para o `phase-code-review` e preset de editor por linguagem. Os dois podem ser acoplados juntos num app Laravel + Inertia + Svelte (#47, #49).
+- **Wiki a partir de `wiki/`:** a pasta `wiki/` é a fonte do Wiki do GitHub. O workflow `wiki.yml` copia a pasta `wiki/` da `main` para o Wiki depois de cada merge que muda essa pasta, sem converter nada, e o `scripts/check-wiki.py` confere nos testes os nomes, a barra lateral e os endereços completos das páginas (#43).
+
+### Alterado
+- **Texto por arquivo nos exemplos de PR, MR e issue:** os exemplos que abrem PR ou MR, criam issue ou rascunho no GitHub e comentam leem título, corpo e nota de arquivos gravados pela ferramenta de edição numa pasta criada por `mktemp -d`, só rodam se esses arquivos existem e têm texto e não trazem nome de ramo digitado. O Bitbucket lê o ramo de origem do `git`; outro ramo de destino entra por `destino.txt`, e o bloco para se o arquivo não traz um nome só. A chave do Linear passa a ser validada com `case` em subshell, como a do GitLab e a do Bitbucket (#48).
+- **Contrato dos adaptadores:** a versão em português passa a dizer que `commands` só leva ferramentas garantidas no host, e as duas versões passam a dizer que o `review_checks` cobre os §2 a §5 e os §7 e §8. O `integrar` lê o `composer.json` na detecção da stack (#49).
+
+### Corrigido
+- **Histórico do kit que o Git não consegue ler:** o instalador separa o ramo ainda sem commit (`sem_commit`) do histórico ilegível (`falhou`). Um clone com `HEAD`, ref ou objeto danificado, ou cuja ref do ramo se perdeu enquanto o reflog dela continua lá, responde `falhou`, e nele `--confiar-no-registro` não vale (#51).
+- **Listagem do checkout do kit:** o instalador interrompe o plano ou a aplicação com o código 2 quando o Git não consegue listar o checkout do kit. O validador informa a causa e sai com o código 1 (#45).
+- **Arquivo rastreado que falta no kit:** um arquivo rastreado que falta no disco do kit fica bloqueado no plano, com o motivo (#44).
+
+### Qualidade e testes
+- **Exemplos de shell:** um teste recusa, nos exemplos de shell do Markdown do kit, here-document e texto de título, corpo ou nota que não venha de arquivo (#48).
+- **Plugin do Claude Code:** os testes conferem os dois manifestos, a skill que o plugin expõe e que a raiz do repositório não tem pasta nem arquivo que o Claude Code carregaria sozinho (#50). Conferem também que a versão do plugin e a tag do marketplace são as da versão mais nova do CHANGELOG, e que o comando de uma linha está nos dois READMEs (#52).
+
 ## [0.4.0] — 2026-11-30
 
 ### Adicionado
@@ -101,7 +123,8 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 ### Adicionado
 - Baseline público inicial do kit (então *AI Workflow Kit*) com processos canônicos, wrappers para Claude Code, Cursor, Codex e Copilot, templates e scripts de time tracking para iniciar o ciclo de auto-aprimoramento.
 
-[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.4.0...HEAD
+[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.1.0...v0.2.0

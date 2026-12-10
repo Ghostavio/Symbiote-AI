@@ -49,7 +49,7 @@ Este guia e o [`SECURITY.md`](SECURITY.md) têm as duas versões no mesmo arquiv
 
 Os scripts ficam em `scripts/` e em `.claude/integrations/`, e os testes em `tests/`. Todo script `.sh` precisa de shebang e de permissão de execução. Se mudar um script, cubra a mudança com teste em `tests/`.
 
-O `install.sh`, na raiz, é um arquivo sensível: as pessoas o rodam direto do GitHub, com `curl | sh`. Mantenha-o pequeno, em `sh` portátil, e cubra cada mudança em `tests/test_install_sh.py`. No corte de uma versão, a versão padrão do script (`DEFAULT_VERSION`) e o comando de uma linha dos READMEs sobem junto com o CHANGELOG. Os testes conferem que a versão padrão é a mais nova do CHANGELOG e que o comando, quando aparece nos READMEs, aponta para essa mesma tag. Eles não conferem que o comando esteja lá.
+O `install.sh`, na raiz, é um arquivo sensível: as pessoas o rodam direto do GitHub, com `curl | sh`. Mantenha-o pequeno, em `sh` portátil, e cubra cada mudança em `tests/test_install_sh.py`. No corte de uma versão, a versão padrão do script (`DEFAULT_VERSION`) e o comando de uma linha dos READMEs sobem junto com o CHANGELOG. Os testes conferem que a versão padrão é a mais nova do CHANGELOG e que o comando está nos dois READMEs e aponta para essa mesma tag. No mesmo corte, o `ref` da entrada do marketplace e a `version` do plugin, os dois em `.claude-plugin/`, também sobem junto com o CHANGELOG. Os testes conferem os dois com a versão mais nova do CHANGELOG.
 
 ### Wiki
 
@@ -183,7 +183,7 @@ This guide and [`SECURITY.md`](SECURITY.md#security-policy) keep both versions i
 
 Scripts live in `scripts/` and `.claude/integrations/`, and tests in `tests/`. Every `.sh` script needs a shebang and the executable bit. If you change a script, cover the change with a test in `tests/`.
 
-`install.sh`, at the root, is a sensitive file: people run it straight from GitHub, with `curl | sh`. Keep it small, in portable `sh`, and cover every change in `tests/test_install_sh.py`. When a version is cut, the script's default version (`DEFAULT_VERSION`) and the one-line command in the READMEs go up together with the CHANGELOG. The tests check that the default version is the newest one in the CHANGELOG and that the command, when it appears in the READMEs, points to that same tag. They do not check that the command is there.
+`install.sh`, at the root, is a sensitive file: people run it straight from GitHub, with `curl | sh`. Keep it small, in portable `sh`, and cover every change in `tests/test_install_sh.py`. When a version is cut, the script's default version (`DEFAULT_VERSION`) and the one-line command in the READMEs go up together with the CHANGELOG. The tests check that the default version is the newest one in the CHANGELOG and that the command is in both READMEs and points to that same tag. At the same cut, the `ref` of the marketplace entry and the plugin's `version`, both in `.claude-plugin/`, also go up together with the CHANGELOG. The tests check both against the newest version in the CHANGELOG.
 
 ### Wiki
 

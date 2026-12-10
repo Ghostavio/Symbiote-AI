@@ -1,7 +1,8 @@
 """Conferências do plugin do Claude Code, que o kit distribui pelo próprio repositório.
 
 O marketplace e o plugin ficam em `.claude-plugin/`, e a raiz do repositório é a
-raiz do plugin. O plugin expõe só a skill de entrada, `simbiose`.
+raiz do plugin. O plugin expõe só a skill de entrada, `simbiose`. O marketplace
+entrega a tag da versão mais nova do CHANGELOG, e não a `main`.
 """
 
 import json
@@ -14,6 +15,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_ROOT = REPO_ROOT
 PLUGIN_MANIFEST = REPO_ROOT / ".claude-plugin" / "plugin.json"
 MARKETPLACE_MANIFEST = REPO_ROOT / ".claude-plugin" / "marketplace.json"
+CHANGELOG = REPO_ROOT / "CHANGELOG.md"
+OFFICIAL_REPOSITORY = "Ghostavio/Symbiote-AI"
 EXPOSED_SKILLS = {"simbiose"}
 # Lugares que o Claude Code carrega sozinho da raiz de um plugin.
 AUTOLOADED_AT_PLUGIN_ROOT = (
@@ -36,6 +39,15 @@ MARKDOWN_LINK = re.compile(r"\]\(([^()\s]+)\)")
 
 def load_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def latest_release():
+    """A versão lançada mais nova do CHANGELOG.md, achada como no test_install_sh."""
+    changelog = CHANGELOG.read_text(encoding="utf-8")
+    releases = re.findall(r"^## \[([0-9]+\.[0-9]+\.[0-9]+)\]", changelog, re.MULTILINE)
+    if not releases:
+        raise AssertionError("o CHANGELOG.md não tem versão lançada")
+    return releases[0]
 
 
 def inside_repository(path):
@@ -69,6 +81,24 @@ class ClaudePluginTests(unittest.TestCase):
         entry = marketplace["plugins"][0]
         self.assertIsInstance(entry, dict)
         self.assertEqual(entry.get("name"), plugin.get("name"))
+
+    def test_marketplace_points_to_the_tag_of_the_latest_release(self):
+        entry = load_json(MARKETPLACE_MANIFEST)["plugins"][0]
+        expected = {"source": "github", "repo": OFFICIAL_REPOSITORY, "ref": "v" + latest_release()}
+        self.assertEqual(
+            entry.get("source"),
+            expected,
+            "o marketplace deve entregar a tag da versão mais nova do CHANGELOG.md, e não a main: "
+            "no corte de uma versão, suba o ref em .claude-plugin/marketplace.json junto com o CHANGELOG",
+        )
+
+    def test_plugin_version_is_the_latest_release(self):
+        self.assertEqual(
+            load_json(PLUGIN_MANIFEST).get("version"),
+            latest_release(),
+            "a versão do plugin deve ser a mais nova do CHANGELOG.md: "
+            "no corte de uma versão, suba a version em .claude-plugin/plugin.json junto com o CHANGELOG",
+        )
 
     def test_skills_are_existing_skill_folders_inside_the_repository(self):
         skills = load_json(PLUGIN_MANIFEST).get("skills")
