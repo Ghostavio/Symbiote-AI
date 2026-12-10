@@ -827,6 +827,93 @@ def _has_git_folder(kit_root: Path) -> bool:
     return os.path.lexists(kit_root / ".git")
 
 
+def _git_path(kit_root: Path, rel: str) -> Path | None:
+    """Resolve um caminho interno do repositório via git rev-parse --git-path."""
+    result = _run_git(kit_root, "rev-parse", "--git-path", rel)
+    if result is None or result.returncode != 0:
+        return None
+    try:
+        raw = result.stdout.rstrip(b"\r\n").decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    if not raw or "\n" in raw or "\r" in raw:
+        return None
+    return kit_root / raw
+
+
+def _direct_head_ref(kit_root: Path) -> str | None:
+    """Devolve o alvo direto de HEAD sem seguir symrefs encadeadas, ou None se não for ramo."""
+    result = _run_git(kit_root, "symbolic-ref", "--no-recurse", "--quiet", "--", "HEAD")
+    if result is None:
+        return None
+    if result.returncode == 0:
+        try:
+            ref = result.stdout.rstrip(b"\r\n").decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+    elif result.returncode == 129:
+        # Git anterior ao 2.41 sem --no-recurse (formato files): lê o alvo direto do arquivo HEAD.
+        head_path = _git_path(kit_root, "HEAD")
+        if head_path is None:
+            return None
+        try:
+            content = head_path.read_bytes().rstrip(b"\r\n").decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            return None
+        if not content.startswith("ref: "):
+            return None
+        ref = content[5:].strip()
+    else:
+        return None
+    if not ref.startswith("refs/heads/") or len(ref) == len("refs/heads/") or "\n" in ref or "\r" in ref:
+        return None
+    return ref
+
+
+def _ref_is_absent(kit_root: Path, ref: str) -> bool:
+    """Confirma que a referência não existe, distinguindo ausência de erro ou ref quebrada.
+
+    git show-ref --exists (Git 2.43+) devolve 2 quando a ref não existe, 0 quando existe
+    e 1 num erro ou ref ilegível; um nome inválido também dá 2, e quem chama o recusa
+    no reflog exists (128). Num Git mais antigo (129), --verify --quiet dá 1 tanto na
+    ref ausente quanto na ilegível, e o lstat do caminho solto separa as duas.
+    """
+    exists = _run_git(kit_root, "show-ref", "--exists", "--", ref)
+    if exists is None:
+        return False
+    if exists.returncode == 2:
+        return True
+    if exists.returncode != 129:
+        return False
+    verify = _run_git(kit_root, "show-ref", "--verify", "--quiet", "--", ref)
+    if verify is None or verify.returncode != 1:
+        return False
+    ref_path = _git_path(kit_root, ref)
+    if ref_path is None:
+        return False
+    try:
+        os.lstat(ref_path)
+        return False
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+
+
+def _is_unborn_head(kit_root: Path) -> bool:
+    """Diz se HEAD aponta direto para um ramo ainda sem commit, sem ref quebrada nem reflog."""
+    ref = _direct_head_ref(kit_root)
+    if ref is None:
+        return False
+    if not _ref_is_absent(kit_root, ref):
+        return False
+    # Um ramo que já teve commit mantém reflog mesmo se o arquivo da ref foi apagado,
+    # a menos que o reflog também tenha sumido ou nunca tenha sido gravado
+    # (core.logAllRefUpdates=false): aí a ref perdida parece um ramo sem commit.
+    reflog = _run_git(kit_root, "reflog", "exists", "--", ref)
+    return reflog is not None and reflog.returncode == 1
+
+
 def history_state(kit_root: Path, listing: str) -> str:
     """Diz se o histórico do git do kit está inteiro e pode provar uma versão publicada.
 
@@ -845,9 +932,15 @@ def history_state(kit_root: Path, listing: str) -> str:
     promisors = _git_text(kit_root, "config", "--get-regexp", r"^remote\..*\.promisor$")
     if promisors and any(line.split()[-1].lower() == "true" for line in promisors.splitlines() if line.split()):
         return HISTORY_PARTIAL
-    if _git_text(kit_root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}") is None:
+    head = _run_git(kit_root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    if head is None:
+        return HISTORY_FAILED
+    if head.returncode == 0:
+        commit = head.stdout.decode("utf-8", errors="replace").strip()
+        return HISTORY_OK if COMMIT_RE.fullmatch(commit) else HISTORY_FAILED
+    if head.returncode == 1 and _is_unborn_head(kit_root):
         return HISTORY_EMPTY
-    return HISTORY_OK
+    return HISTORY_FAILED
 
 
 def kit_relation(kit_root: Path, history: str, recorded: str | None, current: str | None) -> str:
