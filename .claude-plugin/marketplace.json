@@ -6,7 +6,11 @@
   "plugins": [
     {
       "name": "symbiote-ai",
-      "source": "./",
+      "source": {
+        "source": "github",
+        "repo": "Ghostavio/Symbiote-AI",
+        "ref": "v0.5.0"
+      },
       "description": "Skill de entrada do Symbiote-AI, que planeja e conduz a integração do kit a um projeto."
     }
   ],
