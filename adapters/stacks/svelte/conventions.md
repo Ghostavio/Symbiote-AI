@@ -44,7 +44,7 @@ Muitos apps **Laravel + Inertia + Svelte** acoplam este adaptador junto com `sta
 ## SvelteKit (quando aplicável)
 
 - Respeite `load` functions, `+page`/`+layout` e fronteiras server/client do Kit.
-- Dados sensíveis ficam só no server. Secrets expostos ao cliente: `VITE_*` (Vite e Inertia), `PUBLIC_*` (SvelteKit 2 via `$env/.../public`) ou variável com `public: true` em `src/env.ts` (SvelteKit 3 via `$app/env/public`).
+- Dados sensíveis ficam só no server. Tudo que é `VITE_*` (Vite e Inertia), `PUBLIC_*` (SvelteKit 2 via `$env/.../public`) ou declarado com `public: true` em `src/env.ts` (SvelteKit 3 via `$app/env/public`) vai para o cliente: nunca ponha secret aí.
 - Evite estado em variável de módulo no server (fica compartilhado entre requisições).
 
 ## Testes e comandos

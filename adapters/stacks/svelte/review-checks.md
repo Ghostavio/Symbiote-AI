@@ -23,7 +23,7 @@ Checklist especializado para carregar em [`processes/phase-code-review.md`](../.
 ## §4 Bug Detection (Svelte)
 
 - [ ] **Vazamentos:** listeners, timers ou subscriptions em efeitos sem cleanup.
-- [ ] **Reatividade:** mutação de `$state.raw` (exige reatribuição), de instância de classe sem campos `$state` ou de valor desestruturado; mutação de prop sem `$bindable`; no legado, `push`/`splice` sem reatribuição. (Objeto/array em `$state` é rastreador em profundidade — não acusar mutação aninhada só por isso.)
+- [ ] **Reatividade:** mutação de `$state.raw` (exige reatribuição), de instância de classe sem campos `$state` ou de valor desestruturado; mutação de prop sem `$bindable`; no legado, `push`/`splice` sem reatribuição. (Objeto/array em `$state` é rastreado em profundidade — não acusar mutação aninhada só por isso.)
 - [ ] **Listas:** reordenação/filtro quebrando estado de input por chave inadequada.
 - [ ] **Segurança:** XSS via `{@html}` sem sanitização; URLs dinâmicas em `href`/`src` sem validação de protocolo; secrets em env público (`VITE_*`, `PUBLIC_*` ou `public: true` em `src/env.ts`).
 - [ ] **SvelteKit:** estado em variável de módulo no server compartilhado entre requisições.

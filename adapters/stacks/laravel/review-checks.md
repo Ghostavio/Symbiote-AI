@@ -5,7 +5,7 @@ Checklist especializado para carregar em [`processes/phase-code-review.md`](../.
 ## §2 Code Quality & Patterns (Laravel)
 
 - [ ] Tipagem explícita em APIs públicas PHP; sem `mixed`/tipos ausentes injustificados nem `@phpstan-ignore` sem justificativa quando o host usa análise estática.
-- [ ] Controllers finos; validação de entrada no Form Request ou em `$request->validate()` simples, alinhado ao host — sem `create()`/`update()` a partir de `$request->all()` sem validação.
+- [ ] Controllers finos; validação de entrada no Form Request ou em `$request->validate()` simples, alinhado ao host; `create()`/`update()` recebem os dados validados (`$request->validated()` ou o retorno de `validate()`), não `$request->all()` — mesmo validada, a requisição pode trazer campos que não passaram pela validação.
 - [ ] Autorização da ação explícita: `authorize()` do Form Request, policy, gate ou middleware do host. `$request->validate()` não autoriza; validação inline exige autorização por um desses meios.
 - [ ] Estilo alinhado ao formatador do host (Pint ou outro) sem desabilitar regras sem justificativa.
 - [ ] Sem `dd`, `dump`, `ray` ou `var_dump` deixados em código de produção.
