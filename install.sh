@@ -42,8 +42,10 @@ DEFAULT_VERSION="v0.5.0"
 DEFAULT_REPO="https://github.com/Ghostavio/Symbiote-AI.git"
 
 info() { printf 'symbiote-ai: %s\n' "$1" >&2; }
+# Um segundo texto, quando não vazio, sai numa linha própria depois do erro.
 recusa() {
   printf 'symbiote-ai: erro: %s\n' "$1" >&2
+  [ -z "${2:-}" ] || info "$2"
   exit 2
 }
 # Põe o texto entre aspas simples para o shell: cada ' vira '\''. O x no fim
@@ -100,10 +102,25 @@ instalar() {
   mostra=$(printf '%s\n' "$repo" | LC_ALL=C sed 's|//[^/]*@|//|')
   kit=$base/kit
 
+  # Antes do unset abaixo, os nomes das variáveis de configuração do git que
+  # vieram com valor, nunca os valores. Se o clone ou a busca falha, a mensagem
+  # diz que essa configuração não vale aqui e que ela vai na global do git. O
+  # GIT_CONFIG sozinho só vale para o git config, não para o clone nem para a
+  # busca, e fica fora da mensagem.
+  postas=
+  [ -z "${GIT_CONFIG_COUNT:-}" ] || postas=GIT_CONFIG_COUNT
+  [ -z "${GIT_CONFIG_PARAMETERS:-}" ] || postas="${postas:+$postas e }GIT_CONFIG_PARAMETERS"
+  sem_config=
+  [ -z "$postas" ] || sem_config="o script não usa a configuração do git passada por $postas. Ponha essa configuração na global do git, com git config --global."
+
   # O git não sai da pasta do kit: nada de variável que aponte para outro
-  # repositório, nem de busca por um .git acima da pasta base. O limite da
-  # busca é uma lista separada por dois-pontos, que partiria uma base com eles.
-  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
+  # repositório ou para objetos, histórico ou configuração de fora do clone, a
+  # mesma lista que o instalador tira, nem de busca por um .git acima da pasta
+  # base. O limite da busca é uma lista separada por dois-pontos, que partiria
+  # uma base com eles.
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
+    GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_GRAFT_FILE GIT_SHALLOW_FILE \
+    GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
   case $base in *:*) recusa "a pasta base $base tem dois-pontos. Escolha outra com SYMBIOTE_AI_HOME." ;; esac
   GIT_CEILING_DIRECTORIES=$base
   export GIT_CEILING_DIRECTORIES
@@ -112,19 +129,21 @@ instalar() {
     recusa "$kit é um link simbólico. Use uma pasta de verdade ou escolha outra com SYMBIOTE_AI_HOME."
   elif [ ! -e "$kit" ]; then
     info "clonando $mostra em $kit"
-    git clone --quiet --origin origin -- "$repo" "$kit" || recusa "não foi possível clonar $mostra."
+    git clone --quiet --origin origin -- "$repo" "$kit" || recusa "não foi possível clonar $mostra." "$sem_config"
   else
     { [ -d "$kit/.git" ] && [ ! -L "$kit/.git" ]; } ||
       recusa "$kit existe e não é um clone do kit. Mova a pasta ou escolha outra com SYMBIOTE_AI_HOME."
-    [ "$(git -C "$kit" config --get remote.origin.url)" = "$repo" ] ||
+    [ "$(git -C "$kit" config --local --get remote.origin.url)" = "$repo" ] ||
       recusa "a origin do clone em $kit não é $mostra. Confira SYMBIOTE_AI_REPO ou escolha outra pasta com SYMBIOTE_AI_HOME."
     # Todo arquivo novo conta, qualquer que seja o status.showUntrackedFiles de quem roda.
     estado=$(git -C "$kit" status --porcelain --untracked-files=all) || recusa "o git não conseguiu ler o clone em $kit."
     [ -z "$estado" ] ||
       recusa "o clone em $kit tem mudança local. Guarde ou desfaça a mudança, ou apague a pasta do kit, e rode de novo; o script não mexe nela."
     info "buscando as versões em $mostra"
-    # Sem --quiet: se o git recusar, como numa tag que mudou no repositório, ele diz a causa.
-    git -C "$kit" fetch --tags origin || recusa "não foi possível buscar as versões em $mostra. A causa está na mensagem do git, acima."
+    # A busca usa o endereço que a conferência da origin acabou de aceitar e traz
+    # os ramos e as tags. Sem --quiet: se o git recusar, ele diz a causa.
+    git -C "$kit" fetch -- "$repo" '+refs/heads/*:refs/remotes/origin/*' 'refs/tags/*:refs/tags/*' ||
+      recusa "não foi possível buscar as versões em $mostra. A causa está na mensagem do git, acima." "$sem_config"
   fi
 
   commit=$(git -C "$kit" rev-parse --verify --quiet "refs/tags/$versao^{commit}") ||
@@ -145,8 +164,10 @@ instalar() {
   # ele aplica esta, ou para com a causa dita pelo git. Ele roda no shell de
   # quem cola, sem o unset acima: o --git-dir e o --work-tree valem acima do
   # GIT_DIR e do GIT_WORK_TREE, sem busca por um .git, e o env -u tira as outras
-  # três. O --aplicar vai logo depois do instalador, antes de um -- da pessoa.
+  # da lista. O --aplicar vai logo depois do instalador, antes de um -- da pessoa.
   comando="cd -- $(aspas "$PWD") && env -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY"
+  comando="$comando -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_GRAFT_FILE -u GIT_SHALLOW_FILE"
+  comando="$comando -u GIT_CONFIG -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT"
   comando="$comando git --git-dir=$(aspas "$kit/.git") --work-tree=$(aspas "$kit")"
   comando="$comando checkout --quiet --detach $(aspas "$commit") && python3 -I -B -- $(aspas "$instalador") --aplicar"
   dica=sim pedido="para aplicar o plano, rode:"

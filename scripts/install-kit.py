@@ -210,9 +210,26 @@ SKIPPED_FILE_NAMES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})
 WALK_SKIPPED_DIR_NAMES = frozenset({"node_modules"})
 WALK_SECRET_NAMES = frozenset({".dev.vars", ".envrc"})
 WALK_SECRET_PATTERNS = ("*.pem", "credentials*.json")
-# Num gancho do git, estas variáveis apontariam o git para outro repositório.
+# Estas variáveis fazem o git ler objetos, histórico, índice, árvore de trabalho ou
+# configuração de fora do clone do kit. Num gancho do git, as primeiras apontariam
+# o git para outro repositório. Saem também o GIT_ALTERNATE_OBJECT_DIRECTORIES, os
+# arquivos de enxertos e de clone raso e a configuração passada por variável de
+# ambiente, que vale acima do .git/config do clone. É a lista do git rev-parse
+# --local-env-vars, sem as que não mudam o que o instalador lê.
 GIT_REDIRECT_VARS = frozenset(
-    {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"}
+    {
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_GRAFT_FILE",
+        "GIT_SHALLOW_FILE",
+        "GIT_CONFIG",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_CONFIG_COUNT",
+    }
 )
 # O git roda no clone do kit só para ler. Estas configurações valem só para a
 # chamada e deixam a saída no formato que o script lê, qualquer que seja a
@@ -927,9 +944,10 @@ def history_state(kit_root: Path, listing: str) -> str:
         return HISTORY_SHALLOW
     if shallow != "false":
         return HISTORY_FAILED
-    if _git_text(kit_root, "config", "--get", "extensions.partialClone"):
+    # Só a configuração do clone do kit diz se ele é parcial.
+    if _git_text(kit_root, "config", "--local", "--get", "extensions.partialClone"):
         return HISTORY_PARTIAL
-    promisors = _git_text(kit_root, "config", "--get-regexp", r"^remote\..*\.promisor$")
+    promisors = _git_text(kit_root, "config", "--local", "--get-regexp", r"^remote\..*\.promisor$")
     if promisors and any(line.split()[-1].lower() == "true" for line in promisors.splitlines() if line.split()):
         return HISTORY_PARTIAL
     head = _run_git(kit_root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
