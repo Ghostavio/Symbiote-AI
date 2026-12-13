@@ -1,6 +1,7 @@
 """A política de automação: o template em pt-BR e o modelo em inglês andam juntos."""
 
 import importlib.util
+import json
 from pathlib import Path
 import re
 import shutil
@@ -747,6 +748,15 @@ class PolicyLinkTests(unittest.TestCase):
                     continue
                 with self.subTest(arquivo=path.relative_to(REPO_ROOT).as_posix(), link=f"{link_path}#{anchor}"):
                     self.assertIn(anchor, heading_anchors(target))
+
+
+class ClaudeAllowListTests(unittest.TestCase):
+    """O .claude/settings.json vai para os projetos: o que ele libera roda sem pedir confirmação."""
+
+    def test_the_allow_list_is_only_git_status(self):
+        # O arquivo inteiro: nenhuma outra chave vai junto para os projetos.
+        settings = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(settings, {"permissions": {"allow": ["Bash(git status)"]}})
 
 
 if __name__ == "__main__":
