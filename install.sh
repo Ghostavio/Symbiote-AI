@@ -133,7 +133,7 @@ instalar() {
   else
     { [ -d "$kit/.git" ] && [ ! -L "$kit/.git" ]; } ||
       recusa "$kit existe e não é um clone do kit. Mova a pasta ou escolha outra com SYMBIOTE_AI_HOME."
-    [ "$(git -C "$kit" config --local --get remote.origin.url)" = "$repo" ] ||
+    [ "$(git -C "$kit" config --local --includes --get remote.origin.url)" = "$repo" ] ||
       recusa "a origin do clone em $kit não é $mostra. Confira SYMBIOTE_AI_REPO ou escolha outra pasta com SYMBIOTE_AI_HOME."
     # Todo arquivo novo conta, qualquer que seja o status.showUntrackedFiles de quem roda.
     estado=$(git -C "$kit" status --porcelain --untracked-files=all) || recusa "o git não conseguiu ler o clone em $kit."

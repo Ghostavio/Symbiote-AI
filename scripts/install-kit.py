@@ -944,10 +944,10 @@ def history_state(kit_root: Path, listing: str) -> str:
         return HISTORY_SHALLOW
     if shallow != "false":
         return HISTORY_FAILED
-    # Só a configuração do clone do kit diz se ele é parcial.
-    if _git_text(kit_root, "config", "--local", "--get", "extensions.partialClone"):
+    # Só a configuração do clone do kit, com os arquivos que ela inclui, diz se ele é parcial.
+    if _git_text(kit_root, "config", "--local", "--includes", "--get", "extensions.partialClone"):
         return HISTORY_PARTIAL
-    promisors = _git_text(kit_root, "config", "--local", "--get-regexp", r"^remote\..*\.promisor$")
+    promisors = _git_text(kit_root, "config", "--local", "--includes", "--get-regexp", r"^remote\..*\.promisor$")
     if promisors and any(line.split()[-1].lower() == "true" for line in promisors.splitlines() if line.split()):
         return HISTORY_PARTIAL
     head = _run_git(kit_root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")

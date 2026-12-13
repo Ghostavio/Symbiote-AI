@@ -2552,6 +2552,23 @@ class UpdateWithoutHistoryTests(TempCase):
         with mock.patch.dict(os.environ, {**ISOLATED_GIT, "GIT_CONFIG": str(config)}):
             self.assertEqual(installer.history_state(clone, installer.LISTING_GIT), installer.HISTORY_PARTIAL)
 
+    def test_a_partial_mark_in_a_file_included_by_the_clone_config_counts(self):
+        # Um arquivo incluído pela configuração do clone faz parte dela: a marca de clone parcial nele conta.
+        contents = {
+            "extensions.partialClone": b"[extensions]\n\tpartialClone = origin\n",
+            "remote.origin.promisor": b'[remote "origin"]\n\tpromisor = true\n',
+        }
+        for key, content in contents.items():
+            with self.subTest(config=key):
+                clone = self.tmp / f"clone-com-include-{key}"
+                subprocess.run(
+                    [GIT, "clone", "-q", self.kit.root.as_uri(), str(clone)], check=True, capture_output=True, env=git_env()
+                )
+                write(clone / ".git", "parcial.config", content)
+                git(clone, "config", "include.path", "parcial.config")
+                with mock.patch.dict(os.environ, ISOLATED_GIT):
+                    self.assertEqual(installer.history_state(clone, installer.LISTING_GIT), installer.HISTORY_PARTIAL)
+
 
 class KitAgainstRecordTests(TempCase):
     """O kit que atualiza diante do commit do kit que gravou o registro.

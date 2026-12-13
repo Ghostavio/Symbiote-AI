@@ -428,6 +428,18 @@ class InstallShRunTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit1)
 
+    def test_the_origin_check_reads_the_files_included_by_the_clone_config(self):
+        # Um arquivo incluído pelo .git/config do clone faz parte da configuração do clone: com a seção
+        # remote.origin movida para ele, a segunda execução confere a origin e troca de versão.
+        self.assertEqual(self.run_sh(str(self.project)).returncode, 0)
+        git(self.kit, "config", "--remove-section", "remote.origin")
+        origin = f'[remote "origin"]\n\turl = {self.repo}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n'
+        (self.kit / ".git" / "origin.config").write_text(origin, encoding="utf-8")
+        git(self.kit, "config", "include.path", "origin.config")
+        result = self.run_sh(str(self.project), version="v9.9.10")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit2)
+
     def test_the_fetch_uses_the_address_that_the_origin_check_accepted(self):
         # A busca vai ao endereço do SYMBIOTE_AI_REPO, o mesmo da conferência, e não aos outros endereços
         # da origin: um segundo endereço, na configuração global ou na do clone, não traz a tag a mais.
