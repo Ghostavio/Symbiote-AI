@@ -98,18 +98,20 @@ printf 'X-Api-Key: %s\n' "$CLOCKIFY_API_TOKEN" | curl -s -H @- \
 
 ### 3. Usar
 
-Use o wrapper `sync.sh` (nesta pasta) — registra no **7pace E no Clockify** de uma vez, com os mesmos argumentos do `sync-7pace.sh`:
+Use o wrapper `sync.sh` (nesta pasta) — registra no **7pace E no Clockify** de uma vez, com os mesmos argumentos do `sync-7pace.sh`.
+
+A descrição entra por arquivo, nunca no texto do comando. Crie uma pasta temporária fora do repositório com `mktemp -d`, que mostra o caminho (`<pasta>` abaixo), e grave nela a descrição em `descricao.txt`, numa linha só, com a ferramenta de edição de arquivos (não pelo shell). O comando só roda se o arquivo existe e tem texto. O passo a passo, com a limpeza do arquivo e da pasta no fim, está no Passo 2 do [`timesync`](../../../processes/timesync.md).
 
 ```bash
-./.claude/integrations/timetracking/sync.sh \
-  --description "FASE 1: Camada de domínio" \
+grep -q '[^[:space:]]' "<pasta>/descricao.txt" && ./.claude/integrations/timetracking/sync.sh \
+  --description "$(cat "<pasta>/descricao.txt")" \
   --start "2026-01-14T14:00:00-03:00" \
   --end "2026-01-14T16:00:00-03:00" \
   --work-item-id 1234
 
 # Dry run (não envia nada)
-./.claude/integrations/timetracking/sync.sh \
-  --description "Teste" \
+grep -q '[^[:space:]]' "<pasta>/descricao.txt" && ./.claude/integrations/timetracking/sync.sh \
+  --description "$(cat "<pasta>/descricao.txt")" \
   --start "2026-01-15T09:00:00-03:00" \
   --end "2026-01-15T10:00:00-03:00" \
   --work-item-id 1234 \
@@ -120,7 +122,7 @@ Se você só registra no 7pace (sem Clockify), use `scripts/sync-7pace.sh` diret
 
 ### Retomar após falha parcial
 
-Reutilize os argumentos da sessão original e acrescente `--provider clockify` ou `--provider 7pace` para enviar somente ao provedor pendente. O wrapper mantém o prefixo do work item no Clockify e a exceção para `Daily`. Você pode combinar com `--dry-run` para conferir o payload antes do envio.
+Se o `descricao.txt` já tem a descrição de outra sessão, grave nele de novo, com a ferramenta de edição de arquivos, a descrição da sessão original. Depois, reutilize os outros argumentos da sessão original e acrescente `--provider clockify` ou `--provider 7pace` para enviar somente ao provedor pendente. O wrapper mantém o prefixo do work item no Clockify e a exceção para `Daily`. Você pode combinar com `--dry-run` para conferir o payload antes do envio.
 
 Se houve timeout, falha de rede ou resposta inconclusiva, confira no provedor se a entrada existe antes de retomar. Sem a opção `--provider`, o wrapper continua executando 7pace primeiro e só chama Clockify se o 7pace tiver sucesso. Uma retomada explícita para Clockify retorna erro se o token ou o workspace estiver ausente.
 

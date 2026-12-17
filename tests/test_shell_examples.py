@@ -51,11 +51,25 @@ SUBCOMMAND_TEXT_OPTIONS = {
     "glab issue update": ("-t", "-d"),
     "glab issue note": ("-m",),
 }
+# Outros comandos dos exemplos que recebem texto livre: a consulta WIQL do Azure CLI, a descrição dos
+# scripts de registro de horas e o começo do título da task no --secao da checagem de escopo.
+# A chave é o nome do script, ou o comando do az.
+OTHER_CLI_RE = re.compile(r"\baz\s+boards\s+query\b|(?<![\w.-])(?:sync-7pace\.sh|sync-clockify\.sh|sync\.sh|check-scope\.py)\b")
+OTHER_TEXT_OPTIONS = {
+    "az boards query": ("--wiql",),
+    "sync-7pace.sh": ("--description",),
+    "sync-clockify.sh": ("--description",),
+    "sync.sh": ("--description",),
+    "check-scope.py": ("--secao",),
+}
+# O --secao com um marcador entre aspas duplas conta também num trecho sem o nome do script.
+SECTION_MARKER_RE = re.compile(r'(?:^|\s)--secao(?:\s+|=)"<')
 FILE_VALUE = r'"\$\(cat "<[^"\n]+"\)"'
 STDIN_FILE_OPTION_RE = re.compile(r"(?:^|\s)(?:--body-file|-F|--description-file)(?:\s+|=)-(?=\s|$)")
 # Arquivo lido pelo comando: "<pasta>/titulo.txt" em "$(cat "...")" ou em --body-file "...".
 FILE_READ_RE = re.compile(r'"(<[^"\n>]+>/[^"\n]+)"')
 GUARDED_COMMANDS = {"gh pr create", "gh issue create", "gh issue comment", "gh project item-create", "glab mr create", "glab mr note"}
+GUARDED_COMMANDS |= set(OTHER_TEXT_OPTIONS)
 PASTA_FILE_RE = re.compile(r"<pasta>/([A-Za-z0-9_.-]+)")
 CLEANUP_RE = re.compile(r'rm -f((?: "<pasta>/[A-Za-z0-9_.-]+")+) && rmdir "<pasta>"')
 CLEANUP_DOCS = {
@@ -64,6 +78,8 @@ CLEANUP_DOCS = {
     "processes/setup-github-projects.md",
     "processes/setup-gitlab-mcp.md",
     "processes/setup-bitbucket-mcp.md",
+    "processes/phase-code-review.md",
+    "processes/timesync.md",
 }
 TOKEN_CHECKS = {
     "processes/setup-linear.md": ("LINEAR_API_KEY",),
@@ -105,11 +121,14 @@ def fenced_blocks(text: str, lang: str) -> list[str]:
 
 
 def cli_commands(snippet: str) -> list[tuple[str, str, str]]:
-    """Cada chamada de gh ou glab: o subcomando, o que vem antes na linha e o comando até o fim da linha."""
+    """Cada chamada de gh, glab ou dos outros comandos: a chave, o que vem antes na linha e o comando até o fim da linha."""
     found = []
     for line in snippet.replace("\\\n", " ").splitlines():
         for match in CLI_RE.finditer(line):
             key = " ".join(match.group(1, 2, 3))
+            found.append((key, line[: match.start()], line[match.start() :]))
+        for match in OTHER_CLI_RE.finditer(line):
+            key = " ".join(match.group(0).split())
             found.append((key, line[: match.start()], line[match.start() :]))
     return found
 
@@ -118,7 +137,8 @@ def unsafe_commands(snippet: str) -> list[str]:
     """Comandos que passam texto livre fora de arquivo."""
     found = []
     for key, _, command in cli_commands(snippet):
-        options = "|".join(re.escape(opt) for opt in LONG_TEXT_OPTIONS + SUBCOMMAND_TEXT_OPTIONS.get(key, ()))
+        extra = SUBCOMMAND_TEXT_OPTIONS.get(key, ()) + OTHER_TEXT_OPTIONS.get(key, ())
+        options = "|".join(re.escape(opt) for opt in LONG_TEXT_OPTIONS + extra)
         unsafe = re.search(rf"(?:^|\s)(?:{options})(?:\s+|=)(?!{FILE_VALUE})", command)
         if unsafe or STDIN_FILE_OPTION_RE.search(command):
             found.append(command.strip())
@@ -176,6 +196,35 @@ class ShellExamplesTests(unittest.TestCase):
         self.assertNotEqual(unsafe_commands('gh release create v1 --notes "texto"'), [])
         self.assertNotEqual(unsafe_commands('gh issue close 1 --comment "texto"'), [])
         self.assertEqual(unsafe_commands('gh pr review 1 --comment --body-file "<pasta>/nota.md"'), [])
+
+    def test_the_wiql_query_and_the_time_entry_description_count_too(self):
+        self.assertNotEqual(unsafe_commands('az boards query --wiql "SELECT [System.Id] FROM WorkItems"'), [])
+        self.assertNotEqual(unsafe_commands('scripts/sync-7pace.sh --description "texto" --start x'), [])
+        self.assertNotEqual(unsafe_commands('.claude/integrations/timetracking/sync-clockify.sh --description "texto"'), [])
+        self.assertNotEqual(unsafe_commands('./.claude/integrations/timetracking/sync.sh \\\n  --description "texto"'), [])
+        self.assertNotEqual(unsafe_commands('>   ./scripts/sync-7pace.sh \\\n>   --description "texto" \\\n>   --dry-run'), [])
+        self.assertEqual(unsafe_commands('az boards query --wiql "$(cat "<pasta>/consulta.wiql")"'), [])
+        self.assertEqual(unsafe_commands('scripts/sync-7pace.sh --description "$(cat "<pasta>/descricao.txt")" --start x'), [])
+        self.assertEqual(unsafe_commands('scripts/sync-<ferramenta>.sh --description "texto"'), [])
+        self.assertEqual(unsafe_commands("az boards work-item show --id 1"), [])
+
+    def test_the_scope_check_section_reads_the_text_from_a_file(self):
+        self.assertIsNotNone(SECTION_MARKER_RE.search('--secao "<começo do título da task>"'))
+        self.assertIsNotNone(SECTION_MARKER_RE.search('check-scope.py plano.md --secao="<título>"'))
+        # A sintaxe da opção, com o marcador fora de aspas, não é um comando pronto para rodar.
+        self.assertIsNone(SECTION_MARKER_RE.search("--secao <título>"))
+        self.assertIsNone(SECTION_MARKER_RE.search('--secao "$(cat "<pasta>/secao-1.txt")"'))
+        self.assertNotEqual(unsafe_commands('python3 scripts/check-scope.py plano.md --base main --secao "Task 3"'), [])
+        self.assertEqual(unsafe_commands('python3 scripts/check-scope.py plano.md --secao "$(cat "<pasta>/secao-1.txt")"'), [])
+        found = [
+            f"{rel}: {snippet.strip()}"
+            for rel, text in self.markdown
+            for snippet in shell_snippets(text)
+            if SECTION_MARKER_RE.search(snippet.replace("\\\n", " "))
+        ]
+        self.assertEqual(found, [], 'começo do título no texto do comando; use --secao "$(cat "<pasta>/secao-1.txt")"')
+        text = (REPO_ROOT / "processes" / "phase-code-review.md").read_text(encoding="utf-8")
+        self.assertIn('--secao "$(cat "<pasta>/secao-1.txt")"', text)
 
     def test_commands_run_only_when_their_files_have_text(self):
         found, checked = [], set()

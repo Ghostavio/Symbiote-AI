@@ -31,7 +31,22 @@ Antes de iniciar a revisão, reúna:
    python3 scripts/check-scope.py <story ou plano> --base <base da fase>
    ```
 
-   Acrescente `--nao-commitados` quando a entrega ainda não foi commitada. Quando o arquivo é o plano, com as tasks de todas as fases, acrescente `--secao "<começo do título da task>"`, uma vez por task da fase, com um começo que só o título dessa task tenha. Sem essa opção, a checagem junta as listas de todas as tasks: não acusa um arquivo de outra fase e mostra os itens das fases seguintes como não tocados.
+   Acrescente `--nao-commitados` quando a entrega ainda não foi commitada. Quando o arquivo é o plano, com as tasks de todas as fases, acrescente `--secao`, uma vez por task da fase, com um começo que só o título dessa task tenha. Sem essa opção, a checagem junta as listas de todas as tasks: não acusa um arquivo de outra fase e mostra os itens das fases seguintes como não tocados. O começo do título entra por arquivo, nunca no texto do comando:
+
+   1. Crie uma pasta temporária fora do repositório. O comando mostra o caminho, que substitui `<pasta>` nos passos seguintes:
+      ```bash
+      mktemp -d
+      ```
+      Se a ferramenta de edição não consegue gravar na pasta que o `mktemp -d` criou, pare e peça à pessoa para liberar a gravação nessa pasta. Nunca grave o texto pelo shell.
+   2. Com a ferramenta de edição de arquivos (não pelo shell), grave na pasta o começo do título de cada task, numa linha só e num arquivo por task: `secao-1.txt`, `secao-2.txt` e assim por diante.
+   3. Rode a checagem com um `--secao` por arquivo. O comando só roda se os arquivos existem e têm texto. Para duas tasks:
+      ```bash
+      grep -q '[^[:space:]]' "<pasta>/secao-1.txt" && grep -q '[^[:space:]]' "<pasta>/secao-2.txt" && python3 scripts/check-scope.py <story ou plano> --base <base da fase> --secao "$(cat "<pasta>/secao-1.txt")" --secao "$(cat "<pasta>/secao-2.txt")"
+      ```
+   4. Guarde a saída. Depois, mesmo se a checagem falhou, apague os arquivos e a pasta num comando à parte, com um nome para cada arquivo que você gravou. Troque `<pasta>` só pelo caminho que o `mktemp -d` mostrou; sem ele, não rode a limpeza:
+      ```bash
+      rm -f "<pasta>/secao-1.txt" "<pasta>/secao-2.txt" && rmdir "<pasta>"
+      ```
 
    O código 1 diz que há arquivo mudado fora da lista, e o 3, que a story ou a seção não tem a lista. Nos dois casos a revisão segue. O código 2 é erro de uso, como uma base ou uma seção que não existe, ou uma seção que casa com mais de um título: corrija o comando e rode de novo. A checagem só informa e não muda nada. Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista, e quem decide é a pessoa: leve a saída ao relato, sem mudar a lista nem desfazer a mudança por conta própria. Os detalhes estão em [`scripts/README.md`](../scripts/README.md#checagem-de-escopo-check-scopepy).
 

@@ -82,8 +82,10 @@ Os processos canonicais usam exemplos com nomes do MCP do Claude Code. Equivalen
 | Atualizar work item              | `mcp__azure-devops__wit_update_work_item`        | Mesmo nome                                   | `az boards work-item update`               |
 | Buscar work item por ID          | `mcp__azure-devops__wit_get_work_item`           | Mesmo nome                                   | `az boards work-item show --id N`          |
 | Vincular pai-filho               | `mcp__azure-devops__wit_add_child_work_items`    | Mesmo nome                                   | `az boards work-item relation add`         |
-| Listar work items via WIQL       | `mcp__azure-devops__wit_query_by_wiql`           | Mesmo nome                                   | `az boards query --wiql "..."`             |
+| Listar work items via WIQL       | `mcp__azure-devops__wit_query_by_wiql`           | Mesmo nome                                   | `grep -q '[^[:space:]]' "<pasta>/consulta.wiql" && az boards query --wiql "$(cat "<pasta>/consulta.wiql")"` |
 | Criar PR                         | `mcp__azure-devops__repo_create_pull_request`    | Mesmo nome                                   | `az repos pr create`                       |
+
+No `az boards query`, **nunca** escreva a consulta WIQL em aspas duplas no comando: ela entra por arquivo, gravado com a ferramenta de edição de arquivos (não pelo shell) em `consulta.wiql`, numa pasta criada por `mktemp -d`, fora do repositório, que substitui `<pasta>`. Se a ferramenta de edição não consegue gravar na pasta que o `mktemp -d` criou, pare e peça à pessoa para liberar a gravação nessa pasta; nunca grave a consulta pelo shell. O comando só roda se o arquivo existe e tem texto. No fim, mesmo se a consulta falhou, apague o arquivo e a pasta num comando à parte, com `rm -f` no `consulta.wiql` e `rmdir` na pasta. Troque `<pasta>` só pelo caminho que o `mktemp -d` mostrou; sem ele, não rode a limpeza.
 
 Os nomes exatos dos tools no MCP variam ligeiramente entre ferramentas (alguns adicionam prefixos diferentes). Use o tool listing da sua ferramenta para confirmar nomes exatos. Para o setup do MCP em si, ver `processes/setup-azure-mcp.md` que linka a doc oficial da Microsoft cobrindo todas as ferramentas.
 

@@ -42,18 +42,20 @@ O que o roteiro não garante: depois do setup, o token fica exportado no ambient
 
 ### Uso
 
+A descrição entra por arquivo, nunca no texto do comando. Crie uma pasta temporária fora do repositório com `mktemp -d`, que mostra o caminho (`<pasta>` abaixo), e grave nela a descrição em `descricao.txt`, numa linha só, com a ferramenta de edição de arquivos (não pelo shell), como `FASE 1: Camada de domínio`. O comando só roda se o arquivo existe e tem texto. O passo a passo, com a limpeza do arquivo e da pasta no fim, está no Passo 2 do [`timesync`](../processes/timesync.md).
+
 ```bash
 # Registrar tempo em um work item
-./scripts/sync-7pace.sh \
-  --description "FASE 1: Camada de domínio" \
+grep -q '[^[:space:]]' "<pasta>/descricao.txt" && ./scripts/sync-7pace.sh \
+  --description "$(cat "<pasta>/descricao.txt")" \
   --start "2026-01-14T14:00:00-03:00" \
   --end "2026-01-14T16:00:00-03:00" \
   --work-item-id 1234 \
   --activity-type "Desenvolvimento"
 
 # Dry run (mostra o que seria enviado, sem criar)
-./scripts/sync-7pace.sh \
-  --description "FASE 1: Camada de domínio" \
+grep -q '[^[:space:]]' "<pasta>/descricao.txt" && ./scripts/sync-7pace.sh \
+  --description "$(cat "<pasta>/descricao.txt")" \
   --start "2026-01-14T14:00:00-03:00" \
   --end "2026-01-14T16:00:00-03:00" \
   --work-item-id 1234 \
@@ -297,6 +299,8 @@ O `check-scope.py` compara os arquivos que mudaram com a lista de arquivos da st
 
 Os comandos rodam na raiz do repositório do projeto. De outra pasta, acrescente `--repo <pasta do repositório>`.
 
+O começo do título de cada task, no `--secao`, entra por arquivo, nunca no texto do comando. Crie uma pasta temporária fora do repositório com `mktemp -d`, que mostra o caminho (`<pasta>` abaixo), e grave nela, com a ferramenta de edição de arquivos (não pelo shell), o começo do título de cada task, numa linha só e num arquivo por task: `secao-1.txt`, `secao-2.txt` e assim por diante, como `Task 3` e `Task 4`. O comando só roda se os arquivos existem e têm texto. O passo a passo, com a limpeza dos arquivos e da pasta no fim, está no [`phase-code-review`](../processes/phase-code-review.md).
+
 ```bash
 # Os commits do ramo desde a base
 python3 scripts/check-scope.py <story ou plano> --base main
@@ -305,7 +309,7 @@ python3 scripts/check-scope.py <story ou plano> --base main
 python3 scripts/check-scope.py <story ou plano> --base main --nao-commitados
 
 # Só as listas das tasks de uma fase, num plano com todas as tasks
-python3 scripts/check-scope.py docs/plano-implementacao.md --base <base da fase> --secao "Task 3" --secao "Task 4"
+grep -q '[^[:space:]]' "<pasta>/secao-1.txt" && grep -q '[^[:space:]]' "<pasta>/secao-2.txt" && python3 scripts/check-scope.py docs/plano-implementacao.md --base <base da fase> --secao "$(cat "<pasta>/secao-1.txt")" --secao "$(cat "<pasta>/secao-2.txt")"
 
 # Saída estruturada, para scripts e agentes
 python3 scripts/check-scope.py <story ou plano> --base main --json

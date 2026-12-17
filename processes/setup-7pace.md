@@ -292,10 +292,10 @@ Se tudo passou:
 > **Env vars exportadas:** `SEVENPACE_API_TOKEN`, `SEVENPACE_BASE_URL`
 > **O token não passou pela conversa.** Ele fica exportado no ambiente do shell e da ferramenta de IA aberta a partir dele, que pode lê-lo. Veja "O que este setup garante e o que não garante" para reduzir o risco.
 >
-> Como usar:
+> Como usar: a descrição da atividade entra por arquivo, nunca no texto do comando. O Passo 2 do [`timesync`](timesync.md) cria a pasta (`<pasta>`), grava a descrição em `descricao.txt` e apaga os dois no fim:
 > ```bash
-> scripts/sync-7pace.sh \
->   --description "Descrição da atividade" \
+> grep -q '[^[:space:]]' "<pasta>/descricao.txt" && scripts/sync-7pace.sh \
+>   --description "$(cat "<pasta>/descricao.txt")" \
 >   --start "2026-01-14T14:00:00-03:00" \
 >   --end "2026-01-14T16:00:00-03:00" \
 >   --work-item-id 1234

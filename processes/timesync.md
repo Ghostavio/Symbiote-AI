@@ -96,38 +96,50 @@ Confira se cada dia útil fecha na jornada configurada, descontando os intervalo
 
 ### Passo 2 — Sincronizar nos provedores configurados
 
-Execute o adaptador correspondente aos provedores ativos do projeto. Antes do envio real, rode o `--dry-run` e siga a regra 7 (política de automação). Os exemplos abaixo mostram os adaptadores que vêm no kit. Para uma fase do workflow, a descrição costuma ser o nome da fase no diário (ex.: `FASE 1: Camada de domínio`). Para outro provedor, use o adaptador criado conforme a seção **Como adicionar outro provedor**.
+Execute o adaptador correspondente aos provedores ativos do projeto. Antes do envio real, rode o `--dry-run` e siga a regra 7 (política de automação). Os exemplos abaixo mostram os adaptadores que vêm no kit. Para uma fase do workflow, a descrição costuma ser o nome da fase no diário (ex.: `FASE 1: Camada de domínio`). Para outro provedor, use o adaptador criado conforme a seção **Como adicionar outro provedor**. A descrição entra por arquivo, nunca no texto do comando:
 
-**Exemplo — 1 provedor (7pace):**
-```bash
-scripts/sync-7pace.sh \
-  --description "Setup e Infraestrutura" \
-  --start "2026-01-14T10:00:00-03:00" \
-  --end "2026-01-14T10:30:00-03:00" \
-  --work-item-id 1234 \
-  --activity-type "Desenvolvimento"
-```
+1. Crie uma pasta temporária fora do repositório. O comando mostra o caminho, que substitui `<pasta>` nos passos seguintes:
+   ```bash
+   mktemp -d
+   ```
+   Se a ferramenta de edição não consegue gravar na pasta que o `mktemp -d` criou, pare e peça à pessoa para liberar a gravação nessa pasta. Nunca grave o texto pelo shell.
+2. Com a ferramenta de edição de arquivos (não pelo shell), grave na pasta a descrição do lançamento em `descricao.txt`, numa linha só e na convenção do provedor (regra 3), como `Setup e Infraestrutura` ou `1234: Setup e Infraestrutura`. Para a sessão seguinte, grave a nova descrição no mesmo arquivo.
+3. Rode o adaptador. O comando só roda se o arquivo existe e tem texto. Se ele para sem chamar o adaptador, falta o arquivo ou ele está sem texto.
 
-**Exemplo — 1 provedor (Clockify):**
-```bash
-.claude/integrations/timetracking/sync-clockify.sh \
-  --description "1234: Setup e Infraestrutura" \
-  --start "2026-01-14T10:00:00-03:00" \
-  --end "2026-01-14T10:30:00-03:00"
-```
+   **Exemplo — 1 provedor (7pace):**
+   ```bash
+   grep -q '[^[:space:]]' "<pasta>/descricao.txt" && scripts/sync-7pace.sh \
+     --description "$(cat "<pasta>/descricao.txt")" \
+     --start "2026-01-14T10:00:00-03:00" \
+     --end "2026-01-14T10:30:00-03:00" \
+     --work-item-id 1234 \
+     --activity-type "Desenvolvimento"
+   ```
 
-**Exemplo — múltiplos provedores (wrapper 7pace + Clockify):**
-```bash
-.claude/integrations/timetracking/sync.sh \
-  --description "Setup e Infraestrutura" \
-  --start "2026-01-14T10:00:00-03:00" \
-  --end "2026-01-14T10:30:00-03:00" \
-  --work-item-id 1234 \
-  --activity-type "Desenvolvimento"
-```
+   **Exemplo — 1 provedor (Clockify):**
+   ```bash
+   grep -q '[^[:space:]]' "<pasta>/descricao.txt" && .claude/integrations/timetracking/sync-clockify.sh \
+     --description "$(cat "<pasta>/descricao.txt")" \
+     --start "2026-01-14T10:00:00-03:00" \
+     --end "2026-01-14T10:30:00-03:00"
+   ```
+
+   **Exemplo — múltiplos provedores (wrapper 7pace + Clockify):**
+   ```bash
+   grep -q '[^[:space:]]' "<pasta>/descricao.txt" && .claude/integrations/timetracking/sync.sh \
+     --description "$(cat "<pasta>/descricao.txt")" \
+     --start "2026-01-14T10:00:00-03:00" \
+     --end "2026-01-14T10:30:00-03:00" \
+     --work-item-id 1234 \
+     --activity-type "Desenvolvimento"
+   ```
+4. Se uma sincronização falhar parcialmente, reenvie apenas ao provedor pendente, antes da limpeza. Se o `descricao.txt` já tem a descrição de outra sessão, grave nele de novo, com a ferramenta de edição de arquivos, a descrição da sessão original. No wrapper 7pace + Clockify, rode o comando com os outros argumentos da sessão original e acrescente `--provider 7pace` ou `--provider clockify`. Para outras combinações, rode o adaptador do provedor pendente, do mesmo jeito. Se um timeout, erro de rede ou resposta inconclusiva deixar o resultado incerto, consulte e reconcilie os lançamentos existentes antes de tentar novamente.
+5. Ao terminar os lançamentos e as retomadas, mesmo se um envio falhou, apague o arquivo e a pasta num comando à parte. Troque `<pasta>` só pelo caminho que o `mktemp -d` mostrou; sem ele, não rode a limpeza:
+   ```bash
+   rm -f "<pasta>/descricao.txt" && rmdir "<pasta>"
+   ```
 
 > Para lotes grandes, prefira um script de lote dedicado para a API do provedor (com dry-run e conferência de status HTTP) em vez de disparar dezenas de chamadas manuais sem verificação.
-> Se uma sincronização falhar parcialmente, reenvie apenas ao provedor pendente. No wrapper 7pace + Clockify, reutilize os argumentos da sessão original e acrescente `--provider 7pace` ou `--provider clockify`. Para outras combinações, use o adaptador do provedor pendente. Se um timeout, erro de rede ou resposta inconclusiva deixar o resultado incerto, consulte e reconcilie os lançamentos existentes antes de tentar novamente.
 
 ### Passo 3 — Validar distribuição diária
 
