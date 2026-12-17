@@ -475,6 +475,24 @@ class InstallShRunTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(git(self.kit, "rev-parse", "HEAD"), commit)
 
+    def test_a_tag_in_the_clone_survives_the_fetch_prune_of_the_global_config(self):
+        # O repositório deixou de ter a tag, e o clone ainda a tem: com o fetch.prune ligado na configuração
+        # global do git, a busca não a apaga, e a versão continua valendo. O ramo que sumiu sai, como o prune pede.
+        remote = self.tmp / "remoto.git"
+        git(self.tmp, "clone", "--quiet", "--bare", "--", self.repo, str(remote))
+        git(remote, "branch", "ramo-antigo", self.commit1)
+        config = self.tmp / "config-global"
+        config.write_text("[fetch]\n\tprune = true\n", encoding="utf-8")
+        extra = {"SYMBIOTE_AI_REPO": str(remote), "GIT_CONFIG_GLOBAL": str(config)}
+        self.assertEqual(self.run_sh(str(self.project), extra=extra).returncode, 0)
+        self.assertNotEqual(git(self.kit, "branch", "--remotes", "--list", "origin/ramo-antigo"), "")
+        git(remote, "tag", "-d", "v9.9.9")
+        git(remote, "branch", "-D", "ramo-antigo")
+        result = self.run_sh(str(self.project), extra=extra)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit1)
+        self.assertEqual(git(self.kit, "branch", "--remotes", "--list", "origin/ramo-antigo"), "")
+
     def config_hint(self, names):
         return (
             f"symbiote-ai: o script não usa a configuração do git passada por {names}. Ponha essa configuração "
@@ -512,6 +530,8 @@ class InstallShRunTest(unittest.TestCase):
             ),
             # O GIT_CONFIG sozinho só vale para o git config e não muda o clone nem a busca: a linha não aparece.
             "GIT_CONFIG": ({"SYMBIOTE_AI_REPO": address, "GIT_CONFIG": str(self.tmp / "valor-da-marca")}, None),
+            # Um GIT_CONFIG_COUNT igual a 0 não passa configuração nenhuma: a linha também não aparece.
+            "GIT_CONFIG_COUNT igual a 0": ({"SYMBIOTE_AI_REPO": address, "GIT_CONFIG_COUNT": "0"}, None),
         }
         for name, (env, names) in cases.items():
             with self.subTest(variaveis=name):

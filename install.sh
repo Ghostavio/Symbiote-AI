@@ -102,13 +102,13 @@ instalar() {
   mostra=$(printf '%s\n' "$repo" | LC_ALL=C sed 's|//[^/]*@|//|')
   kit=$base/kit
 
-  # Antes do unset abaixo, os nomes das variáveis de configuração do git que
-  # vieram com valor, nunca os valores. Se o clone ou a busca falha, a mensagem
-  # diz que essa configuração não vale aqui e que ela vai na global do git. O
-  # GIT_CONFIG sozinho só vale para o git config, não para o clone nem para a
-  # busca, e fica fora da mensagem.
+  # Antes do unset abaixo, os nomes das variáveis que passam alguma configuração
+  # ao git, nunca os valores. Se o clone ou a busca falha, a mensagem diz que
+  # essa configuração não vale aqui e que ela vai na global do git. Um
+  # GIT_CONFIG_COUNT igual a 0 não passa nenhuma. O GIT_CONFIG sozinho só vale
+  # para o git config, não para o clone nem para a busca, e fica fora.
   postas=
-  [ -z "${GIT_CONFIG_COUNT:-}" ] || postas=GIT_CONFIG_COUNT
+  case ${GIT_CONFIG_COUNT:-} in '' | 0) ;; *) postas=GIT_CONFIG_COUNT ;; esac
   [ -z "${GIT_CONFIG_PARAMETERS:-}" ] || postas="${postas:+$postas e }GIT_CONFIG_PARAMETERS"
   sem_config=
   [ -z "$postas" ] || sem_config="o script não usa a configuração do git passada por $postas. Ponha essa configuração na global do git, com git config --global."
@@ -141,8 +141,10 @@ instalar() {
       recusa "o clone em $kit tem mudança local. Guarde ou desfaça a mudança, ou apague a pasta do kit, e rode de novo; o script não mexe nela."
     info "buscando as versões em $mostra"
     # A busca usa o endereço que a conferência da origin acabou de aceitar e traz
-    # os ramos e as tags. Sem --quiet: se o git recusar, ele diz a causa.
-    git -C "$kit" fetch -- "$repo" '+refs/heads/*:refs/remotes/origin/*' 'refs/tags/*:refs/tags/*' ||
+    # os ramos e as tags. As tags vêm pelo --tags: escritas como refspec, elas
+    # entrariam no fetch.prune de quem roda, e o git apagaria do clone a tag que
+    # o repositório deixou de ter. Sem --quiet: se o git recusar, ele diz a causa.
+    git -C "$kit" fetch --tags -- "$repo" '+refs/heads/*:refs/remotes/origin/*' ||
       recusa "não foi possível buscar as versões em $mostra. A causa está na mensagem do git, acima." "$sem_config"
   fi
 
