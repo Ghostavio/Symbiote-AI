@@ -10,7 +10,7 @@
 
 ## Antes de agir
 
-Antes de um commit, um push, um PR ou MR, um merge, um deploy, de apagar algo, de mudar o estado de um item no board ou de registrar horas, siga a **Política de automação** abaixo. Para mudar quem faz uma dessas ações, siga **Como ajustar um valor**, na mesma seção.
+Antes de um commit, um push, um PR ou MR, um merge, um deploy, de apagar algo, de mudar o estado de um item no board ou de registrar horas, siga a **Política de automação** abaixo. Pare onde ela manda. Para mudar quem faz uma dessas ações, siga **Como ajustar um valor**, na mesma seção.
 
 ---
 
