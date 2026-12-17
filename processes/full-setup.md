@@ -7,15 +7,13 @@ description: "Use quando o usuário precisar preparar uma máquina nova para o p
 
 Prepara a máquina para o fluxo do kit: ferramentas do sistema, plugins da ferramenta de IA e as integrações que o projeto declarou. O setup roda só o que o projeto usa. Host Git, board, análise estática, registro de horas e destino da documentação seguem o [contrato de integrações por capacidade](../docs/integracoes.md).
 
-## Hard Gate
+## Regras do setup
 
-<HARD-GATE>
-Leia o que o projeto declarou (Passo 1) antes de configurar qualquer integração.
-Configure só as integrações declaradas pelo projeto ou confirmadas pelo usuário. Não configure provedor que o projeto não usa.
-Pergunte ao usuário antes de instalar qualquer ferramenta do sistema.
-Siga os passos em ordem. Pule só o que não se aplica e registre o motivo no resumo final.
-Se uma etapa falhar, diagnostique antes de prosseguir.
-</HARD-GATE>
+- Leia o que o projeto declarou (Passo 1) antes de configurar qualquer integração.
+- Configure só as integrações declaradas pelo projeto ou confirmadas pelo usuário. Não configure provedor que o projeto não usa.
+- Pergunte ao usuário antes de instalar qualquer ferramenta do sistema, porque a instalação muda a máquina dele, não só o projeto.
+- Siga os passos em ordem. Pule só o que não se aplica e registre o motivo no resumo final.
+- Se uma etapa falhar, diagnostique antes de prosseguir, porque as seguintes podem depender dela.
 
 ## Fluxo
 

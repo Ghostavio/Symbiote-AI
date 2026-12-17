@@ -16,9 +16,7 @@ Nos dois caminhos, use as regras de [integração com o board](integrar.md#21-tr
 
 ## Criar um projeto novo
 
-<HARD-GATE>
-Confirme TODAS as escolhas (stack, nome, local) e mostre o plano antes de gerar qualquer coisa. NUNCA gere dentro de um diretório não-vazio sem confirmação explícita. Rode `git init` cedo para que tudo seja revisável/reversível.
-</HARD-GATE>
+**Antes de gerar qualquer coisa, confirme com o usuário todas as escolhas (stack, nome, local) e mostre o plano.** Num diretório que não está vazio, gere só com a confirmação explícita dele, porque o gerador pode escrever por cima do que já existe. Rode `git init` cedo, para que tudo possa ser revisado e revertido.
 
 ## Passo 1 — Coletar o básico (uma pergunta por vez)
 

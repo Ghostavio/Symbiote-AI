@@ -11,9 +11,9 @@ Esta skill **especializa o kit genérico** para o projeto onde ele foi solto. O 
 
 ## Modo de operação: interativo (detectar → plano → aplicar)
 
-<HARD-GATE>
-NUNCA reescreva arquivos sem antes apresentar o PLANO e obter confirmação explícita do usuário. Trabalhe em um repositório com git limpo (ou faça um commit antes, conforme a política de automação; no padrão do kit, com a confirmação do usuário) — o git é a rede de segurança para revisar/reverter o diff.
-</HARD-GATE>
+**Antes de gravar qualquer arquivo, apresente o plano e espere a confirmação explícita do usuário.** A integração reescreve arquivos que já são do projeto, e é no plano que o usuário vê o que vai mudar.
+
+Trabalhe em um repositório com git limpo (ou faça um commit antes, conforme a política de automação; no padrão do kit, com a confirmação do usuário). É pelo diff do git que a mudança se revisa e se reverte.
 
 ## Passo 1 — Detectar o contexto do projeto
 
@@ -122,7 +122,7 @@ Se o plano incluiu o instalador, comece rodando o mesmo comando com `--aplicar`,
 
 ## Atualizar um projeto que já tem o kit
 
-Para trazer uma versão nova do kit a um projeto que já o tem, não repita a integração inteira. O HARD-GATE do início vale aqui: plano primeiro, aprovação explícita antes de gravar e git do projeto limpo, para que a troca de cada arquivo apareça no diff e possa ser revista.
+Para trazer uma versão nova do kit a um projeto que já o tem, não repita a integração inteira. A regra do início deste processo vale aqui: plano primeiro, aprovação explícita antes de gravar e git do projeto limpo, para que a troca de cada arquivo apareça no diff e possa ser revista.
 
 1. **Kit na versão desejada.** Confirme com o usuário a pasta do kit e a versão que ele quer trazer, que precisa ser a do registro ou uma mais nova. Use um clone completo do kit: o histórico dele confere o registro de instalação e, num projeto sem registro, prova os arquivos que o projeto não mexeu. Num kit baixado em zip ou num clone raso ou parcial, o registro sozinho não troca nenhum arquivo, e o que difere fica como conflito. A opção `--confiar-no-registro` aceita o registro como única prova; use-a só com a aprovação explícita do usuário, depois de conferir o registro pelo histórico do git do projeto, e repita-a no `--aplicar`. Se o instalador falhar ao listar os arquivos rastreados do checkout, ele sai com código 2 antes de montar o plano. Confira com o usuário a causa indicada, como Git fora do PATH ou um clone de outro dono, e rode o plano de novo. Se a listagem funcionar mas a consulta posterior ao histórico falhar, a opção `--confiar-no-registro` não vale. Se o plano avisar que o kit é mais antigo ou de outro ramo que o que gravou o registro, pare: com esse kit, o `--aplicar` não grava nada. Peça ao usuário um kit que tenha o commit do registro e rode o plano de novo. Se o usuário disser que esse commit foi reescrito, por um amend, um rebase ou um squash, e não existe em kit nenhum, mostre a saída de "O kit diante do registro", no `scripts/README.md` do kit, e só a siga com a aprovação explícita dele. Se o plano avisar que não há como saber se o kit é mais novo, confira a versão com o usuário antes de seguir: o registro mantém o commit dele e anota à parte o kit desta aplicação. Se o plano disser que o registro cita caminhos que este instalador não aceita mais, mostre-os ao usuário: o registro seguinte sai sem eles, e os arquivos ficam no projeto como estão.
 2. **Plano da atualização.** Rode `python3 <kit>/scripts/install-kit.py <projeto> --atualizar` (troque `<kit>` e `<projeto>` pelas pastas). O comando só mostra o plano e não grava nada; com `--json`, a saída é estruturada. Os adaptadores são os do registro; mude-os só se o usuário pedir, listando com `--adaptador` todos os que o projeto deve ter e acrescentando `--trocar-adaptadores`. Sem registro, o instalador não escolhe sozinho os adaptadores que o projeto já tem: o plano os mostra, e você acrescenta um `--adaptador <categoria>/<id>` para cada um que o projeto continua usando. Com registro, o plano mostra também um adaptador que o projeto tem e que o registro não escolhe; para incluí-lo, siga a regra de mudar os adaptadores, acima.
