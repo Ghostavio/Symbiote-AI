@@ -48,9 +48,25 @@ LONE_SURROGATE_RE = re.compile(f"[{chr(0xD800)}-{chr(0xDFFF)}]")
 EXTENSION_RE = re.compile(r"\.[A-Za-z0-9]+$")
 # Os colchetes valem como texto: muitos frameworks usam rotas como app/[slug]/page.tsx.
 WILDCARD_CHARS = frozenset("*?")
-# Num gancho do git, estas variáveis apontariam o git para outro repositório.
+# Estas variáveis fazem o git ler objetos, histórico, índice, árvore de trabalho ou
+# configuração de fora do repositório conferido. Num gancho do git, as primeiras
+# apontariam o git para outro repositório. A lista é a mesma do install-kit.py: este
+# script vai sozinho para o projeto, por isso ela está escrita nos dois, e um teste
+# confere que são iguais.
 GIT_REDIRECT_VARS = frozenset(
-    {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"}
+    {
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_GRAFT_FILE",
+        "GIT_SHALLOW_FILE",
+        "GIT_CONFIG",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_CONFIG_COUNT",
+    }
 )
 
 FORMAT_HINT = (

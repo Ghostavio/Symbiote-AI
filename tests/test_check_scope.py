@@ -745,6 +745,31 @@ class CheckTests(unittest.TestCase):
             self.assertEqual(data["fora_da_lista"], ["src/outro.py"])
             self.assertEqual(code, checker.EXIT_OUT_OF_SCOPE)
 
+    def test_unsets_the_same_git_variables_as_the_installer(self):
+        self.assertEqual(checker.GIT_REDIRECT_VARS, installer.GIT_REDIRECT_VARS)
+
+    def test_git_config_and_shallow_file_from_the_environment_do_not_change_the_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, story = repo_with_branch(tmp)
+            repo.write("src/novo.py", "print('novo')\n")
+            ignore = Path(tmp) / "ignorar"
+            ignore.write_text("*\n", encoding="utf-8")
+            shallow = Path(tmp) / "raso"
+            shallow.write_text(repo.git("rev-parse", "HEAD"), encoding="utf-8")
+            cases = {
+                "configuração": {
+                    "GIT_CONFIG_COUNT": "1",
+                    "GIT_CONFIG_KEY_0": "core.excludesFile",
+                    "GIT_CONFIG_VALUE_0": str(ignore),
+                },
+                "clone raso": {"GIT_SHALLOW_FILE": str(shallow)},
+            }
+            for name, extra in cases.items():
+                with self.subTest(caso=name), mock.patch.dict(os.environ, {**ISOLATED_GIT, **extra}):
+                    code, out, _ = run_cli(str(story), "--base", "main", "--repo", str(repo.root), "--nao-commitados", "--json")
+                    self.assertEqual(json.loads(out).get("fora_da_lista"), ["src/novo.py", "src/outro.py"])
+                    self.assertEqual(code, checker.EXIT_OUT_OF_SCOPE)
+
 
 # Um caractere que a cp1252 de um console do Windows não tem.
 OUTSIDE_CP1252 = chr(0x0151)
