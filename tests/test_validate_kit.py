@@ -771,6 +771,27 @@ class ValidateKitTests(unittest.TestCase):
                     f"Expected language-scoped editor settings only, got: {list(editor_settings)}",
                 )
 
+    def test_dotnet_adapter_manifest_and_scoped_editor_settings(self):
+        adapter_dir = REPO_ROOT / "adapters" / "stacks" / "dotnet"
+        manifest = json.loads((adapter_dir / "adapter.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["id"], "dotnet")
+        self.assertEqual(manifest["category"], "stack")
+        self.assertNotIn("commands", manifest)
+        for fname in ("global.json", "Directory.Build.props", "Directory.Packages.props"):
+            self.assertIn(fname, manifest["detect"].get("files", []))
+        self.assertNotIn("appsettings.json", manifest["detect"].get("files", []))
+        for pkg in ("Microsoft.EntityFrameworkCore", "Dapper", "FluentValidation", "xunit"):
+            self.assertIn(pkg, manifest["detect"].get("packages", []))
+
+        editor_settings = json.loads(
+            (adapter_dir / manifest["files"]["editor_settings"]).read_text(encoding="utf-8")
+        )
+        self.assertIn("[csharp]", editor_settings)
+        self.assertTrue(
+            all(k.startswith("[") and k.endswith("]") for k in editor_settings),
+            f"Expected language-scoped editor settings only, got: {list(editor_settings)}",
+        )
+
     def test_cloud_and_observability_adapters_manifests_avoid_unconfirmed_commands_and_generic_files(self):
         expected = [
             ("cloud", "cloudflare", "cloud", ["wrangler.toml"], ["wrangler"]),
@@ -803,6 +824,7 @@ class ValidateKitTests(unittest.TestCase):
         combos = [
             ("stacks/react", "cloud/cloudflare", "observability/opentelemetry"),
             ("stacks/angular", "cloud/aws", "observability/opentelemetry"),
+            ("stacks/dotnet", "cloud/aws", "observability/opentelemetry"),
             ("stacks/laravel", "stacks/svelte"),
         ]
         for combo in combos:

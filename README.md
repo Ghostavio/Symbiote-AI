@@ -91,7 +91,7 @@ O passo a passo completo, com o instalador e as integrações, está em [Começa
   - VSCode + Copilot → `.github/copilot-instructions.md`
 - **`ai-tools-matrix.md`** mapeia os nomes de tool-call de MCP entre as ferramentas.
 - A [matriz de integrações](docs/integracoes.md) documenta como combinar provedores de board, repositório e outros serviços e quais operações foram verificadas.
-- **Adaptadores opcionais** em [`adapters/`](adapters/README.md) isolam especializações de stack (`angular`, `react`, `laravel`, `svelte`), cloud (`cloudflare`, `aws`) e observabilidade (`opentelemetry`) fora do core neutro, acoplados seletivamente pela skill `simbiose`.
+- **Adaptadores opcionais** em [`adapters/`](adapters/README.md) isolam especializações de stack (`angular`, `react`, `laravel`, `svelte`, `dotnet`), cloud (`cloudflare`, `aws`) e observabilidade (`opentelemetry`) fora do core neutro, acoplados seletivamente pela skill `simbiose`.
 - **Placeholders** (`<AZURE_ORG>`, `<PROJECT_KEY>`, `<TEST_CMD>`, …) marcam tudo que é específico de projeto. A skill `simbiose` os preenche.
 
 Ao trocar de ferramenta de IA ou de tracker, atualize os wrappers e a configuração do projeto conforme a integração escolhida.
@@ -171,6 +171,10 @@ O instalador troca só os arquivos que o projeto não mexeu, provados pelo regis
 | `setup-sonarqube-mcp` | Configura o MCP do SonarQube (via Docker) |
 | `setup-7pace` | Configura a integração com 7pace |
 | `full-setup` | Setup completo do ambiente numa máquina nova |
+| `dotnet-gen-entity` | Gera Entity, View, DbContext e Model .NET com split EF Core vs Dapper parametrizado |
+| `dotnet-gen-service` | Implementa Service .NET com FluentValidation, EnumErrosApi, contratos de Response e Cache-Aside |
+| `dotnet-gen-controller` | Gera Controller Web API .NET fino, DTOs de Request/Response, interface e stub de Service |
+| `dotnet-gen-test` | Gera testes xUnit de Controller e Service .NET com cobertura de retornos e ITestOutputHelper |
 
 ## Layout
 
@@ -206,7 +210,7 @@ Symbiote-AI/
 │   ├── settings.json             ← preferências mínimas do editor (formatação/lint ficam a cargo do projeto)
 │   └── rules/<skill>.mdc         ← wrappers Cursor (+ PROJECT-REFERENCE-md.mdc)
 ├── processes/                    ← PROCESSOS CANÔNICOS (fonte de verdade)
-├── adapters/                     ← adaptadores opcionais (stacks/angular, stacks/react, stacks/laravel, stacks/svelte, cloud/cloudflare, cloud/aws, observability/opentelemetry)
+├── adapters/                     ← adaptadores opcionais (stacks/angular, stacks/react, stacks/laravel, stacks/svelte, stacks/dotnet, cloud/cloudflare, cloud/aws, observability/opentelemetry)
 ├── i18n/                         ← manifesto multilíngue (i18n.json) e guias traduzidos (ex.: en/)
 ├── templates/                    ← spec-template, story.template, project-reference (template), convencoes-work-items.exemplo
 ├── docs/                         ← workflow, discovery (modelo a preencher), e2e, integracoes, processo-work-items, aprendizados
