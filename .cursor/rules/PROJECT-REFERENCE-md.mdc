@@ -3,4 +3,4 @@ description:
 alwaysApply: true
 ---
 
-Always read .claude/PROJECT_REFERENCE.md before starting a new chat session to follow established guidelines.
+Read `.claude/PROJECT_REFERENCE.md` before changing anything in the project. It says how the project is built, what new code follows, and which actions wait for the person.

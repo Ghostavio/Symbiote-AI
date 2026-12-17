@@ -517,7 +517,7 @@ Use as tabelas abaixo como base e adapte conforme necessário.
 - Notas sobre o que é mockado vs. o que vem do backend
 - Momento do carregamento (ao abrir tela, ao clicar em aba, sob demanda)
 
-IMPORTANTE: Estes JSONs são dados de exemplo para guiar o desenvolvimento.
+Estes JSONs são dados de exemplo para guiar o desenvolvimento.
 Não representam o contrato final com a API.
 -->
 
@@ -619,7 +619,7 @@ Fluxos E2E a cobrir:
 
 <!-- Inclua referências visuais (screenshots, mockups, wireframes).
 Coloque os arquivos de imagem na mesma pasta docs/ do módulo.
-IMPORTANTE: Em caso de discrepância entre imagens e texto do spec, o TEXTO tem precedência.
+Se uma imagem e o texto do spec discordarem, vale o texto.
 -->
 
 Os layouts de referencia estao na mesma pasta `docs/` deste modulo:
@@ -633,9 +633,9 @@ Os layouts de referencia estao na mesma pasta `docs/` deste modulo:
 
 ## 11. Prompt para Desenvolvimento
 
-<!-- OBRIGATÓRIO: Preencha as seções marcadas com [PREENCHER] abaixo.
-As partes genéricas do prompt já estão incluídas — apenas complete as partes específicas da feature.
-O resumo das telas e requisitos transversais deve ser um resumo conciso do spec, NÃO uma cópia integral.
+<!-- Antes de usar o prompt, preencha as partes marcadas com [PREENCHER] abaixo.
+As partes genéricas já estão incluídas: complete só as partes específicas da feature.
+O resumo das telas e requisitos transversais é conciso, não uma cópia do spec, porque o prompt já manda ler o spec inteiro.
 -->
 
 ```
@@ -698,10 +698,10 @@ Exemplo:
 ## Referências visuais:
 [PREENCHER: Descrever imagens de referência anexadas, se houver]
 
-IMPORTANTE: Estas imagens são referências de BAIXA FIDELIDADE. Devem ser tratadas apenas como guia visual para layout e hierarquia de informações. Em caso de qualquer discrepância entre as imagens e o texto do documento de especificação, o TEXTO do documento tem precedência absoluta.
+Estas imagens são referências de baixa fidelidade: use-as só como guia de layout e de hierarquia de informações. Se uma imagem e o texto da especificação discordarem, vale o texto.
 
-## Documentação do processo (OBRIGATÓRIO):
-Todo o processo de implementação desta feature será documentado. Durante CADA estágio do processo (brainstorm, spec, design, tasks, implementação), você DEVE:
+## Documentação do processo:
+Documente todo o processo de implementação desta feature, para que as próximas aproveitem o que foi decidido e aprendido. Em cada estágio (brainstorm, spec, design, tasks, implementação):
 1. Documentar minuciosamente todas as decisões tomadas e suas justificativas
 2. Registrar toda e qualquer descoberta sobre o codebase, padrões, limitações ou oportunidades
 3. Anotar informações que possam ser úteis e/ou relevantes para futuras implementações similares

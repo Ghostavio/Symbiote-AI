@@ -191,7 +191,7 @@ Exemplo de lançamento de uma fase:
 - (b) Informar o ID de um item já criado manualmente
 - (c) Pular: registrar apenas no diário de implementação, sem enviar ao provedor
 
-### 5.6 Regras Críticas
+### 5.6 Regras da revisão
 
 - **Revise cada fase com profundidade proporcional ao risco.**
 - **Siga a política de automação** da referência do projeto para commit, push, PR ou MR, merge, deploy, apagar, mudar o estado de itens no board e registrar horas.

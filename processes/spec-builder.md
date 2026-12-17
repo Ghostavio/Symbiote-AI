@@ -14,16 +14,14 @@ Guia o usuário na criação de um documento de especificação completo para no
 - **Workflow:** `docs/workflow.md` — processo de desenvolvimento que o spec alimenta
 - **Referência técnica:** `.claude/PROJECT_REFERENCE.md` ou a referência indicada pelo projeto. Use `templates/project-reference.template.md` como modelo quando a referência ainda não existir.
 
-## Hard Gate
+## Regras da especificação
 
-<HARD-GATE>
-NÃO gere o spec final antes de passar por todas as etapas que se aplicam ao tipo de projeto e à feature (ver a tabela abaixo).
-Pule uma etapa só quando ela não se aplicar ou quando o usuário a dispensar, e registre no spec a seção omitida e o motivo.
-Para uma mudança pequena e de baixo risco, sugira o Fluxo Express do `start-workflow` em vez de um spec completo.
-NÃO faça mais de uma pergunta por mensagem.
-NÃO comece a implementar nada. Esta skill produz APENAS o documento de especificação.
-NÃO leve a spec para o plano antes da revisão fria (Etapa 13). Ela só fica de fora numa mudança pequena, e a spec registra que foi pulada.
-</HARD-GATE>
+- Gere o spec final só depois de passar por todas as etapas que se aplicam ao tipo de projeto e à feature (ver a tabela abaixo).
+- Pule uma etapa só quando ela não se aplicar ou quando o usuário a dispensar, e registre no spec a seção omitida e o motivo.
+- Para uma mudança pequena e de baixo risco, sugira o Fluxo Express do `start-workflow` em vez de um spec completo.
+- Faça no máximo uma pergunta por mensagem.
+- Não comece a implementar: esta skill produz só o documento de especificação.
+- Não leve a spec para o plano antes da revisão fria (Etapa 13), que mostra o que falta no texto para quem não acompanhou a conversa. Ela só fica de fora numa mudança pequena, e a spec registra que foi pulada.
 
 ## Checklist
 
