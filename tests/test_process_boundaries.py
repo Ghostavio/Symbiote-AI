@@ -66,7 +66,13 @@ class ProcessBoundaryTests(unittest.TestCase):
         for name, heading, _ in BOUNDARIES:
             body = section((REPO_ROOT / name).read_text(encoding="utf-8"), heading)
             with self.subTest(processo=name):
-                self.assertEqual(re.findall(r"\b(?:NUNCA|SEMPRE|NÃO|APENAS|TODAS|TODOS|HARD-GATE)\b", body), [])
+                self.assertEqual(re.findall(r"\b(?:NUNCA|SEMPRE|NÃO|APENAS|TODAS|TODOS|PLANO|IMPORTANTE|OBRIGATÓRI[AO])\b", body), [])
+
+    def test_no_process_has_a_hard_gate_block(self):
+        paths = sorted((REPO_ROOT / "processes").glob("*.md"))
+        self.assertTrue(paths)
+        found = [path.name for path in paths if re.search(r"hard[- ]gate", path.read_text(encoding="utf-8"), re.IGNORECASE)]
+        self.assertEqual(found, [])
 
 
 if __name__ == "__main__":
