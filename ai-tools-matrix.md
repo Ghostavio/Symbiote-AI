@@ -87,6 +87,8 @@ Os processos canonicais usam exemplos com nomes do MCP do Claude Code. Equivalen
 
 No `az boards query`, **nunca** escreva a consulta WIQL em aspas duplas no comando: ela entra por arquivo, gravado com a ferramenta de edição de arquivos (não pelo shell) em `consulta.wiql`, numa pasta criada por `mktemp -d`, fora do repositório, que substitui `<pasta>`. Se a ferramenta de edição não consegue gravar na pasta que o `mktemp -d` criou, pare e peça à pessoa para liberar a gravação nessa pasta; nunca grave a consulta pelo shell. O comando só roda se o arquivo existe e tem texto. No fim, mesmo se a consulta falhou, apague o arquivo e a pasta num comando à parte, com `rm -f` no `consulta.wiql` e `rmdir` na pasta. Troque `<pasta>` só pelo caminho que o `mktemp -d` mostrou; sem ele, não rode a limpeza.
 
+O título, a descrição e a nota do `az boards work-item create`, do `az boards work-item update` e do `az repos pr create` entram do mesmo jeito: um arquivo para cada texto, lido com `"$(cat "<arquivo>")"`.
+
 Os nomes exatos dos tools no MCP variam ligeiramente entre ferramentas (alguns adicionam prefixos diferentes). Use o tool listing da sua ferramenta para confirmar nomes exatos. Para o setup do MCP em si, ver `processes/setup-azure-mcp.md` que linka a doc oficial da Microsoft cobrindo todas as ferramentas.
 
 ---

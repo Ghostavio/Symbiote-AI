@@ -64,6 +64,11 @@ OTHER_TEXT_OPTIONS = {
 }
 # O --secao com um marcador entre aspas duplas conta também num trecho sem o nome do script.
 SECTION_MARKER_RE = re.compile(r'(?:^|\s)--secao(?:\s+|=)"<')
+# Na checagem de escopo, a base é o hash do commit, e o caminho da story vai entre aspas.
+BASE_MARKER_RE = re.compile(r"(?:^|\s)--base(?:\s+|=)[\"']?<(?!hash da base>)")
+UNQUOTED_STORY_RE = re.compile(r"check-scope\.py\s+<")
+# A saída de um comando gravada num nome fixo de /tmp. O "> " do começo da linha é citação do Markdown.
+FIXED_TMP_RE = re.compile(r"\S[ \t]*>>?[ \t]*[\"']?/tmp/\S*")
 FILE_VALUE = r'"\$\(cat "<[^"\n]+"\)"'
 STDIN_FILE_OPTION_RE = re.compile(r"(?:^|\s)(?:--body-file|-F|--description-file)(?:\s+|=)-(?=\s|$)")
 # Arquivo lido pelo comando: "<pasta>/titulo.txt" em "$(cat "...")" ou em --body-file "...".
@@ -225,6 +230,29 @@ class ShellExamplesTests(unittest.TestCase):
         self.assertEqual(found, [], 'começo do título no texto do comando; use --secao "$(cat "<pasta>/secao-1.txt")"')
         text = (REPO_ROOT / "processes" / "phase-code-review.md").read_text(encoding="utf-8")
         self.assertIn('--secao "$(cat "<pasta>/secao-1.txt")"', text)
+
+    def test_the_scope_check_base_is_a_commit_hash(self):
+        self.assertIsNotNone(BASE_MARKER_RE.search("check-scope.py plano.md --base <base da fase>"))
+        self.assertIsNone(BASE_MARKER_RE.search("check-scope.py plano.md --base <hash da base>"))
+        self.assertIsNone(BASE_MARKER_RE.search("check-scope.py plano.md --base main"))
+        found = [
+            f"{rel}: {command.strip()}"
+            for rel, text in self.markdown
+            for snippet in shell_snippets(text)
+            for key, _, command in cli_commands(snippet)
+            if key == "check-scope.py" and (BASE_MARKER_RE.search(command) or UNQUOTED_STORY_RE.search(command))
+        ]
+        self.assertEqual(found, [], 'use "<story ou plano>" entre aspas e --base <hash da base>')
+
+    def test_logs_go_to_a_file_made_by_mktemp(self):
+        self.assertIsNotNone(FIXED_TMP_RE.search("<TEST_CMD> > /tmp/saida.log 2>&1"))
+        self.assertIsNone(FIXED_TMP_RE.search('<TEST_CMD> > "$LOG" 2>&1'))
+        found = [
+            f"{rel}: {match.group(0)}"
+            for rel, text in self.markdown
+            for match in FIXED_TMP_RE.finditer(text)
+        ]
+        self.assertEqual(found, [], "nome fixo em /tmp num exemplo; crie o arquivo com mktemp")
 
     def test_commands_run_only_when_their_files_have_text(self):
         found, checked = [], set()

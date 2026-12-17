@@ -126,6 +126,12 @@ class InstallShTextTest(unittest.TestCase):
         removed = set(re.findall(r" -u (GIT_[A-Z_]+)", "\n".join(apply_lines)))
         self.assertEqual(removed, expected - {"GIT_DIR", "GIT_WORK_TREE"})
 
+    def test_scripts_readme_lists_the_variables_taken_from_the_environment(self):
+        readme = (REPO_ROOT / "scripts" / "README.md").read_text(encoding="utf-8")
+        lists = re.findall(r"tiram do ambiente estas variáveis do git: ((?:`GIT_[A-Z_]+`(?:, | e )?)+)", readme)
+        self.assertEqual(len(lists), 1)
+        self.assertEqual(set(re.findall(r"GIT_[A-Z_]+", lists[0])), set(installer.GIT_REDIRECT_VARS))
+
     def test_default_version_is_the_latest_release_in_the_changelog(self):
         changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         releases = re.findall(r"^## \[([0-9]+\.[0-9]+\.[0-9]+)\]", changelog, re.MULTILINE)

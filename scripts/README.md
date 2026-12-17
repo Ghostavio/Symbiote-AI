@@ -305,19 +305,19 @@ O começo do título de cada task, no `--secao`, entra por arquivo, nunca no tex
 
 ```bash
 # Os commits do ramo desde a base
-python3 scripts/check-scope.py <story ou plano> --base main
+python3 scripts/check-scope.py "<story ou plano>" --base main
 
 # Também o que ainda não foi commitado
-python3 scripts/check-scope.py <story ou plano> --base main --nao-commitados
+python3 scripts/check-scope.py "<story ou plano>" --base main --nao-commitados
 
 # Só as listas das tasks de uma fase, num plano com todas as tasks
-grep -q '[^[:space:]]' "<pasta>/secao-1.txt" && grep -q '[^[:space:]]' "<pasta>/secao-2.txt" && python3 scripts/check-scope.py docs/plano-implementacao.md --base <base da fase> --secao "$(cat "<pasta>/secao-1.txt")" --secao "$(cat "<pasta>/secao-2.txt")"
+grep -q '[^[:space:]]' "<pasta>/secao-1.txt" && grep -q '[^[:space:]]' "<pasta>/secao-2.txt" && python3 scripts/check-scope.py docs/plano-implementacao.md --base <hash da base> --secao "$(cat "<pasta>/secao-1.txt")" --secao "$(cat "<pasta>/secao-2.txt")"
 
 # Saída estruturada, para scripts e agentes
-python3 scripts/check-scope.py <story ou plano> --base main --json
+python3 scripts/check-scope.py "<story ou plano>" --base main --json
 ```
 
-A `--base` é o ramo, a tag ou o commit de onde o trabalho saiu, e não tem padrão.
+A `--base` é o ramo, a tag ou o commit de onde o trabalho saiu, e não tem padrão. No comando de uma fase, passe o hash do commit, que o `git log` mostra: ele não muda quando o ramo anda.
 
 ### A lista que o script lê
 
@@ -359,6 +359,8 @@ Se o arquivo não tem o campo, ou o campo não tem nenhum caminho entre crases, 
 | avisos | itens que o script não leu, com o motivo |
 
 Um arquivo fora da lista pode ser desvio do escopo ou esquecimento da lista. Quem decide é a pessoa. O script só informa: não desfaz nada e não muda arquivo, índice nem ramo. O que não foi commitado vem do `git status`, rodado sem as travas opcionais (`GIT_OPTIONAL_LOCKS=0`), que assim não regrava o índice e não conta o arquivo que só mudou de carimbo de tempo. O script não usa o `git diff` da árvore de trabalho, que regrava o índice mesmo com essa variável.
+
+Antes de chamar o git, o script tira do ambiente as mesmas variáveis do git que o [instalador](#instalação-de-uma-linha-installsh) tira. Uma configuração do git de que ele precise, como o `safe.directory` num contêiner, vai na global do git, com `git config --global`, e não por `GIT_CONFIG_COUNT`.
 
 ### Códigos de saída
 
