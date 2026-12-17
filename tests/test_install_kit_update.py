@@ -2540,6 +2540,35 @@ class UpdateWithoutHistoryTests(TempCase):
                 self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_CONFLICT)
                 self.assertEqual(code, installer.EXIT_PENDING)
 
+    def test_a_partial_clone_stays_partial_with_git_config_in_the_environment(self):
+        # Com o GIT_CONFIG posto, o git config --local para com erro. O instalador tira a variável do
+        # ambiente, e a configuração do clone continua dizendo que ele é parcial.
+        clone = self.tmp / "clone-parcial"
+        subprocess.run(
+            [GIT, "clone", "-q", self.kit.root.as_uri(), str(clone)], check=True, capture_output=True, env=git_env()
+        )
+        git(clone, "config", "extensions.partialClone", "origin")
+        config = write(self.tmp, "config-de-fora", b"[symbiote]\n\tmarca = 1\n")
+        with mock.patch.dict(os.environ, {**ISOLATED_GIT, "GIT_CONFIG": str(config)}):
+            self.assertEqual(installer.history_state(clone, installer.LISTING_GIT), installer.HISTORY_PARTIAL)
+
+    def test_a_partial_mark_in_a_file_included_by_the_clone_config_counts(self):
+        # Um arquivo incluído pela configuração do clone faz parte dela: a marca de clone parcial nele conta.
+        contents = {
+            "extensions.partialClone": b"[extensions]\n\tpartialClone = origin\n",
+            "remote.origin.promisor": b'[remote "origin"]\n\tpromisor = true\n',
+        }
+        for key, content in contents.items():
+            with self.subTest(config=key):
+                clone = self.tmp / f"clone-com-include-{key}"
+                subprocess.run(
+                    [GIT, "clone", "-q", self.kit.root.as_uri(), str(clone)], check=True, capture_output=True, env=git_env()
+                )
+                write(clone / ".git", "parcial.config", content)
+                git(clone, "config", "include.path", "parcial.config")
+                with mock.patch.dict(os.environ, ISOLATED_GIT):
+                    self.assertEqual(installer.history_state(clone, installer.LISTING_GIT), installer.HISTORY_PARTIAL)
+
 
 class KitAgainstRecordTests(TempCase):
     """O kit que atualiza diante do commit do kit que gravou o registro.
@@ -2989,6 +3018,75 @@ class KitCloneIsReadOnlyTests(TempCase):
         self.assertEqual(files["docs/guia.md"]["situacao"], installer.STATUS_UPDATABLE)
         self.assertEqual(data["kit_versao"]["commit"], self.kit.head())
 
+    def lookup_with(self, env):
+        """O plano de atualizar sem registro, com o guia do v1 no projeto e as variáveis de quem chama."""
+        _, data, files = run_json(str(self.dest), "--atualizar", kit_root=self.kit.root, env=env)
+        return data["historico_do_kit"], files["docs/guia.md"]["situacao"]
+
+    def test_an_object_missing_from_the_kit_clone_is_not_read_from_another_folder(self):
+        # Um GIT_ALTERNATE_OBJECT_DIRECTORIES vindo do ambiente não muda os objetos que o instalador lê
+        # do clone do kit: a versão do v1 do guia, que falta no clone, não conta, e o guia fica como conflito.
+        others = self.tmp / "outros.git"
+        git(self.tmp, "init", "-q", "--bare", str(others))
+        blob = git(self.kit.root, "rev-parse", "v1:docs/guia.md")
+        stored = self.tmp / "guia-v1"
+        stored.write_bytes(MINI_FILES["docs/guia.md"])
+        self.assertEqual(git(others, "hash-object", "-w", "--", str(stored)), blob)
+        (self.kit.root / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+        (self.dest / RECORD).unlink()
+        expected = self.lookup_with({})
+        self.assertEqual(expected, ("disponivel", installer.STATUS_CONFLICT))
+        self.assertEqual(self.lookup_with({"GIT_ALTERNATE_OBJECT_DIRECTORIES": str(others / "objects")}), expected)
+
+    def test_a_graft_file_does_not_change_the_kit_history(self):
+        # Um arquivo de enxertos vindo do ambiente não muda o histórico do kit: a versão do v1 do guia conta.
+        grafts = write(self.tmp, "enxertos", (self.kit.head() + "\n").encode("ascii"))
+        (self.dest / RECORD).unlink()
+        expected = ("disponivel", installer.STATUS_UPDATABLE)
+        self.assertEqual(self.lookup_with({}), expected)
+        self.assertEqual(self.lookup_with({"GIT_GRAFT_FILE": str(grafts)}), expected)
+
+    def test_a_shallow_file_does_not_make_the_kit_look_shallow(self):
+        shallow = write(self.tmp, "raso", (self.kit.head() + "\n").encode("ascii"))
+        (self.dest / RECORD).unlink()
+        self.assertEqual(self.lookup_with({"GIT_SHALLOW_FILE": str(shallow)}), ("disponivel", installer.STATUS_UPDATABLE))
+
+    def test_config_from_the_environment_does_not_make_the_kit_look_partial(self):
+        # A configuração vinda do ambiente, por qualquer das três variáveis, não muda o estado do histórico do kit.
+        config = write(self.tmp, "config-de-fora", b'[extensions]\n\tpartialClone = origin\n[remote "origin"]\n\tpromisor = true\n')
+        cases = {
+            "GIT_CONFIG": {"GIT_CONFIG": str(config)},
+            "GIT_CONFIG_COUNT": {
+                "GIT_CONFIG_COUNT": "1",
+                "GIT_CONFIG_KEY_0": "remote.origin.promisor",
+                "GIT_CONFIG_VALUE_0": "true",
+            },
+            "GIT_CONFIG_PARAMETERS": {"GIT_CONFIG_PARAMETERS": "'extensions.partialclone'='origin'"},
+        }
+        (self.dest / RECORD).unlink()
+        for name, env in cases.items():
+            with self.subTest(variavel=name):
+                self.assertEqual(self.lookup_with(env), ("disponivel", installer.STATUS_UPDATABLE))
+
+    def test_global_or_system_config_does_not_change_the_history_state(self):
+        # O estado do histórico depende só da configuração do clone do kit.
+        contents = {
+            "extensions.partialClone": b"[extensions]\n\tpartialClone = origin\n",
+            "remote.origin.promisor": b'[remote "origin"]\n\tpromisor = true\n',
+        }
+        (self.dest / RECORD).unlink()
+        expected = self.lookup_with({})
+        self.assertEqual(expected, ("disponivel", installer.STATUS_UPDATABLE))
+        for key, content in contents.items():
+            config = str(write(self.tmp, f"config-{key}", content))
+            scopes = {
+                "GIT_CONFIG_GLOBAL": {"GIT_CONFIG_GLOBAL": config},
+                "GIT_CONFIG_SYSTEM": {"GIT_CONFIG_NOSYSTEM": "0", "GIT_CONFIG_SYSTEM": config},
+            }
+            for name, env in scopes.items():
+                with self.subTest(chave=key, variavel=name):
+                    self.assertEqual(self.lookup_with(env), expected)
+
     def test_a_version_that_only_exists_in_a_merged_branch_counts(self):
         git(self.kit.root, "checkout", "-q", "-b", "lado")
         self.kit.write("docs/extra.md", b"extra do ramo\n")
@@ -3031,7 +3129,7 @@ class KitCloneIsReadOnlyTests(TempCase):
             calls.append((list(args), kwargs.get("env") or {}))
             return real_run(args, *rest, **kwargs)
 
-        env = {"GIT_DIR": str(self.tmp / "outro" / ".git"), "GIT_INDEX_FILE": str(self.tmp / "outro" / "index")}
+        env = {name: str(self.tmp / "outro" / name) for name in installer.GIT_REDIRECT_VARS}
         with mock.patch.object(installer.subprocess, "run", spy):
             run_cli(str(self.dest), "--atualizar", "--aplicar", kit_root=self.kit.root, env=env)
         position = 3 + len(installer.GIT_READ_CONFIG)
@@ -3042,7 +3140,7 @@ class KitCloneIsReadOnlyTests(TempCase):
                 self.assertEqual(git_env_used.get("GIT_OPTIONAL_LOCKS"), "0")
                 self.assertEqual(git_env_used.get("GIT_NO_LAZY_FETCH"), "1")
                 self.assertEqual(git_env_used.get("GIT_TERMINAL_PROMPT"), "0")
-                self.assertFalse(set(GIT_REDIRECT_VARS) & set(git_env_used))
+                self.assertFalse(installer.GIT_REDIRECT_VARS & set(git_env_used))
 
 
 class ZipOfTheRealKitTests(unittest.TestCase):

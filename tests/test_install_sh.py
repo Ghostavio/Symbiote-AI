@@ -6,17 +6,20 @@ rastreados do kit num repositório git novo e com tags próprias, e o usam como
 SYMBIOTE_AI_REPO. HOME e SYMBIOTE_AI_HOME ficam em pastas temporárias.
 """
 
+import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / "install.sh"
+INSTALLER_PATH = REPO_ROOT / "scripts" / "install-kit.py"
 SH = shutil.which("sh")
 GIT = shutil.which("git")
 PYTHON3 = shutil.which("python3")
@@ -28,6 +31,17 @@ GIT_REDIRECT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_D
 ISOLATED_GIT = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
 COMMITTER = ("-c", "user.name=Teste", "-c", "user.email=teste@example.invalid")
 COMMITTER += ("-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false")
+
+
+def load_installer():
+    spec = importlib.util.spec_from_file_location("install_kit_for_install_sh_tests", INSTALLER_PATH)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+installer = load_installer()
 
 
 def script_text():
@@ -42,7 +56,7 @@ def default_version():
 
 
 def git(root, *args):
-    env = {key: value for key, value in os.environ.items() if key not in GIT_REDIRECT_VARS}
+    env = {key: value for key, value in os.environ.items() if key not in installer.GIT_REDIRECT_VARS}
     env.update(ISOLATED_GIT)
     result = subprocess.run([GIT, "-C", str(root), *args], check=True, capture_output=True, env=env)
     return result.stdout.decode("utf-8").strip()
@@ -98,6 +112,19 @@ class InstallShTextTest(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "o Windows não tem o bit de execução")
     def test_is_executable(self):
         self.assertTrue(os.access(SCRIPT, os.X_OK))
+
+    def test_unsets_the_same_git_variables_as_the_installer(self):
+        # O script tira do ambiente as variáveis que o scripts/install-kit.py tira antes de chamar o git.
+        # No comando de aplicar, o --git-dir e o --work-tree valem acima do GIT_DIR e do GIT_WORK_TREE.
+        expected = set(installer.GIT_REDIRECT_VARS)
+        self.assertIn("GIT_ALTERNATE_OBJECT_DIRECTORIES", expected)
+        text = script_text().replace("\\\n", " ")
+        unset = re.findall(r"^\s*unset ((?:GIT_[A-Z_]+ *)+)$", text, re.MULTILINE)
+        self.assertEqual(len(unset), 1, unset)
+        self.assertEqual(set(unset[0].split()), expected)
+        apply_lines = [line for line in text.splitlines() if line.lstrip().startswith("comando=")]
+        removed = set(re.findall(r" -u (GIT_[A-Z_]+)", "\n".join(apply_lines)))
+        self.assertEqual(removed, expected - {"GIT_DIR", "GIT_WORK_TREE"})
 
     def test_default_version_is_the_latest_release_in_the_changelog(self):
         changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
@@ -185,7 +212,7 @@ class InstallShRunTest(unittest.TestCase):
         return subprocess.run([SH, "-c", command], capture_output=True, text=True, env=env, cwd=cwd)
 
     def clone_kit(self, target):
-        subprocess.run([GIT, "clone", "--quiet", "--", self.repo, str(target)], check=True, capture_output=True)
+        git(self.tmp, "clone", "--quiet", "--", self.repo, str(target))
 
     def assert_refused(self, result, *words):
         self.assertEqual(result.returncode, 2, result.stderr)
@@ -341,6 +368,252 @@ class InstallShRunTest(unittest.TestCase):
                 self.assert_refused(result, word)
                 self.assertEqual(git(other, "symbolic-ref", "HEAD"), "refs/heads/main")
                 self.assertEqual(git(other, "status", "--porcelain"), "")
+
+    def test_the_clone_keeps_its_own_objects(self):
+        # Um GIT_ALTERNATE_OBJECT_DIRECTORIES vindo do ambiente não muda o clone: ele guarda todos os
+        # próprios objetos. O endereço file:// passa pela busca do git, como um endereço de rede.
+        mirror = self.tmp / "espelho.git"
+        git(self.tmp, "clone", "--quiet", "--mirror", "--", self.repo, str(mirror))
+        extra = {"SYMBIOTE_AI_REPO": Path(self.repo).as_uri(), "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(mirror / "objects")}
+        result = self.run_sh(str(self.project), extra=extra)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        check = subprocess.run(
+            [GIT, "-C", str(self.kit), "fsck", "--connectivity-only"],
+            capture_output=True,
+            text=True,
+            env={**env, **ISOLATED_GIT},
+        )
+        self.assertEqual(check.returncode, 0, check.stderr)
+        self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit1)
+
+    def test_the_origin_check_reads_only_the_clone(self):
+        # A configuração vinda do ambiente não muda a origin conferida: vale a da configuração do clone.
+        self.clone_kit(self.kit)
+        self.clone_kit(self.tmp / "outro")
+        git(self.kit, "remote", "set-url", "origin", str(self.tmp / "outro"))
+        config = self.tmp / "config-de-fora"
+        config.write_text(f'[remote "origin"]\n\turl = {self.repo}\n', encoding="utf-8")
+        cases = {
+            "GIT_CONFIG": {"GIT_CONFIG": str(config)},
+            "GIT_CONFIG_COUNT": {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "remote.origin.url", "GIT_CONFIG_VALUE_0": self.repo},
+            "GIT_CONFIG_PARAMETERS": {"GIT_CONFIG_PARAMETERS": f"'remote.origin.url'='{self.repo}'"},
+        }
+        for name, extra in cases.items():
+            with self.subTest(variavel=name):
+                self.assert_refused(self.run_sh(str(self.project), extra=extra), "origin")
+
+    def test_the_origin_check_does_not_read_global_or_system_config(self):
+        # Um clone sem origin na própria configuração é recusado, mesmo com a origin esperada na
+        # configuração global ou na de sistema.
+        self.clone_kit(self.kit)
+        git(self.kit, "config", "--unset", "remote.origin.url")
+        config = self.tmp / "config-com-origin"
+        config.write_text(f'[remote "origin"]\n\turl = {self.repo}\n', encoding="utf-8")
+        cases = {
+            "GIT_CONFIG_GLOBAL": {"GIT_CONFIG_GLOBAL": str(config)},
+            "GIT_CONFIG_SYSTEM": {"GIT_CONFIG_NOSYSTEM": "0", "GIT_CONFIG_SYSTEM": str(config)},
+        }
+        for name, extra in cases.items():
+            with self.subTest(variavel=name):
+                self.assert_refused(self.run_sh(str(self.project), extra=extra), "origin")
+
+    def test_git_config_in_the_environment_does_not_stop_a_clone_with_the_right_origin(self):
+        # Com o GIT_CONFIG posto, o git config --local para com erro. O script tira a variável do ambiente, e
+        # a conferência lê a origin da configuração do clone.
+        self.clone_kit(self.kit)
+        config = self.tmp / "config-de-fora"
+        config.write_text("[symbiote]\n\tmarca = 1\n", encoding="utf-8")
+        result = self.run_sh(str(self.project), extra={"GIT_CONFIG": str(config)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit1)
+
+    def test_the_origin_check_reads_the_files_included_by_the_clone_config(self):
+        # Um arquivo incluído pelo .git/config do clone faz parte da configuração do clone: com a seção
+        # remote.origin movida para ele, a segunda execução confere a origin e troca de versão.
+        self.assertEqual(self.run_sh(str(self.project)).returncode, 0)
+        git(self.kit, "config", "--remove-section", "remote.origin")
+        origin = f'[remote "origin"]\n\turl = {self.repo}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n'
+        (self.kit / ".git" / "origin.config").write_text(origin, encoding="utf-8")
+        git(self.kit, "config", "include.path", "origin.config")
+        result = self.run_sh(str(self.project), version="v9.9.10")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit2)
+
+    def test_the_fetch_uses_the_address_that_the_origin_check_accepted(self):
+        # A busca vai ao endereço do SYMBIOTE_AI_REPO, o mesmo da conferência, e não aos outros endereços
+        # da origin: um segundo endereço, na configuração global ou na do clone, não traz a tag a mais.
+        address = Path(self.repo).as_uri()
+        other = self.tmp / "outro.git"
+        git(self.tmp, "clone", "--quiet", "--bare", "--", self.repo, str(other))
+        git(other, *COMMITTER, "tag", "marca-de-fora", self.commit1)
+        config = self.tmp / "config-global"
+        config.write_text(f'[remote "origin"]\n\turl = {other.as_uri()}\n', encoding="utf-8")
+        cases = {"global": {"GIT_CONFIG_GLOBAL": str(config)}, "do clone": {}}
+        for name, extra in cases.items():
+            with self.subTest(configuracao=name):
+                shutil.rmtree(self.kit, ignore_errors=True)
+                git(self.tmp, "clone", "--quiet", "--", address, str(self.kit))
+                if not extra:
+                    git(self.kit, "config", "remote.origin.url", other.as_uri())
+                    git(self.kit, "config", "--add", "remote.origin.url", address)
+                result = self.run_sh(str(self.project), extra={"SYMBIOTE_AI_REPO": address, **extra})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(git(self.kit, "tag", "--list", "marca-de-fora"), "")
+
+    def test_a_second_run_works_when_the_head_of_the_repository_points_to_a_missing_branch(self):
+        # O HEAD do repositório aponta para um ramo que não existe, e o ramo e as tags do kit estão lá. A
+        # primeira execução clona, e a segunda, com o clone que já existe, busca e troca de versão.
+        mirror = self.tmp / "espelho.git"
+        git(self.tmp, "init", "-q", "--bare", str(mirror))
+        git(mirror, "symbolic-ref", "HEAD", "refs/heads/nao-existe")
+        git(self.repo, "push", "-q", mirror.as_uri(), "main", "--tags")
+        extra = {"SYMBIOTE_AI_REPO": mirror.as_uri()}
+        for version, commit in (("v9.9.9", self.commit1), ("v9.9.10", self.commit2)):
+            with self.subTest(versao=version):
+                result = self.run_sh(str(self.project), version=version, extra=extra)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(git(self.kit, "rev-parse", "HEAD"), commit)
+
+    def test_a_tag_in_the_clone_survives_the_fetch_prune_of_the_global_config(self):
+        # O repositório deixou de ter a tag, e o clone ainda a tem: com o fetch.prune ligado na configuração
+        # global do git, a busca não a apaga, e a versão continua valendo. O ramo que sumiu sai, como o prune pede.
+        remote = self.tmp / "remoto.git"
+        git(self.tmp, "clone", "--quiet", "--bare", "--", self.repo, str(remote))
+        git(remote, "branch", "ramo-antigo", self.commit1)
+        config = self.tmp / "config-global"
+        config.write_text("[fetch]\n\tprune = true\n", encoding="utf-8")
+        extra = {"SYMBIOTE_AI_REPO": str(remote), "GIT_CONFIG_GLOBAL": str(config)}
+        self.assertEqual(self.run_sh(str(self.project), extra=extra).returncode, 0)
+        self.assertNotEqual(git(self.kit, "branch", "--remotes", "--list", "origin/ramo-antigo"), "")
+        git(remote, "tag", "-d", "v9.9.9")
+        git(remote, "branch", "-D", "ramo-antigo")
+        result = self.run_sh(str(self.project), extra=extra)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit1)
+        self.assertEqual(git(self.kit, "branch", "--remotes", "--list", "origin/ramo-antigo"), "")
+
+    def config_hint(self, names):
+        return (
+            f"symbiote-ai: o script não usa a configuração do git passada por {names}. Ponha essa configuração "
+            "na global do git, com git config --global.\n"
+        )
+
+    def insteadof_case(self):
+        """Uma origem que só existe pelo insteadOf: o endereço que o script recebe e o insteadOf, por GIT_CONFIG_COUNT."""
+        address = (self.tmp / "so-pelo-insteadof").as_uri()
+        extra = {
+            "SYMBIOTE_AI_REPO": address,
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": f"url.{Path(self.repo).as_uri()}.insteadOf",
+            "GIT_CONFIG_VALUE_0": address,
+            "GIT_CONFIG_KEY_1": "symbiote.marca",
+            "GIT_CONFIG_VALUE_1": "valor-da-marca",
+        }
+        return address, extra
+
+    def test_a_failed_clone_or_fetch_names_the_git_config_variables_without_their_values(self):
+        # A configuração do git passada por variável de ambiente não vale no clone nem na busca. Quando
+        # um dos dois falha, uma linha depois do erro diz os nomes das variáveis postas, nunca os valores.
+        address, extra = self.insteadof_case()
+        clone_error = f"{ERROR_PREFIX}não foi possível clonar {address}.\n"
+        fetch_error = f"{ERROR_PREFIX}não foi possível buscar as versões em {address}. A causa está na mensagem do git, acima.\n"
+        cases = {
+            "GIT_CONFIG_COUNT": (extra, "GIT_CONFIG_COUNT"),
+            "GIT_CONFIG_COUNT e GIT_CONFIG_PARAMETERS": (
+                {**extra, "GIT_CONFIG_PARAMETERS": "'symbiote.outra'='valor-da-marca'"},
+                "GIT_CONFIG_COUNT e GIT_CONFIG_PARAMETERS",
+            ),
+            "GIT_CONFIG_PARAMETERS": (
+                {"SYMBIOTE_AI_REPO": address, "GIT_CONFIG_PARAMETERS": "'symbiote.outra'='valor-da-marca'"},
+                "GIT_CONFIG_PARAMETERS",
+            ),
+            # O GIT_CONFIG sozinho só vale para o git config e não muda o clone nem a busca: a linha não aparece.
+            "GIT_CONFIG": ({"SYMBIOTE_AI_REPO": address, "GIT_CONFIG": str(self.tmp / "valor-da-marca")}, None),
+            # Um GIT_CONFIG_COUNT igual a 0 não passa configuração nenhuma: a linha também não aparece.
+            "GIT_CONFIG_COUNT igual a 0": ({"SYMBIOTE_AI_REPO": address, "GIT_CONFIG_COUNT": "0"}, None),
+        }
+        for name, (env, names) in cases.items():
+            with self.subTest(variaveis=name):
+                result = self.run_sh(str(self.project), extra=env)
+                self.assert_refused(result)
+                hint = self.config_hint(names) if names else ""
+                self.assertTrue(result.stderr.endswith(clone_error + hint), result.stderr)
+                self.assertEqual("configuração do git passada por" in result.stderr, names is not None, result.stderr)
+                for value in (self.repo, "valor-da-marca", "symbiote.marca", "symbiote.outra", "GIT_CONFIG_KEY", "GIT_CONFIG_VALUE"):
+                    self.assertNotIn(value, result.stderr)
+                self.assertFalse(self.kit.exists())
+        # Na busca, num clone que já existe, com a origin nesse endereço.
+        self.clone_kit(self.kit)
+        git(self.kit, "remote", "set-url", "origin", address)
+        result = self.run_sh(str(self.project), extra=extra)
+        self.assert_refused(result)
+        self.assertTrue(result.stderr.endswith(fetch_error + self.config_hint("GIT_CONFIG_COUNT")), result.stderr)
+        self.assertNotIn("valor-da-marca", result.stderr)
+
+    def test_the_insteadof_in_the_global_config_works(self):
+        # A mensagem manda pôr a configuração na global do git: o mesmo insteadOf vale ali.
+        address, _ = self.insteadof_case()
+        config = self.tmp / "config-global"
+        config.write_text(f'[url "{Path(self.repo).as_uri()}"]\n\tinsteadOf = {address}\n', encoding="utf-8")
+        result = self.run_sh(str(self.project), extra={"SYMBIOTE_AI_REPO": address, "GIT_CONFIG_GLOBAL": str(config)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(git(self.kit, "rev-parse", "HEAD"), self.commit1)
+
+    def test_a_failed_clone_without_git_config_variables_has_no_extra_line(self):
+        address, _ = self.insteadof_case()
+        result = self.run_sh(str(self.project), extra={"SYMBIOTE_AI_REPO": address})
+        self.assert_refused(result)
+        self.assertTrue(result.stderr.endswith(f"\n{ERROR_PREFIX}não foi possível clonar {address}.\n"), result.stderr)
+        self.assertNotIn("configuração do git passada por", result.stderr)
+
+    def test_git_config_variables_add_no_line_when_the_clone_works(self):
+        extra = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "symbiote.marca", "GIT_CONFIG_VALUE_0": "valor-da-marca"}
+        extra["GIT_CONFIG_PARAMETERS"] = "'symbiote.outra'='x'"
+        result = self.run_sh(str(self.project), extra=extra)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("configuração do git passada por", result.stderr)
+        self.assertNotIn("HTTPS_PROXY", result.stderr)
+
+    def test_proxy_and_certificate_variables_reach_git(self):
+        # O scripts/README.md cita o HTTPS_PROXY e o GIT_SSL_CAINFO como variáveis que continuam valendo num
+        # endereço https://: o script e o instalador as passam ao git como vieram. O endereço local não usa
+        # nenhuma das duas.
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        seen = self.tmp / "git-viu"
+        script = f"#!/bin/sh\nprintf '%s|%s\\n' \"${{HTTPS_PROXY-}}\" \"${{GIT_SSL_CAINFO-}}\" >> '{seen}'\nexec '{GIT}' \"$@\"\n"
+        (bin_dir / "git").write_text(script, encoding="utf-8")
+        (bin_dir / "git").chmod(0o755)
+        path = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
+        extra = {"HTTPS_PROXY": "http://127.0.0.1:9", "GIT_SSL_CAINFO": str(self.tmp / "ca.pem")}
+        result = self.run_sh(str(self.project), path=path, extra=extra)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = seen.read_text(encoding="utf-8").splitlines()
+        self.assertGreater(len(lines), 1)
+        self.assertEqual(set(lines), {f"http://127.0.0.1:9|{self.tmp / 'ca.pem'}"})
+
+    def test_git_config_from_the_environment_does_not_reach_the_checkout(self):
+        # Um core.hooksPath vindo do ambiente não muda os ganchos do checkout do script nem os do
+        # checkout do comando de aplicar.
+        hooks = self.tmp / "ganchos"
+        hooks.mkdir()
+        marker = self.tmp / "gancho-rodou"
+        (hooks / "post-checkout").write_text(f"#!/bin/sh\n: > '{marker}'\n", encoding="utf-8")
+        (hooks / "post-checkout").chmod(0o755)
+        cases = {
+            "GIT_CONFIG_COUNT": {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.hooksPath", "GIT_CONFIG_VALUE_0": str(hooks)},
+            "GIT_CONFIG_PARAMETERS": {"GIT_CONFIG_PARAMETERS": f"'core.hookspath'='{hooks}'"},
+        }
+        for name, extra in cases.items():
+            with self.subTest(variavel=name):
+                marker.unlink(missing_ok=True)
+                result = self.run_sh(str(self.project), extra=extra)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse(marker.exists(), "o checkout do script rodou o gancho")
+                applied = self.paste(result, self.home, extra=extra)
+                self.assertEqual(applied.returncode, 0, applied.stderr)
+                self.assertFalse(marker.exists(), "o checkout do comando de aplicar rodou o gancho")
 
     def test_second_run_reuses_the_clone_and_switches_version(self):
         # Com o endereço relativo, a origin gravada pelo git ainda casa na segunda vez, mesmo
