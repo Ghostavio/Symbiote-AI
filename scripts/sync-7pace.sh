@@ -5,12 +5,15 @@
 #
 # Uso:
 #   ./scripts/sync-7pace.sh \
-#     --description "FASE 1: Camada de domínio" \
+#     --description "$(cat "<pasta>/descricao.txt")" \
 #     --start "2026-01-14T14:00:00-03:00" \
 #     --end "2026-01-14T16:00:00-03:00" \
 #     --work-item-id 1234 \
 #     [--activity-type "Desenvolvimento"] \
 #     [--dry-run]
+#
+# A descrição entra por arquivo, nunca no texto do comando. O passo a
+# passo está em scripts/README.md.
 #
 # Activity types: nomes de exemplo mapeados no bloco de Activity Type IDs
 #                 abaixo; ajuste à taxonomia do seu tenant (nome
