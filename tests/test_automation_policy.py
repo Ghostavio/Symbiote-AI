@@ -51,6 +51,27 @@ DEFAULT_ROWS = (
 # O modelo traz o nome em pt-BR entre parênteses, como no título da seção, porque o AGENTS.md cita a parte por ele.
 ADJUST_HEADINGS = ("### Como ajustar um valor", "### How to change a value (Como ajustar um valor)")
 
+# A seção que vem antes da política e manda segui-la: o título e o único parágrafo, em cada língua.
+BEFORE_ACTING = (
+    (
+        TEMPLATE,
+        "## Antes de agir",
+        (
+            "Antes de um commit, um push, um PR ou MR, um merge, um deploy, de apagar algo, de mudar o estado de um item no board ou de registrar horas, siga a Política de automação abaixo.",
+            "Para mudar quem faz uma dessas ações, siga Como ajustar um valor, na mesma seção.",
+        ),
+    ),
+    (
+        MODEL,
+        "## Before acting",
+        (
+            "Before a commit, a push, a PR or MR, a merge, a deploy, deleting anything, changing the state of a board item, or logging time, follow the Automation policy below.",
+            "Stop where it says.",
+            "To change who does one of these actions, follow How to change a value in the same section.",
+        ),
+    ),
+)
+
 # As regras, parágrafo a parágrafo e frase a frase, no template (pt-BR) e no modelo (inglês).
 # Cada parágrafo ou item de lista tem de estar inteiro: uma frase trocada, apagada ou
 # acrescentada nele reprova o teste. Mudar uma destas frases é mudar a regra: mude o
@@ -397,11 +418,14 @@ KIT_SECTION_RULES = (
 # O aviso do topo do modelo, parágrafo a parágrafo e sem nenhum outro. Os três primeiros falam da
 # referência gerada. O último leva só o destino oficial até o CONTRIBUTING.md.
 NOTICE_GENERATED = (
-    ("READ THIS FILE AT THE START OF EVERY SESSION BEFORE MAKING ANY CHANGES.",),
+    (
+        "Read this file before changing anything in the project.",
+        "It says how the project is built, what new code follows, and which actions wait for the person.",
+    ),
     (
         "This file is generated per project.",
         "The `simbiose` process, for an existing or a new project, fills in [`templates/project-reference.template.md`](../templates/project-reference.template.md) with the host project's architecture, stack and conventions, and writes the result here.",
-        "Keep the CRITICAL RULES below when generating it.",
+        "Keep the Before acting section below when generating it.",
     ),
     (
         "Until it is generated, read the template and [`docs/discovery.md`](../docs/discovery.md) (also a model to fill in), and run `simbiose` to adapt the kit to the project.",
@@ -597,6 +621,13 @@ class PolicyTableTests(unittest.TestCase):
         en_values = [row[1] for row in first_table(model)]
         self.assertEqual(pt_values, [row[2] for row in DEFAULT_ROWS])
         self.assertEqual(en_values, [VALUES[row[2]] for row in DEFAULT_ROWS])
+
+
+class BeforeActingTests(RuleAssertions):
+    def test_the_reference_sends_to_the_policy_before_an_action(self):
+        for path, heading, rule in BEFORE_ACTING:
+            with self.subTest(path=path.name):
+                self.assert_whole((rule,), section(path.read_text(encoding="utf-8"), heading), path.name)
 
 
 class AdjustingTests(RuleAssertions):

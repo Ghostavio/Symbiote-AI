@@ -1,18 +1,16 @@
 # <PROJECT_NAME> - Referência do Projeto
 
 > **TEMPLATE** — preencha os marcadores `<...>` e `(preencha: ...)` com os dados do seu projeto.
-> **LEIA ESTE ARQUIVO NO INÍCIO DE CADA SESSÃO DE DESENVOLVIMENTO** (humano ou AI).
+> **Leia este arquivo antes de mudar algo no projeto**, seja você uma pessoa ou um agente: ele diz como o projeto é feito, o que o código novo segue e quais ações esperam a pessoa.
 > Overview alto-nível da arquitetura, stack, padrões e convenções do projeto.
 > Complementado por [`docs/discovery.md`](../docs/discovery.md) (snapshot file-level do codebase; também é um modelo a preencher pelo projeto).
 > Se o projeto acoplou adaptadores em `adapters/` via `simbiose` (ex.: `adapters/stacks/angular/`), componha aqui as convenções declaradas em `files.conventions` de cada adaptador ativo.
 
 ---
 
-## Regras Críticas
+## Antes de agir
 
-1. Sempre leia este arquivo antes de iniciar qualquer tarefa.
-2. Respeite a arquitetura e os padrões existentes descritos abaixo.
-3. Antes de um commit, um push, um PR ou MR, um merge, um deploy, de apagar algo, de mudar o estado de um item no board ou de registrar horas, siga a **Política de automação** abaixo. Para mudar quem faz uma dessas ações, siga **Como ajustar um valor**, na mesma seção.
+Antes de um commit, um push, um PR ou MR, um merge, um deploy, de apagar algo, de mudar o estado de um item no board ou de registrar horas, siga a **Política de automação** abaixo. Para mudar quem faz uma dessas ações, siga **Como ajustar um valor**, na mesma seção.
 
 ---
 
