@@ -6,7 +6,7 @@ description: "xUnit controller and service tests covering 100% of handled return
 # .NET Test Generator (`dotnet-gen-test`)
 
 ## Hard Rules
-1. **Controller & Readiness Pre-Flight Gate**: Always require the **Controller name** and verify the Controller, target endpoint, and concrete Service method exist and **do not** throw `NotImplementedException`. If missing/unimplemented, **STOP** and instruct the user to finish [dotnet-gen-controller.md](./dotnet-gen-controller.md) / [dotnet-gen-service.md](./dotnet-gen-service.md) first.
+1. **Controller & Readiness Pre-Flight Gate**: Always require the **Controller name** and verify the Controller, target endpoint, and concrete Service method exist and **do not** throw `NotImplementedException`. If missing/unimplemented, **STOP** and instruct the user to finish [dotnet-gen-controller](../dotnet-gen-controller/SKILL.md) / [dotnet-gen-service](../dotnet-gen-service/SKILL.md) first.
 2. **100% Handled Return Coverage (Keep Tests Simple)**: Write 1 simple, direct `[Fact]` per built-in FluentValidation rule (`400`)—avoiding over-engineered helpers or redundant permutations—1 `[Fact]` per `EnumErrosApi` business error branch (`400`/`401`/`403`/`404`/`409`/etc.), and 1 `[Fact]` per success branch (empty list, populated data, filters, DB mutations).
 3. **Mandatory `ITestOutputHelper` Logging**: Every `[Fact]` **must** print serialized response content (Enum `code` + `message` or data payload) and `[PASS]`/`[FAIL]` status via `ITestOutputHelper`.
 4. **Zero `.env` Reads**: Never read `.env*` or `mcp_secrets.env`; never put real credentials in fixtures.

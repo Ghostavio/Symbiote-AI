@@ -171,10 +171,6 @@ O instalador troca só os arquivos que o projeto não mexeu, provados pelo regis
 | `setup-sonarqube-mcp` | Configura o MCP do SonarQube (via Docker) |
 | `setup-7pace` | Configura a integração com 7pace |
 | `full-setup` | Setup completo do ambiente numa máquina nova |
-| `dotnet-gen-entity` | Gera Entity, View, DbContext e Model .NET com split EF Core vs Dapper parametrizado |
-| `dotnet-gen-service` | Implementa Service .NET com FluentValidation, EnumErrosApi, contratos de Response e Cache-Aside |
-| `dotnet-gen-controller` | Gera Controller Web API .NET fino, DTOs de Request/Response, interface e stub de Service |
-| `dotnet-gen-test` | Gera testes xUnit de Controller e Service .NET com cobertura de retornos e ITestOutputHelper |
 
 ## Layout
 

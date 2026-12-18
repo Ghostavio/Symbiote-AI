@@ -792,6 +792,18 @@ class ValidateKitTests(unittest.TestCase):
             f"Expected language-scoped editor settings only, got: {list(editor_settings)}",
         )
 
+        expected_skills = [
+            "skills/dotnet-gen-entity",
+            "skills/dotnet-gen-controller",
+            "skills/dotnet-gen-service",
+            "skills/dotnet-gen-test",
+        ]
+        self.assertEqual(manifest["files"].get("skills"), expected_skills)
+        for rel_skill in expected_skills:
+            self.assertTrue((adapter_dir / rel_skill / "SKILL.md").is_file())
+            skill_name = Path(rel_skill).name
+            self.assertFalse((REPO_ROOT / "processes" / f"{skill_name}.md").exists())
+
     def test_cloud_and_observability_adapters_manifests_avoid_unconfirmed_commands_and_generic_files(self):
         expected = [
             ("cloud", "cloudflare", "cloud", ["wrangler.toml"], ["wrangler"]),

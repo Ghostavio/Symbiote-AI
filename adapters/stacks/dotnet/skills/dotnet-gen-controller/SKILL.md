@@ -7,7 +7,7 @@ description: "Scaffolding thin .NET Web API controllers, Request and mandatory R
 
 ## Hard Rules
 
-1. **Mandatory `NotImplementedException` Service Stub**: Whenever adding an endpoint linking Controller -> `I<Context>Service`, add the signature to `I<Context>Service` AND create/update `Application/Services/Base/<Context>Service.cs` throwing `new NotImplementedException();`. Business logic belongs exclusively to [dotnet-gen-service.md](./dotnet-gen-service.md).
+1. **Mandatory `NotImplementedException` Service Stub**: Whenever adding an endpoint linking Controller -> `I<Context>Service`, add the signature to `I<Context>Service` AND create/update `Application/Services/Base/<Context>Service.cs` throwing `new NotImplementedException();`. Business logic belongs exclusively to [dotnet-gen-service](../dotnet-gen-service/SKILL.md).
 2. **Mandatory Dedicated Response Contract**: Every endpoint **must** have `Application/Interfaces/Response/<Verb><Action>Response.cs` (for data payloads, paginated items inside `ResponsePaginationBase<{Verb}{Action}Response>`, and status/confirmation `{ Code, Message }` responses alike).
 3. **Thin Controllers Only**: Controllers only route, authorize, extract claims/headers (`JsonWebTokenService.GetClaimValue(authorization, "email")`), and delegate to `_<context>Service.<MethodName>(request)` — zero validation or business logic.
 4. **Zero `.env` Reads**: Never read `.env*` or `mcp_secrets.env` (only `.env-example` / `env-example.txt`); never hardcode credentials.
@@ -57,4 +57,4 @@ description: "Scaffolding thin .NET Web API controllers, Request and mandatory R
    ```
 
 6. **DI & Build**: Register `services.AddScoped<I<Context>Service, <Context>Service>();` in `Startup.cs` (`ConfigureServices`), then run `dotnet build`.
-7. **Next Steps**: Implement logic in [dotnet-gen-service.md](./dotnet-gen-service.md), then tests in [dotnet-gen-test.md](./dotnet-gen-test.md).
+7. **Next Steps**: Implement logic in [dotnet-gen-service](../dotnet-gen-service/SKILL.md), then tests in [dotnet-gen-test](../dotnet-gen-test/SKILL.md).

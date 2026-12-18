@@ -21,6 +21,12 @@
   "files": {
     "conventions": "conventions.md",
     "review_checks": "review-checks.md",
-    "editor_settings": "editor-settings.json"
+    "editor_settings": "editor-settings.json",
+    "skills": [
+      "skills/dotnet-gen-entity",
+      "skills/dotnet-gen-controller",
+      "skills/dotnet-gen-service",
+      "skills/dotnet-gen-test"
+    ]
   }
 }

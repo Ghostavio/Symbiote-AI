@@ -171,10 +171,6 @@ The installer replaces only the files the project did not touch, as proven by th
 | `setup-sonarqube-mcp` | Configures the SonarQube MCP (via Docker) |
 | `setup-7pace` | Configures 7pace Timetracker integration |
 | `full-setup` | Full environment setup on a new machine |
-| `dotnet-gen-entity` | Generates .NET Entity, View, DbContext, and Model with EF Core vs. parameterized Dapper SQL split |
-| `dotnet-gen-service` | Implements .NET Service with flat FluentValidation, EnumErrosApi, Response contracts, and Cache-Aside |
-| `dotnet-gen-controller` | Scaffolds thin .NET Web API controllers, Request/Response DTOs, Service interface, and stub |
-| `dotnet-gen-test` | Generates xUnit controller and service tests with 100% handled return coverage and ITestOutputHelper logging |
 
 ## Layout
 

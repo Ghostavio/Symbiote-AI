@@ -43,10 +43,6 @@ When the user requests one of these by name, open the corresponding canonical an
 | `setup-bitbucket-mcp`     | [processes/setup-bitbucket-mcp.md](../processes/setup-bitbucket-mcp.md) | Configurar Bitbucket Cloud (Git, PRs e Pipelines) via Atlassian Rovo MCP ou REST        |
 | `setup-gitlab-mcp`        | [processes/setup-gitlab-mcp.md](../processes/setup-gitlab-mcp.md) | Configurar GitLab.com ou Self-Managed (Git, MRs e CI) via MCP oficial, `glab` ou REST   |
 | `docs-target`             | [processes/docs-target.md](../processes/docs-target.md)       | Destino da documentação: repo ou plataforma externa (Confluence/Outline/Notion)         |
-| `dotnet-gen-entity`       | [processes/dotnet-gen-entity.md](../processes/dotnet-gen-entity.md) | Gerar Entity, View, DbContext e Model .NET com split EF Core vs Dapper parametrizado |
-| `dotnet-gen-service`      | [processes/dotnet-gen-service.md](../processes/dotnet-gen-service.md) | Implementar Service .NET com FluentValidation, EnumErrosApi, Response contracts e Cache-Aside |
-| `dotnet-gen-controller`   | [processes/dotnet-gen-controller.md](../processes/dotnet-gen-controller.md) | Gerar Controller Web API .NET fino, DTOs de Request/Response, interface e stub de Service |
-| `dotnet-gen-test`         | [processes/dotnet-gen-test.md](../processes/dotnet-gen-test.md) | Gerar testes xUnit de Controller e Service .NET com cobertura de retornos e ITestOutputHelper |
 
 ## Idioma e convenções de código
 

@@ -33,14 +33,14 @@ Convenções recomendadas para projetos backend **.NET / ASP.NET Core Web API** 
 - Nunca leia ou edite `.env`, `.env.local`, `.env.development`, `.env.staging`, `.env.production`, `.env.*` ou `mcp_secrets.env` — inspecione apenas templates como `env-example.txt`, `.env-example` ou `.env.example`.
 - Nunca hardcode credenciais, senhas, connection strings ou tokens em código C#, SQL ou fixtures de teste.
 
-## Fluxo recomendado com as skills `.NET` do kit
+## Fluxo recomendado com as skills `.NET` do adaptador
 
-Para entregas multi-camada em projetos .NET, execute as skills globais do kit na ordem de dependência (mantendo cada gate por camada):
+Para entregas multi-camada em projetos .NET, execute as skills deste adaptador na ordem de dependência (instaladas seletivamente pelo `simbiose` via `files.skills`, mantendo cada gate por camada):
 
-1. [`dotnet-gen-entity`](../../../processes/dotnet-gen-entity.md) — Entity, View, `DbSet` no `DbContext` e Model (split EF Core vs Dapper).
-2. [`dotnet-gen-controller`](../../../processes/dotnet-gen-controller.md) — Controller fino, Request/Response DTOs, interface `I<Context>Service`, stub `NotImplementedException` e DI.
-3. [`dotnet-gen-service`](../../../processes/dotnet-gen-service.md) — `EnumErrosApi`, `FluentValidation` plano, Cache-Aside e regras de negócio.
-4. [`dotnet-gen-test`](../../../processes/dotnet-gen-test.md) — Gate de prontidão (sem `NotImplementedException`), cobertura de 100% dos retornos tratados em xUnit e log obrigatório via `ITestOutputHelper`.
+1. [`dotnet-gen-entity`](skills/dotnet-gen-entity/SKILL.md) — Entity, View, `DbSet` no `DbContext` e Model (split EF Core vs Dapper).
+2. [`dotnet-gen-controller`](skills/dotnet-gen-controller/SKILL.md) — Controller fino, Request/Response DTOs, interface `I<Context>Service`, stub `NotImplementedException` e DI.
+3. [`dotnet-gen-service`](skills/dotnet-gen-service/SKILL.md) — `EnumErrosApi`, `FluentValidation` plano, Cache-Aside e regras de negócio.
+4. [`dotnet-gen-test`](skills/dotnet-gen-test/SKILL.md) — Gate de prontidão (sem `NotImplementedException`), cobertura de 100% dos retornos tratados em xUnit e log obrigatório via `ITestOutputHelper`.
 
 ## Organização (referência)
 
