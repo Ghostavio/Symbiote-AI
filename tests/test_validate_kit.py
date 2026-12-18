@@ -777,10 +777,30 @@ class ValidateKitTests(unittest.TestCase):
         self.assertEqual(manifest["id"], "dotnet")
         self.assertEqual(manifest["category"], "stack")
         self.assertNotIn("commands", manifest)
-        for fname in ("global.json", "Directory.Build.props", "Directory.Packages.props"):
+        for fname in (
+            "*.sln",
+            "*.slnx",
+            "*.csproj",
+            "Program.cs",
+            "global.json",
+            "Directory.Build.props",
+            "Directory.Packages.props",
+        ):
             self.assertIn(fname, manifest["detect"].get("files", []))
         self.assertNotIn("appsettings.json", manifest["detect"].get("files", []))
-        for pkg in ("Microsoft.EntityFrameworkCore", "Dapper", "FluentValidation", "xunit"):
+        for pkg in (
+            "Microsoft.EntityFrameworkCore",
+            "Npgsql.EntityFrameworkCore.PostgreSQL",
+            "Microsoft.EntityFrameworkCore.SqlServer",
+            "Dapper",
+            "Microsoft.Data.SqlClient",
+            "FluentValidation",
+            "xunit",
+            "NUnit",
+            "MSTest.TestFramework",
+            "Swashbuckle.AspNetCore",
+            "Microsoft.AspNetCore.OpenApi",
+        ):
             self.assertIn(pkg, manifest["detect"].get("packages", []))
 
         editor_settings = json.loads(
@@ -800,9 +820,17 @@ class ValidateKitTests(unittest.TestCase):
         ]
         self.assertEqual(manifest["files"].get("skills"), expected_skills)
         for rel_skill in expected_skills:
-            self.assertTrue((adapter_dir / rel_skill / "SKILL.md").is_file())
+            skill_md = adapter_dir / rel_skill / "SKILL.md"
+            self.assertTrue(skill_md.is_file())
             skill_name = Path(rel_skill).name
             self.assertFalse((REPO_ROOT / "processes" / f"{skill_name}.md").exists())
+            fm = validator.parse_frontmatter(skill_md.read_text(encoding="utf-8"))
+            self.assertIsNotNone(fm)
+            self.assertEqual(fm.get("name"), skill_name)
+            desc = fm.get("description", "")
+            self.assertTrue(desc)
+            self.assertNotIn("<", desc)
+            self.assertNotIn(">", desc)
 
     def test_cloud_and_observability_adapters_manifests_avoid_unconfirmed_commands_and_generic_files(self):
         expected = [
@@ -1118,6 +1146,136 @@ class ValidateKitTests(unittest.TestCase):
             joined = "\n".join(errors)
             self.assertIn("'source' must be a non-symlink relative path inside the repository", joined)
             self.assertIn("'target' must be a non-symlink relative path inside the repository", joined)
+
+    def test_dotnet_adapter_skills_and_generated_wrappers_have_no_angle_brackets(self):
+        dotnet_skills = (
+            "dotnet-gen-entity",
+            "dotnet-gen-controller",
+            "dotnet-gen-service",
+            "dotnet-gen-test",
+        )
+        skills_root = REPO_ROOT / "adapters" / "stacks" / "dotnet" / "skills"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root, "demo")
+
+            for skill_name in dotnet_skills:
+                source_fm = validator.parse_frontmatter(
+                    (skills_root / skill_name / "SKILL.md").read_text(encoding="utf-8")
+                )
+                self.assertIsNotNone(source_fm)
+                self.assertEqual(source_fm.get("name"), skill_name)
+                desc = source_fm.get("description", "")
+                self.assertTrue(desc)
+                self.assertNotIn("<", desc)
+                self.assertNotIn(">", desc)
+
+                # Simulate canonical + thin wrappers generated during simbiose/integrar
+                canonical_path = root / "processes" / f"{skill_name}.md"
+                canonical_path.write_text(
+                    f"---\nname: {skill_name}\ndescription: {json.dumps(desc, ensure_ascii=False)}\n---\n\n"
+                    f"# {skill_name}\n",
+                    encoding="utf-8",
+                )
+                wrapper_body = (
+                    f"---\nname: {skill_name}\ndescription: {json.dumps(desc, ensure_ascii=False)}\n---\n\n"
+                    f"Follow [`processes/{skill_name}.md`](../../../processes/{skill_name}.md).\n"
+                )
+                claude_wrapper = root / ".claude" / "skills" / skill_name / "SKILL.md"
+                agents_wrapper = root / ".agents" / "skills" / skill_name / "SKILL.md"
+                claude_wrapper.parent.mkdir(parents=True, exist_ok=True)
+                agents_wrapper.parent.mkdir(parents=True, exist_ok=True)
+                claude_wrapper.write_text(wrapper_body, encoding="utf-8")
+                agents_wrapper.write_text(wrapper_body, encoding="utf-8")
+
+                cursor_wrapper = root / ".cursor" / "rules" / f"{skill_name}.mdc"
+                cursor_wrapper.write_text(
+                    f"---\ndescription: {json.dumps(desc, ensure_ascii=False)}\n---\n\n"
+                    f"Follow `processes/{skill_name}.md`.\n",
+                    encoding="utf-8",
+                )
+                with (root / "AGENTS.md").open("a", encoding="utf-8") as f:
+                    f.write(f"| `{skill_name}` | [processes/{skill_name}.md](processes/{skill_name}.md) |\n")
+                with (root / ".github" / "copilot-instructions.md").open("a", encoding="utf-8") as f:
+                    f.write(f"| `{skill_name}` | [processes/{skill_name}.md](../processes/{skill_name}.md) |\n")
+
+                for generated_path in (canonical_path, claude_wrapper, agents_wrapper, cursor_wrapper):
+                    gen_fm = validator.parse_frontmatter(generated_path.read_text(encoding="utf-8"))
+                    self.assertIsNotNone(gen_fm, generated_path)
+                    gen_desc = gen_fm.get("description", "")
+                    self.assertEqual(gen_desc, desc, generated_path)
+                    self.assertNotIn("<", gen_desc, generated_path)
+                    self.assertNotIn(">", gen_desc, generated_path)
+
+            self.assertEqual(validator.validate_repo(root), [])
+
+    def test_frontmatter_description_rejects_angle_brackets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root, "demo")
+
+            (root / "processes" / "demo.md").write_text(
+                "---\nname: demo\ndescription: \"Scaffolding <Verb><Action>Response\"\n---\n\n# Demo\n",
+                encoding="utf-8",
+            )
+            (root / ".claude" / "skills" / "demo" / "SKILL.md").write_text(
+                "---\nname: demo\ndescription: \"Use <Context> service\"\n---\n\n"
+                "Follow [`processes/demo.md`](../../../processes/demo.md).\n",
+                encoding="utf-8",
+            )
+            (root / ".agents" / "skills" / "demo" / "SKILL.md").write_text(
+                "---\nname: demo\ndescription: \"Output > 0\"\n---\n\n"
+                "Follow [`processes/demo.md`](../../../processes/demo.md).\n",
+                encoding="utf-8",
+            )
+            (root / ".cursor" / "rules" / "demo.mdc").write_text(
+                "---\ndescription: \"Rule for <Entity>\"\n---\n\nFollow `processes/demo.md`.\n",
+                encoding="utf-8",
+            )
+
+            adapter_dir = root / "adapters" / "stacks" / "dotnet"
+            skill_dir = adapter_dir / "skills" / "dotnet-gen-controller"
+            skill_dir.mkdir(parents=True)
+            (adapter_dir / "conventions.md").write_text("# Conv\n", encoding="utf-8")
+            (adapter_dir / "review-checks.md").write_text("# Checks\n", encoding="utf-8")
+            (skill_dir / "SKILL.md").write_text(
+                "---\nname: dotnet-gen-controller\n"
+                "description: \"Scaffolding (<Verb><Action>Response) and I<Context>Service\"\n---\n\n"
+                "# dotnet-gen-controller\n",
+                encoding="utf-8",
+            )
+            (adapter_dir / "adapter.json").write_text(
+                json.dumps(
+                    {
+                        "id": "dotnet",
+                        "name": ".NET",
+                        "category": "stack",
+                        "description": "Adapter test",
+                        "detect": {"files": ["*.csproj"]},
+                        "files": {
+                            "conventions": "conventions.md",
+                            "review_checks": "review-checks.md",
+                            "skills": ["skills/dotnet-gen-controller"],
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            errors = validator.validate_repo(root)
+            joined = "\n".join(errors)
+            for rel_path in (
+                "processes/demo.md",
+                ".claude/skills/demo/SKILL.md",
+                ".agents/skills/demo/SKILL.md",
+                ".cursor/rules/demo.mdc",
+                "adapters/stacks/dotnet/skills/dotnet-gen-controller/SKILL.md",
+            ):
+                self.assertIn(
+                    f"{rel_path}: frontmatter description must not contain '<' or '>'",
+                    joined,
+                )
 
 
 if __name__ == "__main__":

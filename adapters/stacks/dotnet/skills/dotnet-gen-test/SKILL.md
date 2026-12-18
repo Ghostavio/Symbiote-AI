@@ -1,43 +1,41 @@
 ---
 name: dotnet-gen-test
-description: "xUnit controller and service tests covering 100% of handled returns, requiring a ready controller/service (no NotImplementedException) and ITestOutputHelper payload logging."
+description: "Use quando precisar criar testes unitários ou de integração em xUnit para controllers e services .NET já implementados (sem NotImplementedException), cobrindo validações, erros de negócio e cenários de sucesso."
 ---
 
-# .NET Test Generator (`dotnet-gen-test`)
+# Gerador de Testes .NET (`dotnet-gen-test`)
 
-## Hard Rules
-1. **Controller & Readiness Pre-Flight Gate**: Always require the **Controller name** and verify the Controller, target endpoint, and concrete Service method exist and **do not** throw `NotImplementedException`. If missing/unimplemented, **STOP** and instruct the user to finish [dotnet-gen-controller](../dotnet-gen-controller/SKILL.md) / [dotnet-gen-service](../dotnet-gen-service/SKILL.md) first.
-2. **100% Handled Return Coverage (Keep Tests Simple)**: Write 1 simple, direct `[Fact]` per built-in FluentValidation rule (`400`)—avoiding over-engineered helpers or redundant permutations—1 `[Fact]` per `EnumErrosApi` business error branch (`400`/`401`/`403`/`404`/`409`/etc.), and 1 `[Fact]` per success branch (empty list, populated data, filters, DB mutations).
-3. **Mandatory `ITestOutputHelper` Logging**: Every `[Fact]` **must** print serialized response content (Enum `code` + `message` or data payload) and `[PASS]`/`[FAIL]` status via `ITestOutputHelper`.
-4. **Zero `.env` Reads**: Never read `.env*` or `mcp_secrets.env`; never put real credentials in fixtures.
+## Diretrizes
+
+1. **Verificação de prontidão de Controller e Service**: peça sempre o **nome do Controller** e confirme antes de escrever testes que o Controller, o endpoint alvo e o método concreto do Service existem e não lançam `NotImplementedException`. Se algum estiver ausente ou ainda for um stub, interrompa a geração de testes e oriente o usuário a concluir primeiro [dotnet-gen-controller](../dotnet-gen-controller/SKILL.md) e [dotnet-gen-service](../dotnet-gen-service/SKILL.md) — testar um stub mascara lacunas de cobertura e gera falhas falsas.
+2. **Cobertura de 100% dos retornos tratados (mantendo os testes simples)**: escreva 1 `[Fact]` direto para cada regra do `FluentValidation` (`400`, incluindo limites máximos de `pageSize` e de coleções recebidas pela API) — evitando helpers superengenheirados ou permutações redundantes —, 1 `[Fact]` para cada ramo de erro de negócio `<ApiErrorCode>` (`400`/`401`/`403`/`404`/`409`/etc.), 1 `[Fact]` para cada ramo de sucesso (lista vazia, retorno populado, filtros, paginação por cursor `hasNextPage` true/false e mutações no banco) e teste de rollback em banco transacional real para operações atômicas EF Core + Dapper. Testes granulares e diretos facilitam identificar exatamente qual regra quebrou.
+3. **Diagnóstico opcional e saída limpa no CI**: `ITestOutputHelper` é opcional apenas para diagnóstico pontual com metadados não sensíveis (cenário, status HTTP ou código de erro). Não serialize nem imprima o payload completo da resposta no log do CI (evitando expor dados de teste) e deixe o relato de aprovação/falha sob responsabilidade das asserções do xUnit.
+4. **Proteção de segredos e arquivos de ambiente (agente vs. fixtures)**: para o **agente**, não leia nem edite `.env*`, `appsettings.*.local.json` nem `secrets.json` (apenas `.env.example` / `appsettings.Example.json`); para as **fixtures/testes**, não coloque credenciais, tokens ou connection strings reais em builders, fakers ou mocks.
 
 ---
 
-## Execution Protocol
+## Fluxo de execução
 
-1. **Pre-Flight Check**: Ask for Controller name if omitted; locate `<ApiProject>/Controllers/.../<ControllerName>.cs`, `I<Context>Service.cs`, `<Context>Service.cs`, and Validators. Enforce hard stop if any stub throws `NotImplementedException`.
-2. **Enumerate Coverage Matrix**: List every FluentValidation branch, `EnumErrosApi` return path, and success branch.
-3. **Test Infrastructure**:
-   - **Request Builders** (`<TestsProject>/Build/Request/<Verb><Action>RequestBuilder.cs`): inherit Request DTO, populate defaults with `Bogus.Faker("pt_BR")`, expose `.With<Prop>(...)` and `.WithInvalid<Prop>(...)`.
-   - **Entity Fakers** (`<TestsProject>/Mocks/Fakers/<Entity>Faker.cs`): static `Bogus.Faker<TEntity>`.
-   - **In-Memory SQLite**: reuse `AccountsServiceTestBase` / `UsersServiceTestBase` / `DbContextMockFactory` (`ATTACH DATABASE ':memory:' AS <schema>`). For new tables, add `CREATE TABLE IF NOT EXISTS <schema>.<table> (...)` and `INSERT OR REPLACE INTO <schema>.<table> SELECT * FROM main.<table>;` sync so Dapper `JOIN`s see EF Core inserts.
-4. **Controller Unit Tests** (`<TestsProject>/API/<Service>/<Scope>/<Context>Controller<Scope>Test.cs`):
-   Mock `I<Context>Service` with `NSubstitute`, pass `new JsonWebTokenService(null!)`, assert with `FluentAssertions` (`result.Should().BeSameAs(expected)`, `await _mockService.Received(1).<MethodName>(request)`), and log via `_output.WriteLine(...)`.
-5. **Service/Endpoint Tests** (`<TestsProject>/API/<Service>/<Scope>/<EndpointMethod>Test.cs`):
-   Group into `#region BadRequest Errors`, `#region NotFound Errors` (plus other HTTP codes), and `#region Success`. Include `LogTestResult`:
+1. **Checagem inicial de prontidão**: peça o nome do Controller se não tiver sido informado; localize `<ApiProject>/Controllers/.../<ControllerName>.cs`, `I<Context>Service.cs`, `<Context>Service.cs` e os Validators. Interrompa e avise o usuário caso algum método alvo ainda lance `NotImplementedException`.
+2. **Enumerar matriz de cobertura**: liste cada ramo do `FluentValidation` (inclusive limites de `pageSize` e tamanho máximo de coleções de entrada -> `400`), cada caminho de retorno de `<ApiErrorCode>`, cada cenário de sucesso (incluindo `hasNextPage == true` com `pageSize` itens e `hasNextPage == false` quando houver paginação por cursor `pageSize + 1`) e, quando houver escrita atômica combinando EF Core e Dapper, o cenário de falha na segunda escrita com rollback da primeira.
+3. **Infraestrutura de testes**:
+   - **Request Builders** (`<TestsProject>/Build/Request/<Verb><Action>RequestBuilder.cs`): herde do DTO de Request, preencha valores padrão com `Bogus.Faker("pt_BR")` e exponha `.With<Prop>(...)` e `.WithInvalid<Prop>(...)`.
+   - **Entity Fakers** (`<TestsProject>/Mocks/Fakers/<Entity>Faker.cs`): `Bogus.Faker<TEntity>` estático.
+   - **Banco de teste (mesmo mecanismo do host vs SQLite compatível)**: para consultas portáveis simples de EF Core, pode-se reutilizar `<Context>ServiceTestBase` / `<TestDbContextFactory>` (opções de replace: `ServiceTestBase` / `IntegrationTestBase` e `InMemoryDbContextFactory` / `SqliteDbContextFactory`). **Atenção aos limites do SQLite:** ele não executa SQL específico de PostgreSQL/SQL Server (como `NOW()`, `= ANY(@ids)`, `JSONB`, `TIMESTAMPTZ`, `OFFSET ... FETCH` ou `UNIQUEIDENTIFIER`) e o uso de bancos anexados sincronizados via cópia (`INSERT OR REPLACE`) faz leituras após exclusão divergirem da origem. Para SQL/Dapper, recursos específicos do provedor ou operações transacionais híbridas (**EF Core + Dapper**), escreva um teste de integração isolado no **mesmo mecanismo de banco do host** (ex.: **Testcontainers** ou banco de teste dedicado no mesmo SGBD — nunca EF Core `InMemory`, que não suporta transações reais); reserve o SQLite em memória apenas para consultas compatíveis e garanta que toda leitura após escrita ou exclusão consulte a **mesma fonte de dados**.
+   - **Teste de rollback para escritas atômicas EF Core + Dapper**: quando uma operação de negócio combinar escritas via EF Core e Dapper na mesma transação local, inclua um teste de integração que **provoque uma falha na segunda escrita** (ex.: violação de constraint/FK ou erro forçado antes do `CommitAsync`) e **confirme no banco que a primeira escrita sofreu rollback** (não foi persistida).
+4. **Testes unitários do Controller e teste HTTP de corpo inválido** (`<TestsProject>/API/<Service>/<Scope>/<Context>Controller<Scope>Test.cs`):
+   - **Unitário do Controller**: faça mock de `I<Context>Service` retornando `<ServiceResult<...>>` com `NSubstitute`, configure `ControllerContext` com `HttpContext.User = new ClaimsPrincipal(...)` quando o endpoint exigir claims autenticadas (não leia `[FromHeader] string authorization` bruto nem instancie serviços manuais de JWT como `new JsonWebTokenService(null!)`), valide o `ObjectResult` HTTP mapeado (`StatusCode` e `Value`) — ou `NoContentResult` em `204 No Content` — e confirme que as claims extraídas do `ClaimsPrincipal` chegaram ao request encaminhado ao serviço (`await _mockService.Received(1).<MethodName>(Arg.Is<{Verb}{Action}Request>(r => r.GetEmail() == expectedEmail), Arg.Any<CancellationToken>())`).
+   - **Teste HTTP para `[FromBody]` com corpo inválido**: chamar o método do controller diretamente no teste unitário pula o model binding e o filtro automático de `[ApiController]` (`ModelStateInvalidFilter`). Para endpoints que recebem `[FromBody]`, inclua também um teste HTTP (ex.: via `WebApplicationFactory<Program>` / `TestServer` e `HttpClient`) enviando um JSON com corpo inválido (como um valor incompatível com o tipo da propriedade) e validando:
+     1. o status `400 Bad Request`; e
+     2. a estrutura real do JSON da resposta (campos de `ValidationProblemDetails`, como `title`, `status` e `errors`, quando a fábrica padrão estiver ativa; ou o formato do `<ApiErrorResponse>` customizado quando `ApiBehaviorOptions.InvalidModelStateResponseFactory` estiver personalizada no host).
+5. **Testes de Service / Endpoint** (`<TestsProject>/API/<Service>/<Scope>/<EndpointMethod>Test.cs`):
+   Agrupe em `#region BadRequest Errors`, `#region NotFound Errors` (além de outros códigos HTTP) e `#region Success`. Faça asserções diretamente em `<ServiceResult<T>>` (`result.StatusCode`, `result.IsSuccess`, `result.Value`, `result.Error`) sem tipos MVC (`ObjectResult` / `StatusCodeResult`), deixando o resultado (pass/fail) e a mensagem de erro original com o xUnit (usando `ITestOutputHelper` apenas de forma opcional e com metadados não sensíveis quando precisar diagnosticar um caso pontual, sem serializar o payload completo no log). Em endpoints paginados ou em lote, inclua `[Fact]` validando rejeição `400` para `pageSize` e coleções acima do máximo permitido; quando usar paginação por cursor (`pageSize + 1`), valide tanto `hasNextPage == true` (retornando exatamente `pageSize` itens) quanto `hasNextPage == false`. Em fluxos híbridos atômicos EF Core + Dapper, inclua o teste de rollback provocando falha na segunda escrita e verificando no banco que a primeira não persistiu:
+
    ```csharp
-   protected void LogTestResult(string scenario, IActionResult result, bool passed)
-   {
-       var obj = result as ObjectResult;
-       var status = obj?.StatusCode ?? (result as StatusCodeResult)?.StatusCode;
-       var json = JsonSerializer.Serialize(obj?.Value, new JsonSerializerOptions { WriteIndented = true });
-       Output.WriteLine($"[{(passed ? "PASS" : "FAIL")}] {scenario} | StatusCode={status}\nContent: {json}");
-   }
+   Assert.False(result.IsSuccess);
+   Assert.Equal(StatusCodes.Status400BadRequest, result.StatusCode);
+   // asserções diretas em <ApiErrorResponse>.Messages com (int)<ApiErrorCode>.<ENUM> e .GetDescription()
    ```
-   Assert `ResponseApiError.Messages` contains expected `(int)EnumErrosApi.<ENUM>` and `.GetDescription()`, then call `LogTestResult(nameof(<TestMethod>), result, passed: true);`.
-6. **Execute & Verify**:
-   ```bash
-   dotnet test --filter "FullyQualifiedName~<TestClassName>" --logger "console;verbosity=detailed"
-   dotnet test
-   ```
-   Confirm zero failures, zero skips, and visible printed payloads + `[PASS]` for every test.
+
+   Valide que `<ApiErrorResponse>.Messages` contém o `(int)<ApiErrorCode>.<ENUM>` e `.GetDescription()` esperados.
+6. **Executar e verificar**: execute `<TEST_CMD>` (confirmado em `.claude/PROJECT_REFERENCE.md`, ex.: `dotnet test`) — e, quando o host usar `dotnet test`, você pode filtrar a classe recém-criada antes da suíte completa (ex.: `dotnet test --filter "FullyQualifiedName~<TestClassName>"`). Confirme zero falhas e zero skips.

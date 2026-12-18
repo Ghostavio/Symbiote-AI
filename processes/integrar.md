@@ -19,7 +19,7 @@ NUNCA reescreva arquivos sem antes apresentar o PLANO e obter confirmação expl
 
 Inspecione o repositório host (sem alterar nada ainda):
 
-- **Stack & linguagem:** `package.json`, `composer.json`, `pom.xml`/`build.gradle`, `go.mod`, `*.csproj`, `pyproject.toml`/`requirements.txt`, `Cargo.toml`, etc.
+- **Stack & linguagem:** `package.json`, `composer.json`, `pom.xml`/`build.gradle`, `go.mod`, `*.csproj` (verifique também o atributo `Sdk` do `<Project>`, ex.: `Microsoft.NET.Sdk.Web`, os `<PackageReference>` como `Microsoft.AspNetCore.OpenApi` e se o projeto adota `Controllers/` via `AddControllers()`/`MapControllers()` ou Minimal APIs em `Program.cs`), `pyproject.toml`/`requirements.txt`, `Cargo.toml`, etc.
 - **Gerenciador de pacotes:** yarn/npm/pnpm/bun, composer, maven/gradle, pip/poetry/uv, cargo…
 - **Comandos:** test, lint, typecheck, build, e2e — leia `scripts` do `package.json`/Makefile/CI.
 - **Layout:** monorepo? onde fica o código-fonte (`src/`), os testes, os e2e? convenção de módulos?

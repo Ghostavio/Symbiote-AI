@@ -1,60 +1,70 @@
 ---
 name: dotnet-gen-controller
-description: "Scaffolding thin .NET Web API controllers, Request and mandatory Response DTOs (<Verb><Action>Response), I<Context>Service, DI registration, and NotImplementedException service stubs."
+description: "Use quando precisar criar ou expandir um endpoint Web API .NET (controller fino ou Minimal API), contratos dedicados de Request/Response, interface de serviço, registro de DI e stub com NotImplementedException."
 ---
 
-# .NET Controller Generator (`dotnet-gen-controller`)
+# Gerador de Controller .NET (`dotnet-gen-controller`)
 
-## Hard Rules
+## Diretrizes
 
-1. **Mandatory `NotImplementedException` Service Stub**: Whenever adding an endpoint linking Controller -> `I<Context>Service`, add the signature to `I<Context>Service` AND create/update `Application/Services/Base/<Context>Service.cs` throwing `new NotImplementedException();`. Business logic belongs exclusively to [dotnet-gen-service](../dotnet-gen-service/SKILL.md).
-2. **Mandatory Dedicated Response Contract**: Every endpoint **must** have `Application/Interfaces/Response/<Verb><Action>Response.cs` (for data payloads, paginated items inside `ResponsePaginationBase<{Verb}{Action}Response>`, and status/confirmation `{ Code, Message }` responses alike).
-3. **Thin Controllers Only**: Controllers only route, authorize, extract claims/headers (`JsonWebTokenService.GetClaimValue(authorization, "email")`), and delegate to `_<context>Service.<MethodName>(request)` — zero validation or business logic.
-4. **Zero `.env` Reads**: Never read `.env*` or `mcp_secrets.env` (only `.env-example` / `env-example.txt`); never hardcode credentials.
+1. **Stub de serviço com `NotImplementedException`**: sempre que criar um endpoint ligando o Controller a `I<Context>Service`, adicione a assinatura em `I<Context>Service` e crie ou atualize `Application/Services/Base/<Context>Service.cs` lançando `new NotImplementedException();`. Isso garante que o projeto compile durante o scaffold e deixa explícito que a regra de negócio será implementada em [dotnet-gen-service](../dotnet-gen-service/SKILL.md).
+2. **Contrato de Response dedicado por endpoint**: cada endpoint precisa de `Application/Interfaces/Response/<Verb><Action>Response.cs` (tanto para payloads de dados quanto para itens paginados dentro de `<PagedResponse<{Verb}{Action}Response>>` ou confirmações de status `{ Code, Message }`), encapsulado em `<ApiResponse>` / `<ApiErrorResponse>` (opções de replace: `ApiResponse<T>` / `PagedResponse<T>` / `ProblemDetails` ou o contrato do host). Contratos explícitos mantêm a documentação OpenAPI/Swagger previsível e evitam vazar Entities.
+3. **Respostas 400 automáticas com `[ApiController]`**: com `[ApiController]`, um corpo inválido na desserialização ou model binding (ex.: valor incompatível com o tipo da propriedade) dispara `ModelStateInvalidFilter` e retorna `400 Bad Request` antes de chegar ao Service. Por padrão, `ApiBehaviorOptions.InvalidModelStateResponseFactory` retorna `ValidationProblemDetails` (RFC 9457) e não um wrapper customizado de `<ApiErrorResponse>`. Antes de declarar `<ApiErrorResponse>` no `400`, confira no host se `InvalidModelStateResponseFactory` é personalizada (ou se `SuppressModelStateInvalidFilter` está ativo) e documente o formato real retornado.
+4. **Controllers finos**: controllers herdam de `ControllerBase` (ou usam Minimal APIs, se o host adotar), aplicam autorização por atributos/políticas, extraem claims autenticadas do `ClaimsPrincipal` (`User.FindFirstValue(ClaimTypes.Email)` / `User.FindFirst(...)`) preenchido pelo pipeline de autenticação do ASP.NET Core — evitando `[FromHeader] string authorization` com decodificação manual de JWT, que burla o pipeline de auth — delegam para `_<context>Service.<MethodName>(request, ct)` e mapeiam o resultado de domínio/aplicação (`<ServiceResult<T>>`) para HTTP (`IActionResult` / `ActionResult<T>`), sem validação nem lógica de negócio no controller.
+5. **Proteção de segredos e arquivos de ambiente (agente vs. código)**: para o **agente**, não leia nem edite `.env*`, `appsettings.*.local.json` nem `secrets.json` (use apenas `.env.example` / `appsettings.Example.json`); para o **código**, use `IConfiguration` / `IOptions<T>`, variáveis de ambiente ou `dotnet user-secrets`, sem gravar credenciais fixas no código.
 
 ---
 
-## Execution Protocol
+## Fluxo de execução
 
-1. **Collect Inputs & Inspect**: Require endpoint name + context; inspect `.slnx`/`.sln`, Web API projects, `Startup.cs`/`Program.cs`, controllers, `Application/Interfaces/{Request,Response,Services}`, and `Application/Services/Base/`. Clarify any missing detail: target API project, scope (`Public`/`Private`/`Admin`) + version (`v1` default), HTTP verb & route, `[Authorize]`/`[AllowAnonymous]` & headers, and Request/Response shape (`ClaimRequestBase`, `PaginationRequestBase`, `PaginationClaimRequestBase`).
-2. **Packages/References**: Verify `Application`, `Microsoft.AspNetCore.Authentication.JwtBearer`, `Swashbuckle.AspNetCore` in `.csproj`; add only strictly required references.
-3. **Create Contracts** (XML `<summary>` + `[JsonPropertyName("snake_case")]`, `[FromQuery(Name = "snake_case")]`):
-   - **Request**: `Application/Interfaces/Request/<Verb><Action>Request.cs` (inherit `ClaimRequestBase` / `PaginationRequestBase` / `PaginationClaimRequestBase` as needed).
-   - **Response**: `Application/Interfaces/Response/<Verb><Action>Response.cs` (wrapped in `ResponseApiSucess` or `ResponsePaginationBase<{Verb}{Action}Response>` / `ResponseApiError` in `[ProducesResponseType]`):
-     - Data/paginated: parameterless constructor + `public <Verb><Action>Response(<Domain>View view)` mapping properties.
-     - Status/confirmation: `[JsonPropertyName("code")] public int Code { get; set; }`, `[JsonPropertyName("message")] public string Message { get; set; }`, parameterless + `public <Verb><Action>Response(System.Enum enumValue) { Code = Convert.ToInt32(enumValue); Message = enumValue.GetDescription(); }`.
-4. **Service Interface & Stub**:
-   - Create/update `Application/Interfaces/Services/I<Context>Service.cs` (or `IPublic<Context>Service` / `IPrivate<Context>Service`) with `Task<IActionResult> <MethodName>(<Verb><Action>Request request);`.
-   - Create/update `Application/Services/Base/<Context>Service.cs` (`public class <Context>Service : Controller, I<Context>Service`) throwing `new NotImplementedException();`.
+1. **Coletar entradas e inspecionar**: confirme o nome do endpoint e o contexto; inspecione `.slnx`/`.sln`, `*.csproj` (verifique `<Project Sdk="Microsoft.NET.Sdk.Web">` e pacotes como `Microsoft.AspNetCore.OpenApi` / `Swashbuckle.AspNetCore`), `Program.cs` (minimal hosting; confira se o host registra `AddControllers()`/`MapControllers()` com pasta `Controllers/` — como em `dotnet new webapi --use-controllers` — ou Minimal APIs, já que `dotnet new webapi` padrão não gera `Controllers/`, e verifique se o host personaliza `ApiBehaviorOptions.InvalidModelStateResponseFactory` ou define `SuppressModelStateInvalidFilter` para saber qual payload real é retornado quando `ModelState` for inválido), controllers existentes, `Application/Interfaces/{Request,Response,Services}` e `Application/Services/Base/`. Esclareça detalhes faltantes: projeto API alvo, escopo (`Public`/`Private`/`Admin`) e versão (`v1` por padrão), verbo HTTP e rota, `[Authorize]`/`[AllowAnonymous]` e claims exigidas, além do formato base de Request/Response (`ClaimRequestBase`, `PaginationRequestBase`, `PaginationClaimRequestBase`).
+2. **Pacotes e referências**: verifique `Application`, `Microsoft.AspNetCore.Authentication.JwtBearer` e `Swashbuckle.AspNetCore` (ou `Microsoft.AspNetCore.OpenApi`, conforme o host) no `.csproj`; adicione apenas as referências estritamente necessárias.
+3. **Criar contratos** (com XML `<summary>`, `[JsonPropertyName("snake_case")]` e `[FromQuery(Name = "snake_case")]`):
+   - **Request**: `Application/Interfaces/Request/<Verb><Action>Request.cs` (herdando `ClaimRequestBase` / `PaginationRequestBase` / `PaginationClaimRequestBase`, ou usando cursor `AfterId`/`Cursor` + `PageSize`, conforme necessário; endpoints paginados ou em lote devem respeitar limites máximos definidos para `pageSize` e coleções recebidas pela API, validados no `FluentValidation`).
+   - **Response**: `Application/Interfaces/Response/<Verb><Action>Response.cs` (encapsulado em `<ApiResponse<{Verb}{Action}Response>>` ou `<PagedResponse<{Verb}{Action}Response>>` — ou contrato cursorado com `Items`, `HasNextPage` e `NextCursor` quando a UI precisar apenas saber se há próxima página com `pageSize + 1`, evitando `COUNT(*) OVER()` em alto volume — / `<Verb><Action>Response` direto e `<ApiErrorResponse>` — ex.: `ProblemDetails` / `ValidationProblemDetails` RFC 9457 — em `[ProducesResponseType]`, conforme o contrato do host):
+     - Dados/paginação: construtor sem parâmetros e `public <Verb><Action>Response(<Domain>View view)` mapeando as propriedades.
+     - Status/confirmação: `[JsonPropertyName("code")] public int Code { get; set; }`, `[JsonPropertyName("message")] public string Message { get; set; }`, construtor sem parâmetros e `public <Verb><Action>Response(System.Enum enumValue) { Code = Convert.ToInt32(enumValue); Message = enumValue.GetDescription(); }`.
+4. **Interface e stub do serviço**:
+   - Crie/atualize `Application/Interfaces/Services/I<Context>Service.cs` (ou `IPublic<Context>Service` / `IPrivate<Context>Service`) com `Task<{ServiceResult}<{Verb}{Action}Response>> <MethodName>(<Verb><Action>Request request, CancellationToken ct = default);` (opções de replace: `ServiceResult<T>`, `Result<T>`, `OneOf<T, TError>` ou resultado de domínio do host — não use `IActionResult` na camada de serviço).
+   - Crie/atualize `Application/Services/Base/<Context>Service.cs` (`public class <Context>Service : I<Context>Service`, sem herdar de `Controller` ou `ControllerBase` para manter o serviço desacoplado do MVC) lançando `new NotImplementedException();`.
 5. **Controller** (`<ApiProject>/Controllers/<Scope>/v1/<Context>Controller.cs`):
 
    ```csharp
+   using System.Security.Claims;
+
    namespace <ApiProject>.Controllers.<Scope>;
 
    [ApiController]
    [Route("api/<scope_lower>/v1/[controller]")]
-   public class <Context>Controller : Controller
+   public class <Context>Controller : ControllerBase
    {
        private readonly I<Context>Service _<context>Service;
-       private readonly JsonWebTokenService _jsonWebTokenService;
 
-       public <Context>Controller(I<Context>Service <context>Service, JsonWebTokenService jsonWebTokenService)
+       public <Context>Controller(I<Context>Service <context>Service)
        {
            _<context>Service = <context>Service;
-           _jsonWebTokenService = jsonWebTokenService;
        }
 
        [HttpPost("<subroute>")]
        [Authorize]
-       [ProducesResponseType(typeof(ResponseApiSucess), StatusCodes.Status201Created)]
-       [ProducesResponseType(typeof(ResponseApiError), StatusCodes.Status400BadRequest)]
-       public async Task<IActionResult> <MethodName>([FromHeader] string authorization, [FromBody] <Verb><Action>Request request)
+       [ProducesResponseType(typeof(<ApiResponse<<Verb><Action>Response>>), StatusCodes.Status201Created)]
+       // Só declare apenas typeof(<ApiErrorResponse>) para 400 se o host usar ValidationProblemDetails como <ApiErrorResponse>
+       // ou personalizar ApiBehaviorOptions.InvalidModelStateResponseFactory para emitir <ApiErrorResponse>;
+       // caso contrário, documente também o formato real (ex.: ValidationProblemDetails para erro de model binding) ou alinhe a fábrica no host.
+       [ProducesResponseType(typeof(<ApiErrorResponse>), StatusCodes.Status400BadRequest)]
+       [ProducesResponseType(typeof(<ApiErrorResponse>), StatusCodes.Status401Unauthorized)]
+       [ProducesResponseType(typeof(<ApiErrorResponse>), StatusCodes.Status403Forbidden)]
+       // Inclua também Status404NotFound / Status409Conflict quando as regras do endpoint retornarem esses códigos
+       public async Task<IActionResult> <MethodName>([FromBody] <Verb><Action>Request request, CancellationToken ct)
        {
-           request.SetEmail(await _jsonWebTokenService.GetClaimValue(authorization, "email"));
-           return await _<context>Service.<MethodName>(request);
+           request.SetEmail(User.FindFirstValue(ClaimTypes.Email));
+           var result = await _<context>Service.<MethodName>(request, ct);
+           if (result.StatusCode == StatusCodes.Status204NoContent)
+               return NoContent();
+           return StatusCode(result.StatusCode, result.IsSuccess ? result.Value : result.Error);
        }
    }
    ```
 
-6. **DI & Build**: Register `services.AddScoped<I<Context>Service, <Context>Service>();` in `Startup.cs` (`ConfigureServices`), then run `dotnet build`.
-7. **Next Steps**: Implement logic in [dotnet-gen-service](../dotnet-gen-service/SKILL.md), then tests in [dotnet-gen-test](../dotnet-gen-test/SKILL.md).
+6. **DI e compilação**: registre `builder.Services.AddScoped<I<Context>Service, <Context>Service>();` em `Program.cs` (minimal hosting — ou em um método de extensão de DI chamado a partir de `Program.cs`) e execute `<BUILD_CMD>` (confirmado em `.claude/PROJECT_REFERENCE.md`, ex.: `dotnet build`).
+7. **Próximos passos**: implemente a lógica em [dotnet-gen-service](../dotnet-gen-service/SKILL.md) e depois crie os testes em [dotnet-gen-test](../dotnet-gen-test/SKILL.md).

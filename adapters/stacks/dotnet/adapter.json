@@ -3,19 +3,29 @@
   "name": ".NET",
   "category": "stack",
   "version": "1.0.0",
-  "description": "Convenções, checks de revisão e preferências de editor para projetos backend .NET / ASP.NET Core Web API (Entities/Views, split EF Core vs Dapper parametrizado, controllers finos, FluentValidation plano, Cache-Aside, segurança de segredos e testes xUnit com ITestOutputHelper).",
+  "description": "Convenções, checks de revisão e preferências de editor para projetos backend .NET / ASP.NET Core Web API (Entities/Views, EF Core e Dapper parametrizado, controllers finos, FluentValidation, Cache-Aside, segurança de segredos e testes xUnit).",
   "detect": {
     "files": [
+      "*.sln",
+      "*.slnx",
+      "*.csproj",
+      "Program.cs",
       "global.json",
       "Directory.Build.props",
       "Directory.Packages.props"
     ],
     "packages": [
       "Microsoft.EntityFrameworkCore",
+      "Npgsql.EntityFrameworkCore.PostgreSQL",
+      "Microsoft.EntityFrameworkCore.SqlServer",
       "Dapper",
+      "Microsoft.Data.SqlClient",
       "FluentValidation",
       "xunit",
-      "Swashbuckle.AspNetCore"
+      "NUnit",
+      "MSTest.TestFramework",
+      "Swashbuckle.AspNetCore",
+      "Microsoft.AspNetCore.OpenApi"
     ]
   },
   "files": {

@@ -69,6 +69,10 @@ def parse_frontmatter(text: str) -> dict[str, str] | None:
     return fields
 
 
+def _has_angle_brackets(value: str) -> bool:
+    return "<" in value or ">" in value
+
+
 def strip_non_link_regions(text: str) -> str:
     text = FENCED_CODE_RE.sub("\n", text)
     text = HTML_COMMENT_RE.sub("", text)
@@ -125,6 +129,10 @@ def _validate_skill_dir(
                 f"{rel_prefix}/{skill_name}/SKILL.md: invalid or incomplete frontmatter"
             )
             continue
+        if _has_angle_brackets(fm["description"]):
+            errors.append(
+                f"{rel_prefix}/{skill_name}/SKILL.md: frontmatter description must not contain '<' or '>'"
+            )
 
         alias_of = fm.get("alias_of", "").strip()
         if alias_of:
@@ -207,8 +215,13 @@ def validate_wrappers(root: Path) -> list[str]:
                 f"processes/{md_file.name}: frontmatter name '{fm.get('name', '')}' "
                 f"does not match filename '{name}'"
             )
-        if not fm.get("description"):
+        description = fm.get("description", "")
+        if not description:
             errors.append(f"processes/{md_file.name}: missing frontmatter description")
+        elif _has_angle_brackets(description):
+            errors.append(
+                f"processes/{md_file.name}: frontmatter description must not contain '<' or '>'"
+            )
 
         alias_of = fm.get("alias_of", "").strip()
         if alias_of:
@@ -268,8 +281,13 @@ def validate_wrappers(root: Path) -> list[str]:
             if fm.get("alwaysApply", "").lower() == "true":
                 continue
             rule_name = rule_file.stem
-            if not fm.get("description"):
+            description = fm.get("description", "")
+            if not description:
                 errors.append(f".cursor/rules/{rule_file.name}: missing frontmatter description")
+            elif _has_angle_brackets(description):
+                errors.append(
+                    f".cursor/rules/{rule_file.name}: frontmatter description must not contain '<' or '>'"
+                )
 
             alias_of = fm.get("alias_of", "").strip()
             if alias_of:
@@ -654,6 +672,10 @@ def validate_adapters(root: Path) -> list[str]:
                                 f"{rel_adapter}/{raw_skill}/SKILL.md: invalid or incomplete frontmatter"
                             )
                             continue
+                        if _has_angle_brackets(fm["description"]):
+                            errors.append(
+                                f"{rel_adapter}/{raw_skill}/SKILL.md: frontmatter description must not contain '<' or '>'"
+                            )
                         skill_name = fm["name"]
                         skill_ref = f"{rel_adapter}/{raw_skill}/SKILL.md"
                         if skill_name in seen_in_adapter:
