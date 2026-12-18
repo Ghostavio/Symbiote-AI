@@ -580,6 +580,49 @@ class AdapterTests(unittest.TestCase):
                     self.assertIn("stacks/react", err)
                     self.assertEqual(list(Path(tmp).iterdir()), [])
 
+    def test_dotnet_adapter_skills_are_selectively_installed(self):
+        dotnet_skills = ("dotnet-gen-entity", "dotnet-gen-controller", "dotnet-gen-service", "dotnet-gen-test")
+
+        def assert_no_global_dotnet_leak(dest: Path) -> None:
+            for skill in dotnet_skills:
+                self.assertFalse((dest / "processes" / f"{skill}.md").exists(), skill)
+                self.assertFalse((dest / ".agents" / "skills" / skill / "SKILL.md").exists(), skill)
+                self.assertFalse((dest / ".claude" / "skills" / skill / "SKILL.md").exists(), skill)
+                self.assertFalse((dest / ".cursor" / "rules" / f"{skill}.mdc").exists(), skill)
+            self.assertNotIn("dotnet-gen-", (dest / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertNotIn(
+                "dotnet-gen-", (dest / ".github" / "copilot-instructions.md").read_text(encoding="utf-8")
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+
+            dest_none = tmp_path / "sem-adaptador"
+            dest_none.mkdir()
+            code, out, _ = run_cli(str(dest_none), "--aplicar")
+            self.assertEqual(code, installer.EXIT_OK, out)
+            self.assertFalse((dest_none / "adapters" / "stacks" / "dotnet").exists())
+            assert_no_global_dotnet_leak(dest_none)
+
+            dest_react = tmp_path / "apenas-react"
+            dest_react.mkdir()
+            code, out, _ = run_cli(str(dest_react), "--aplicar", "--adaptador", "stacks/react")
+            self.assertEqual(code, installer.EXIT_OK, out)
+            self.assertTrue((dest_react / "adapters" / "stacks" / "react" / "adapter.json").is_file())
+            self.assertFalse((dest_react / "adapters" / "stacks" / "dotnet").exists())
+            assert_no_global_dotnet_leak(dest_react)
+
+            dest_dotnet = tmp_path / "com-dotnet"
+            dest_dotnet.mkdir()
+            code, out, _ = run_cli(str(dest_dotnet), "--aplicar", "--adaptador", "stacks/dotnet")
+            self.assertEqual(code, installer.EXIT_OK, out)
+            dotnet_dest = dest_dotnet / "adapters" / "stacks" / "dotnet"
+            for rel in ("adapter.json", "conventions.md", "review-checks.md", "editor-settings.json"):
+                self.assertTrue((dotnet_dest / rel).is_file(), rel)
+            for skill in dotnet_skills:
+                self.assertTrue((dotnet_dest / "skills" / skill / "SKILL.md").is_file(), skill)
+            assert_no_global_dotnet_leak(dest_dotnet)
+
 
 class KitListingTests(unittest.TestCase):
     LOCAL_FILES = (
