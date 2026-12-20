@@ -13,7 +13,9 @@ Checks:
 3. Shell scripts under scripts/ and .claude/integrations/: shebang, executable
    bit, and bash syntax check (bash -n, plus /bin/bash -n when available).
 4. Optional adapters under adapters/<category>/<id>/: manifest schema, matching
-   category/id, detection signals, referenced files, and optional JSON/skills.
+   category/id, detection signals, referenced files, optional JSON/skills, and
+   portability of adapter skill bodies (no local file links that break when
+   copied to processes/<name>.md).
 5. Optional i18n manifest under i18n/i18n.json: locale schema, non-symlink
    paths inside the repo, reciprocal links between canonical and translated
    READMEs, and H2 section count checks against canonical pt-BR docs
@@ -23,6 +25,11 @@ Checks:
    install, kit_only and adapters, and every install entry still matches a file.
    The manifest format, the matching rules and the file listing come from
    scripts/install-kit.py, so the validator and the installer read the same list.
+7. Optional release version consistency (automatically checked on kit repos with
+   install.sh or .claude-plugin/, or explicitly against --release-tag vX.Y.Z):
+   CHANGELOG.md, install.sh, .claude-plugin/plugin.json,
+   .claude-plugin/marketplace.json, README.md, and README.en.md all agree on the
+   same released version tag.
 """
 
 from __future__ import annotations
@@ -648,7 +655,8 @@ def validate_adapters(root: Path) -> list[str]:
                                 f"{rel_manifest}: files.skills entry '{raw_skill}' must contain SKILL.md"
                             )
                             continue
-                        fm = parse_frontmatter(skill_md.read_text(encoding="utf-8"))
+                        skill_content = skill_md.read_text(encoding="utf-8")
+                        fm = parse_frontmatter(skill_content)
                         if not fm or fm.get("name") != resolved_skill.name or not fm.get("description"):
                             errors.append(
                                 f"{rel_adapter}/{raw_skill}/SKILL.md: invalid or incomplete frontmatter"
@@ -663,6 +671,13 @@ def validate_adapters(root: Path) -> list[str]:
                             )
                         else:
                             seen_in_adapter[skill_name] = skill_ref
+                        for target in extract_local_links(skill_content):
+                            target_path = target.split("#", 1)[0]
+                            if target_path:
+                                errors.append(
+                                    f"{skill_ref}: local link '{target}' breaks when coupled to "
+                                    f"processes/{skill_name}.md (reference sibling skills or docs by name instead)"
+                                )
 
     return errors
 
@@ -989,7 +1004,179 @@ def validate_install_manifest(root: Path, tracked: list[str] | None = None) -> l
     return errors
 
 
-def validate_repo(root: Path) -> list[str]:
+OFFICIAL_REPO_SLUG = "Ghostavio/Symbiote-AI"
+RELEASE_TAG_RE = re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+CHANGELOG_RELEASE_RE = re.compile(
+    r"^## \[((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\]",
+    re.MULTILINE,
+)
+CHANGELOG_UNRELEASED_RE = re.compile(
+    r"^\[Não lançado\]:\s+https://github\.com/Ghostavio/Symbiote-AI/compare/([^\s]+)\.\.\.HEAD$",
+    re.MULTILINE,
+)
+INSTALL_SH_DEFAULT_VERSION_RE = re.compile(r'^DEFAULT_VERSION="([^"\r\n]+)"$', re.MULTILINE)
+README_INSTALL_SH_TAG_RE = re.compile(
+    r"raw\.githubusercontent\.com/Ghostavio/Symbiote-AI/([^/\s]+)/install\.sh"
+)
+
+
+def _read_release_json(root: Path, rel_path: str, errors: list[str]) -> dict | None:
+    rel = Path(rel_path)
+    path = root / rel
+    if _has_symlink_component(root, rel):
+        errors.append(f"{rel_path}: symlinks are not allowed")
+        return None
+    if not path.is_file():
+        errors.append(f"{rel_path}: missing required release file")
+        return None
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        errors.append(f"{rel_path}: invalid JSON ({exc.msg})")
+        return None
+    if not isinstance(parsed, dict):
+        errors.append(f"{rel_path}: manifest must be a JSON object")
+        return None
+    return parsed
+
+
+def validate_release_version(root: Path, release_tag: str | None = None) -> list[str]:
+    """Check that all kit release artifacts agree on the latest CHANGELOG version (or release_tag)."""
+    errors: list[str] = []
+    if release_tag is not None and not RELEASE_TAG_RE.match(release_tag):
+        return [f"--release-tag: invalid version tag '{release_tag}' (expected vX.Y.Z)"]
+
+    release_markers = (
+        root / "install.sh",
+        root / ".claude-plugin" / "plugin.json",
+        root / ".claude-plugin" / "marketplace.json",
+    )
+    if release_tag is None and not any(p.exists() or p.is_symlink() for p in release_markers):
+        return []
+
+    changelog_path = root / "CHANGELOG.md"
+    changelog_text: str | None = None
+    latest_version: str | None = None
+    if changelog_path.is_symlink():
+        errors.append("CHANGELOG.md: symlinks are not allowed")
+    elif not changelog_path.is_file():
+        errors.append("CHANGELOG.md: missing required release file")
+    else:
+        changelog_text = changelog_path.read_text(encoding="utf-8")
+        releases = CHANGELOG_RELEASE_RE.findall(changelog_text)
+        if not releases:
+            errors.append("CHANGELOG.md: no released version heading '## [X.Y.Z]' found")
+        else:
+            latest_version = releases[0]
+
+    if release_tag is not None:
+        expected_tag = release_tag
+        expected_version = release_tag[1:]
+        if latest_version is not None and latest_version != expected_version:
+            errors.append(
+                f"CHANGELOG.md: latest release is 'v{latest_version}', expected '{expected_tag}'"
+            )
+    else:
+        if latest_version is None:
+            return errors
+        expected_version = latest_version
+        expected_tag = f"v{expected_version}"
+
+    if changelog_text is not None:
+        unreleased_refs = CHANGELOG_UNRELEASED_RE.findall(changelog_text)
+        if re.search(r"^## \[Não lançado\]\s*$", changelog_text, re.MULTILINE) and not unreleased_refs:
+            errors.append(
+                f"CHANGELOG.md: missing '[Não lançado]' comparison link pointing to '{expected_tag}...HEAD'"
+            )
+        for ref in unreleased_refs:
+            if ref != expected_tag:
+                errors.append(
+                    f"CHANGELOG.md: [Não lançado] link compares from '{ref}', expected '{expected_tag}'"
+                )
+        version_ref_re = re.compile(
+            rf"^\[{re.escape(expected_version)}\]:\s+https://github\.com/{re.escape(OFFICIAL_REPO_SLUG)}/"
+            rf"(?:compare/v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.\.\.|releases/tag/)"
+            rf"{re.escape(expected_tag)}\s*$",
+            re.MULTILINE,
+        )
+        if not version_ref_re.search(changelog_text):
+            errors.append(
+                f"CHANGELOG.md: missing reference link '[{expected_version}]' pointing to '{expected_tag}'"
+            )
+
+    install_sh_path = root / "install.sh"
+    if install_sh_path.is_symlink():
+        errors.append("install.sh: symlinks are not allowed")
+    elif not install_sh_path.is_file():
+        errors.append("install.sh: missing required release file")
+    else:
+        install_sh_text = install_sh_path.read_text(encoding="utf-8")
+        default_versions = INSTALL_SH_DEFAULT_VERSION_RE.findall(install_sh_text)
+        if not default_versions:
+            errors.append('install.sh: missing DEFAULT_VERSION="vX.Y.Z"')
+        elif len(default_versions) > 1:
+            errors.append("install.sh: multiple DEFAULT_VERSION assignments found")
+        elif default_versions[0] != expected_tag:
+            errors.append(
+                f"install.sh: DEFAULT_VERSION is '{default_versions[0]}', expected '{expected_tag}'"
+            )
+
+    plugin_manifest = _read_release_json(root, ".claude-plugin/plugin.json", errors)
+    if plugin_manifest is not None:
+        plugin_version = plugin_manifest.get("version")
+        if plugin_version != expected_version:
+            errors.append(
+                f".claude-plugin/plugin.json: version is '{plugin_version}', expected '{expected_version}'"
+            )
+
+    marketplace_manifest = _read_release_json(root, ".claude-plugin/marketplace.json", errors)
+    if marketplace_manifest is not None:
+        plugins = marketplace_manifest.get("plugins")
+        if not isinstance(plugins, list) or len(plugins) != 1 or not isinstance(plugins[0], dict):
+            errors.append(
+                ".claude-plugin/marketplace.json: expected a single plugin object in 'plugins'"
+            )
+        else:
+            source = plugins[0].get("source")
+            if not isinstance(source, dict):
+                errors.append(
+                    ".claude-plugin/marketplace.json: plugins[0].source must be a JSON object"
+                )
+            else:
+                if source.get("source") != "github" or source.get("repo") != OFFICIAL_REPO_SLUG:
+                    errors.append(
+                        f".claude-plugin/marketplace.json: plugins[0].source must target github '{OFFICIAL_REPO_SLUG}'"
+                    )
+                if source.get("ref") != expected_tag:
+                    errors.append(
+                        f".claude-plugin/marketplace.json: plugins[0].source.ref is '{source.get('ref')}', "
+                        f"expected '{expected_tag}'"
+                    )
+
+    for readme_name in ("README.md", "README.en.md"):
+        readme_path = root / readme_name
+        if readme_path.is_symlink():
+            errors.append(f"{readme_name}: symlinks are not allowed")
+            continue
+        if not readme_path.is_file():
+            errors.append(f"{readme_name}: missing required release file")
+            continue
+        tags = README_INSTALL_SH_TAG_RE.findall(readme_path.read_text(encoding="utf-8"))
+        if not tags:
+            errors.append(
+                f"{readme_name}: missing one-line install.sh command pointing to '{expected_tag}'"
+            )
+        else:
+            for tag in tags:
+                if tag != expected_tag:
+                    errors.append(
+                        f"{readme_name}: install.sh URL points to '{tag}', expected '{expected_tag}'"
+                    )
+
+    return errors
+
+
+def validate_repo(root: Path, release_tag: str | None = None) -> list[str]:
     errors: list[str] = []
     errors.extend(validate_wrappers(root))
     errors.extend(validate_links(root))
@@ -997,6 +1184,7 @@ def validate_repo(root: Path) -> list[str]:
     errors.extend(validate_adapters(root))
     errors.extend(validate_i18n(root))
     errors.extend(validate_install_manifest(root))
+    errors.extend(validate_release_version(root, release_tag=release_tag))
     return errors
 
 
@@ -1008,10 +1196,15 @@ def main(argv: list[str] | None = None) -> int:
         default=Path(__file__).resolve().parents[1],
         help="Repository root directory (default: parent of scripts/).",
     )
+    parser.add_argument(
+        "--release-tag",
+        default=None,
+        help="Verify that CHANGELOG.md, install.sh, plugin/marketplace manifests, and READMEs match this release tag (vX.Y.Z).",
+    )
     args = parser.parse_args(argv)
     root = args.root.resolve()
 
-    errors = validate_repo(root)
+    errors = validate_repo(root, release_tag=args.release_tag)
     if errors:
         print(f"Validation failed with {len(errors)} issue(s):", file=sys.stderr)
         for err in errors:
