@@ -9,7 +9,7 @@ description: "Use quando precisar gerar ou atualizar Entity .NET, View/DTO opcio
 
 1. **Descoberta interativa antes de gerar código**: confirme **ferramenta de migration e versão/revisão alvo** (EF Core Migrations por padrão, DbUp/FluentMigrator/Flyway, ou Alembic apenas se o host adotar), **nome da tabela e schema**, **conexão com banco**, **SGBD**, **estratégia de acesso a dados** (EF Core-first, Dapper-first ou híbrida), **isolamento multitenant e filtros globais configurados no `DbContext`** (`HasQueryFilter` em `OnModelCreating` / `IEntityTypeConfiguration<T>`, ex.: `TenantId`/`CompanyId` da empresa do usuário autenticado ou outras restrições de escopo), **convenção de soft-delete/auditoria** (se houver) e **se o projeto usa Views dedicadas / JOINs**. Quando não houver migrations, peça a estrutura SQL/DDL ao usuário. Isso evita gerar mapeamentos, nomes de colunas ou filtros incompatíveis com o banco real.
 2. **Modelos de leitura / Views alinhados ao host (opcional)**: não exponha Entities cruas diretamente nos contratos da API — mapeie para Response DTOs, projeções `.Select(...)` em LINQ ou para uma `<Name>View` quando o host adotar Views dedicadas. Crie `<Name>View`, `public <Name>View(<Name>Entity entity)` ou `[JsonIgnore] public int Records { get; set; }` somente quando o host usar esse padrão de View ou paginação Dapper com `COUNT(*) OVER()`, mantendo a API desacoplada da persistência sem criar abstrações ociosas. Em listas de grande volume em que a interface só precisa saber se há próxima página (`hasNextPage`), a paginação por cursor buscando `pageSize + 1` linhas dispensa `COUNT(*) OVER()` e a propriedade `Records`.
-3. **Acesso a dados com EF Core e Dapper (incluindo atomicidade híbrida)**: siga a convenção do projeto host (EF Core-first, Dapper-first ou híbrida). No **EF Core ORM** (`<ReadDbContext>` para leitura, `<WriteDbContext>` para escrita), são válidos projeções `.Select(...)`, `.Include()` (com `.AsNoTracking()` em leituras para evitar overhead de tracking e `.AsSplitQuery()` quando múltiplos `.Include()` de coleção arriscarem explosão cartesiana), LINQ `.Join()`, predicados `OR` (`||`) e `ExecuteUpdateAsync`/`ExecuteDeleteAsync`. Use **Dapper SQL parametrizado** (`DynamicParameters`, evitando concatenação de strings ou interpolação não parametrizada para prevenir SQL Injection; `= ANY(@ids)` no PostgreSQL ou `IN @ids` no SQL Server/MySQL) como complemento opcional em estratégias híbridas ou para consultas analíticas complexas, CTEs e funções de janela (`COUNT(*) OVER()`). Execute leituras Dapper em `_readDbContext.Database.GetDbConnection()` (`QueryAsync<{Name}View>`) e escritas/exclusões em `_writeDbContext.Database.GetDbConnection()` (`ExecuteAsync`). Quando uma operação de negócio combinar escritas via **EF Core e Dapper** e precisar ser **atômica**, compartilhe explicitamente a mesma conexão e a mesma transação local de `<WriteDbContext>`: inicie com `await using var tx = await _writeDbContext.Database.BeginTransactionAsync(ct);`, obtenha `var conn = _writeDbContext.Database.GetDbConnection();`, passe `transaction: tx.GetDbTransaction()` (de `Microsoft.EntityFrameworkCore.Storage`) nas chamadas Dapper, envolva o bloco em `_writeDbContext.Database.CreateExecutionStrategy().ExecuteAsync(...)` quando o host habilitar `EnableRetryOnFailure()`, e chame `await tx.CommitAsync(ct)` somente ao final.
+3. **Acesso a dados com EF Core e Dapper (incluindo consistência de leitura e atomicidade híbrida)**: siga a convenção do projeto host (EF Core-first, Dapper-first ou híbrida). No **EF Core ORM** (`<ReadDbContext>` para leituras tolerantes a consistência eventual, `<WriteDbContext>` para escritas e leituras críticas de consistência), são válidos projeções `.Select(...)`, `.Include()` (com `.AsNoTracking()` em leituras para evitar overhead de tracking e `.AsSplitQuery()` quando múltiplos `.Include()` de coleção arriscarem explosão cartesiana), LINQ `.Join()`, predicados `OR` (`||`) e `ExecuteUpdateAsync`/`ExecuteDeleteAsync`. Use **Dapper SQL parametrizado** (`DynamicParameters`, evitando concatenação de strings ou interpolação não parametrizada para prevenir SQL Injection; `= ANY(@ids)` no PostgreSQL ou `IN @ids` no SQL Server/MySQL) como complemento opcional em estratégias híbridas ou para consultas analíticas complexas, CTEs e funções de janela (`COUNT(*) OVER()`). Execute leituras Dapper tolerantes a consistência eventual em `_readDbContext.Database.GetDbConnection()` (`QueryAsync<{Name}View>`) e escritas/exclusões em `_writeDbContext.Database.GetDbConnection()` (`ExecuteAsync`). **Leituras críticas de consistência na fonte primária:** quando o host separar réplica (`<ReadDbContext>`) e primária (`<WriteDbContext>`), direcione para `<WriteDbContext>` (tanto em EF Core com `.AsNoTracking()` quanto em Dapper via `_writeDbContext.Database.GetDbConnection()`) qualquer leitura sensível a atraso de replicação assíncrona — como revogação de permissão, bloqueio de conta, token/sessão revogada ou *read-your-writes* imediato. Quando uma operação de negócio combinar escritas via **EF Core e Dapper** e precisar ser **atômica**, compartilhe explicitamente a mesma conexão e a mesma transação local de `<WriteDbContext>`: inicie com `await using var tx = await _writeDbContext.Database.BeginTransactionAsync(ct);`, obtenha `var conn = _writeDbContext.Database.GetDbConnection();`, passe `transaction: tx.GetDbTransaction()` (de `Microsoft.EntityFrameworkCore.Storage`) nas chamadas Dapper, envolva o bloco em `_writeDbContext.Database.CreateExecutionStrategy().ExecuteAsync(...)` quando o host habilitar `EnableRetryOnFailure()`, valide o número de linhas afetadas retornado por `ExecuteAsync` antes do commit quando ambas as escritas forem obrigatórias (um `UPDATE`/`DELETE` com 0 linhas afetadas não lança exceção no SGBD e confirmaria a primeira escrita isolada), e chame `await tx.CommitAsync(ct)` somente ao final.
    - *Opções de replace (convenção C#)*: `<WriteDbContext>` / `<ReadDbContext>` -> `OriginDbContext` / `ReplicaDbContext`, `AppWriteDbContext` / `AppReadDbContext`, ou um único `AppDbContext`; campos `_writeDbContext` / `_readDbContext` -> `_originDatabase` / `_replicaDatabase`, `_primaryDbContext` / `_readOnlyDbContext`, ou `_dbContext`.
 4. **Isolamento multitenant e filtros globais (`HasQueryFilter` vs. Dapper)**: antes de escrever qualquer SQL direto com Dapper, inspecione `OnModelCreating` e as classes `IEntityTypeConfiguration<T>` do `DbContext` para identificar filtros globais (`HasQueryFilter`) e restrições de acesso/multitenancy (ex.: `TenantId`/`CompanyId` da empresa do usuário autenticado, além de soft-delete). Consultas SQL executadas via Dapper **não herdam** `HasQueryFilter` do EF Core, **mesmo utilizando `_readDbContext.Database.GetDbConnection()` ou `_writeDbContext.Database.GetDbConnection()`** do próprio `DbContext`. Uma query pode estar corretamente parametrizada (`DynamicParameters`) contra SQL Injection e ainda assim retornar ou modificar dados de outra empresa — inclusive a **contagem** (`COUNT(*)` / `COUNT(*) OVER()`) de uma paginação pode revelar a existência de registros fora do escopo permitido. Preserve explicitamente as restrições de acesso/escopo (sempre obtidas do contexto autenticado do host, nunca confiando em parâmetros enviados pelo cliente sem validação) em todas as operações Dapper/SQL direto:
    - **Leituras (`SELECT`)**: aplique o predicado de tenant/escopo no `WHERE` da tabela principal.
@@ -40,13 +40,16 @@ description: "Use quando precisar gerar ou atualizar Entity .NET, View/DTO opcio
    | `bool` | `boolean` | `bit` |
    | `decimal` | `numeric(18,2)` (ou `numeric(p,s)`) | `decimal(18,2)` (ou `decimal(p,s)`) |
    | `DateTimeOffset` / `DateTime` (UTC) | `timestamptz` | `datetimeoffset` / `datetime2` |
-   | `byte[]` (concorrência / versão) | `bytea` (ou coluna de sistema `xmin` para concorrência) | `rowversion` / `timestamp` (binário de 8 bytes; configure `[Timestamp]` ou `.IsRowVersion()` no EF Core) |
+   | `byte[]` | `bytea` (dados binários; não use para `xmin`) | `varbinary(n)` / `varbinary(max)` (binário) ou `rowversion` / `timestamp` (concorrência / versão de 8 bytes; configure `[Timestamp]` ou `.IsRowVersion()` no EF Core) |
+   | `uint` (concorrência / versão no PostgreSQL) | `xid` — coluna de sistema `xmin` (configure `.IsRowVersion()` ou `[Timestamp]` no EF Core) | — (use `byte[]` com `rowversion` / `timestamp` acima) |
    | `string?` / `JsonDocument` | `jsonb` | `nvarchar(max)` (`json` no SQL Server 2025+) |
 
-   > Preserve sempre o tipo físico do esquema por provedor: no SQL Server, `timestamp` é sinônimo de `rowversion` (binário de 8 bytes mapeado para `byte[]` com `[Timestamp]` ou `.IsRowVersion()` no EF Core, nunca `DateTime`), e colunas `datetime2`/`datetime` nunca devem receber `TypeName = "TIMESTAMP"` (ex.: `CreatedAt datetime2` gera `DateTime` e `Version rowversion` gera `byte[]` com configuração de versão no EF Core).
+   > Preserve sempre o tipo físico do esquema por provedor:
+   > - **PostgreSQL (`Npgsql`)**: `bytea` mapeia para `byte[]`; já a coluna de sistema `xmin` usada em concorrência otimista tem tipo `xid` e deve ser mapeada como `uint` com `.IsRowVersion()` (ou `[Timestamp]`) no EF Core — nunca como `byte[]`, que falha com `InvalidCastException`.
+   > - **SQL Server (`SqlServer`)**: `timestamp` é sinônimo de `rowversion` (binário de 8 bytes mapeado para `byte[]` com `[Timestamp]` ou `.IsRowVersion()` no EF Core, nunca `DateTime`), e colunas `datetime2`/`datetime` nunca devem receber `TypeName = "TIMESTAMP"` (ex.: `CreatedAt datetime2` gera `DateTime` e `Version rowversion` gera `byte[]` com configuração de versão no EF Core).
 
 3. **Criar Entity** (`Application/Data/Entities/<Name>Entity.cs`):
-   Inclua XML `<summary>` na classe e em cada propriedade, `[Table("<table>", Schema = "<schema>")]`, `[Key]`, `[JsonPropertyName("snake_case")]`, `[Column("snake_case")]` (adicionando `TypeName = "<SQL_TYPE>"` no dialeto do SGBD apenas quando necessário — como `uuid`/`jsonb`/`numeric(18,2)` no PostgreSQL ou `rowversion`/`datetime2` no SQL Server, preservando o tipo físico do esquema e usando `[Timestamp]` / `.IsRowVersion()` para `rowversion`/`timestamp` no SQL Server) e as propriedades de auditoria/soft-delete que existirem na tabela e no schema do host (ex.: `Active`, `CreatedAt`, `UpdatedAt`, `DeletedAt`).
+   Inclua XML `<summary>` na classe e em cada propriedade, `[Table("<table>", Schema = "<schema>")]`, `[Key]`, `[JsonPropertyName("snake_case")]`, `[Column("snake_case")]` (adicionando `TypeName = "<SQL_TYPE>"` no dialeto do SGBD apenas quando necessário — como `uuid`/`jsonb`/`numeric(18,2)` no PostgreSQL ou `rowversion`/`datetime2` no SQL Server, preservando o tipo físico do esquema e usando `.IsRowVersion()` ou `[Timestamp]` em `uint` para `xmin` (`xid`) no PostgreSQL ou em `byte[]` para `rowversion`/`timestamp` no SQL Server) e as propriedades de auditoria/soft-delete que existirem na tabela e no schema do host (ex.: `Active`, `CreatedAt`, `UpdatedAt`, `DeletedAt`).
 4. **Criar View (opcional — quando o host usar Views dedicadas / modelos de leitura Dapper)** (`Application/Data/Views/<Name>View.cs`):
    Inclua propriedades de auditoria/soft-delete (`Active`, `CreatedAt`, `UpdatedAt`) somente quando presentes na tabela, e `[JsonIgnore] public int Records { get; set; }` somente ao usar paginação por janela `COUNT(*) OVER()`:
 
@@ -93,16 +96,22 @@ description: "Use quando precisar gerar ou atualizar Entity .NET, View/DTO opcio
                // Adicione filtro de soft-delete (ex.: && x.Active) quando a tabela adotar soft-delete sem QueryFilter global
                .ToListAsync();
 
-       // Atualização em lote opcional com EF Core e critérios agrupados AND/OR:
+       // Desativação em lote opcional com EF Core e critérios agrupados AND/OR
+       // (apenas para tabelas que adotem soft-delete com `Active`; se o schema usar outro campo, ex. `DeletedAt` ou status, adapte o filtro, os `SetProperty` e o nome do método):
        public async Task<int> DeactivateByGroupedCriteriaAsync(int userId, int typeA, int[] list1, int typeB, int[] list2)
            => await _writeDbContext.<Name>
                .Where(x => x.UserId == userId
+                   && x.Active
                    && ((x.TypeId == typeA && list1.Contains(x.RefId)) || (x.TypeId == typeB && list2.Contains(x.RefId))))
-               .ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
+               .ExecuteUpdateAsync(s => s
+                   .SetProperty(x => x.Active, false)
+                   .SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
 
        // Escrita atômica combinando EF Core + Dapper (compartilhando conexão e transação local):
        // Requer `using Microsoft.EntityFrameworkCore.Storage;` para `tx.GetDbTransaction()`.
        // Se o host habilitar `EnableRetryOnFailure()`, envolva a operação em `_writeDbContext.Database.CreateExecutionStrategy().ExecuteAsync(...)`.
+       // Sempre confira o retorno de `ExecuteAsync` antes do `CommitAsync`: um `UPDATE`/`DELETE` que afeta 0 linhas
+       // (ex.: `auditRefId` inexistente) é tratado como sucesso pelo PostgreSQL/SQL Server e confirmaria a inserção isolada.
        public async Task SaveWithDapperFollowUpAsync({Name}Entity entity, int auditRefId, CancellationToken ct = default)
        {
            await using var tx = await _writeDbContext.Database.BeginTransactionAsync(ct);
@@ -110,12 +119,19 @@ description: "Use quando precisar gerar ou atualizar Entity .NET, View/DTO opcio
            await _writeDbContext.SaveChangesAsync(ct);
 
            var conn = _writeDbContext.Database.GetDbConnection();
-           await conn.ExecuteAsync(
+           var affected = await conn.ExecuteAsync(
                new CommandDefinition(
                    "UPDATE <schema>.<other_table> SET last_ref_id = @entityId WHERE id = @auditRefId",
                    new { entityId = entity.Id, auditRefId },
                    transaction: tx.GetDbTransaction(),
                    cancellationToken: ct));
+
+           if (affected != 1)
+           {
+               await tx.RollbackAsync(ct);
+               throw new InvalidOperationException(
+                   $"Expected 1 updated row in <other_table> for id {auditRefId}, but got {affected}.");
+           }
 
            await tx.CommitAsync(ct);
        }
@@ -138,7 +154,8 @@ description: "Use quando precisar gerar ou atualizar Entity .NET, View/DTO opcio
        {
            var safePage = Math.Max(1, page);
            var safePageSize = Math.Clamp(pageSize, 1, 100);
-           var offset = (safePage - 1) * safePageSize;
+           // Aritmética em `long` evita overflow de `int` com `page` alto (que pode virar 0 ou `OFFSET` negativo).
+           long offset = (safePage - 1L) * safePageSize;
            DynamicParameters p = new();
            p.Add("userId", userId); p.Add("limit", safePageSize); p.Add("offset", offset);
            const string sql = @"
@@ -165,16 +182,30 @@ description: "Use quando precisar gerar ou atualizar Entity .NET, View/DTO opcio
        }
 
        // Paginação por cursor (keyset) com `pageSize + 1` linhas — evita `COUNT(*)` completo quando a UI só precisa de `HasNextPage`:
+       // Omitir `AND t.id > @afterId` quando `!afterId.HasValue` favorece o uso do índice e evita erro 42P18 no PostgreSQL (Npgsql)
+       // com `int?` nulo em `(@afterId IS NULL OR ...)` sem `DbType.Int32` explícito.
+       // Sintaxe de limite: PostgreSQL/MySQL/SQLite usam `LIMIT @takePlusOne`;
+       // no SQL Server use `SELECT TOP (@takePlusOne) ...` (sem `LIMIT`).
        public async Task<(List<{Name}View> Items, bool HasNextPage)> GetByCursorAsync(int? afterId, int pageSize, int userId)
        {
            var safePageSize = Math.Clamp(pageSize, 1, 100);
            DynamicParameters p = new();
-           p.Add("userId", userId); p.Add("afterId", afterId); p.Add("takePlusOne", safePageSize + 1);
-           const string sql = @"
+           p.Add("userId", userId);
+           p.Add("takePlusOne", safePageSize + 1);
+           if (afterId.HasValue)
+               p.Add("afterId", afterId.Value);
+
+           var sql = afterId.HasValue
+               ? @"
                SELECT t.id AS Id, t.name AS Name
                FROM <schema>.<table> t
                WHERE t.user_id = @userId
-                 AND (@afterId IS NULL OR t.id > @afterId)
+                 AND t.id > @afterId
+               ORDER BY t.id LIMIT @takePlusOne"
+               : @"
+               SELECT t.id AS Id, t.name AS Name
+               FROM <schema>.<table> t
+               WHERE t.user_id = @userId
                ORDER BY t.id LIMIT @takePlusOne";
            var conn = _readDbContext.Database.GetDbConnection();
            var rows = (await conn.QueryAsync<{Name}View>(sql, p)).ToList();
