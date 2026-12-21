@@ -1,16 +1,73 @@
+import json
 import os
+import re
 from pathlib import Path
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/setup-7pace.sh"
+PS1_SCRIPT = SCRIPT.with_suffix(".ps1")
 # Ferramentas externas que o setup usa. O PATH do teste só tem estas e os
 # falsos de uname e security: o security de verdade nunca é alcançado.
-TOOLS = ("cat", "chmod", "grep", "basename")
+TOOLS = ("cat", "chmod", "grep", "basename", "mktemp", "mv", "rm")
+# Modos que gravam o ~/.7pace: sistema do uname falso, entrada do script, um
+# trecho que o arquivo novo precisa ter e a mensagem de sucesso da gravação.
+SECRET_FILE_MODES = (
+    ("Linux", "https://exemplo.invalid\ntoken-novo\n",
+     "export SEVENPACE_API_TOKEN='token-novo'", "Token gravado em"),
+    ("Darwin", "1\n\n",
+     "security find-generic-password -s '7pace-api-token'", "gravado (referencia o Keychain"),
+)
+# As cinco formas de aspa simples que o PowerShell aceita num literal:
+# U+0027, U+2018, U+2019, U+201A e U+201B.
+PS_SINGLE_QUOTES = tuple(chr(code) for code in (0x27, 0x2018, 0x2019, 0x201A, 0x201B))
+PS_ESCAPE = "[System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent"
+# Faixa que o setup-7pace.ps1 recusa no token e na base URL.
+PS_OUTSIDE_PRINTABLE_ASCII = r"[^\x20-\x7E]"
+# Roda, para cada caso, as linhas do setup-7pace.ps1 que escapam os valores e
+# montam o conteúdo do arquivo, e confere com o analisador do PowerShell que o
+# conteúdo tem só as duas atribuições, cada uma com um literal entre aspas
+# simples igual ao valor de entrada.
+PS_CONTENT_CHECK = r"""
+$ErrorActionPreference = 'Stop'
+$cases = @($env:SETUP_7PACE_CASES | ConvertFrom-Json)
+$checked = 0
+foreach ($case in $cases) {
+    $token = [string]$case.token
+    $baseUrl = [string]$case.baseUrl
+<<BLOCO_DO_SCRIPT>>
+    $parseTokens = $null
+    $parseErrors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseInput($secretContent, [ref]$parseTokens, [ref]$parseErrors)
+    if ($parseErrors.Count -gt 0) { Write-Output "ERRO_DE_SINTAXE caso $checked"; exit 1 }
+    $commands = @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true))
+    if ($commands.Count -ne 0) { Write-Output "COMANDO_NO_CONTEUDO caso $checked"; exit 1 }
+    $statements = @($ast.EndBlock.Statements)
+    if ($statements.Count -ne 2) { Write-Output "COMANDOS_DEMAIS caso $checked"; exit 1 }
+    $expected = @(
+        @('$env:SEVENPACE_API_TOKEN', $token),
+        @('$env:SEVENPACE_BASE_URL', $baseUrl)
+    )
+    for ($i = 0; $i -lt 2; $i++) {
+        $statement = $statements[$i]
+        if ($statement -isnot [System.Management.Automation.Language.AssignmentStatementAst]) { Write-Output "NAO_E_ATRIBUICAO caso $checked"; exit 1 }
+        if ($statement.Left.Extent.Text -cne $expected[$i][0]) { Write-Output "VARIAVEL_ERRADA caso $checked"; exit 1 }
+        $literals = @($statement.Right.FindAll({ param($node) $node -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true))
+        if ($literals.Count -ne 1) { Write-Output "LITERAIS_DEMAIS caso $checked"; exit 1 }
+        $literal = $literals[0]
+        if ($literal.Extent.Text -cne $statement.Right.Extent.Text) { Write-Output "SOBRA_NA_DIREITA caso $checked"; exit 1 }
+        if ([string]$literal.StringConstantType -ne 'SingleQuoted') { Write-Output "NAO_E_ASPA_SIMPLES caso $checked"; exit 1 }
+        if (-not [string]::Equals($literal.Value, $expected[$i][1], [System.StringComparison]::Ordinal)) { Write-Output "VALOR_DIFERENTE caso $checked"; exit 1 }
+    }
+    $checked++
+}
+Write-Output "CONTEUDO_OK $checked"
+"""
 
 
 class SevenPaceSetupTests(unittest.TestCase):
@@ -47,6 +104,16 @@ class SevenPaceSetupTests(unittest.TestCase):
             input=stdin_text, env=env,
             capture_output=True, text=True, timeout=10,
         )
+
+    def replace_tool(self, tools, name, script_text):
+        tool = tools / name
+        if tool.is_symlink() or tool.exists():
+            tool.unlink()
+        tool.write_text(script_text)
+        tool.chmod(0o755)
+
+    def temporaries(self, home):
+        return sorted(path.name for path in home.iterdir() if path.name.startswith(".7pace."))
 
     def source_and_print(self, shell, secret_file, tools, home):
         return subprocess.run(
@@ -132,7 +199,7 @@ class SevenPaceSetupTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn("arquivo regular", result.stderr)
 
-    def test_file_mode_tightens_existing_permissions_before_writing_and_rejects_cr_in_token(self):
+    def test_file_mode_restricts_the_new_file_before_writing_and_rejects_cr_in_token(self):
         with tempfile.TemporaryDirectory() as directory:
             root, home, tools = self.make_sandbox(directory, "Linux")
             secret_file = home / ".7pace"
@@ -142,16 +209,14 @@ class SevenPaceSetupTests(unittest.TestCase):
             order_log = root / "order.log"
             real_chmod = shutil.which("chmod")
             real_cat = shutil.which("cat")
-            (tools / "chmod").unlink()
-            (tools / "chmod").write_text(
-                f'#!/bin/sh\necho "chmod $*" >> "{order_log}"\nexec "{real_chmod}" "$@"\n'
+            self.replace_tool(
+                tools, "chmod",
+                f'#!/bin/sh\necho "chmod $*" >> "{order_log}"\nexec "{real_chmod}" "$@"\n',
             )
-            (tools / "chmod").chmod(0o755)
-            (tools / "cat").unlink()
-            (tools / "cat").write_text(
-                f'#!/bin/sh\necho "cat" >> "{order_log}"\nexec "{real_cat}" "$@"\n'
+            self.replace_tool(
+                tools, "cat",
+                f'#!/bin/sh\necho "cat" >> "{order_log}"\nexec "{real_cat}" "$@"\n',
             )
-            (tools / "cat").chmod(0o755)
 
             result = self.run_setup(root, home, tools, "https://exemplo.invalid\ntoken-valido\n")
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -164,6 +229,10 @@ class SevenPaceSetupTests(unittest.TestCase):
                 first_cat,
                 f"chmod 600 precisa rodar antes de escrever o segredo: {events}",
             )
+            # O chmod é no arquivo novo, na mesma pasta, e não no destino.
+            chmod_target = events[first_chmod][len("chmod 600 "):]
+            self.assertTrue(chmod_target.startswith(str(home / ".7pace.")), events)
+            self.assertEqual(self.temporaries(home), [])
 
         with tempfile.TemporaryDirectory() as directory:
             root, home, tools = self.make_sandbox(directory, "Linux")
@@ -171,6 +240,135 @@ class SevenPaceSetupTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stdout)
             self.assertIn("quebra de linha", result.stderr)
             self.assertFalse((home / ".7pace").exists())
+            self.assertEqual(self.temporaries(home), [])
+
+    def test_existing_secret_file_is_replaced_by_a_new_file(self):
+        for os_name, stdin_text, expected_text, _success_text in SECRET_FILE_MODES:
+            with self.subTest(os_name=os_name), tempfile.TemporaryDirectory() as directory:
+                root, home, tools = self.make_sandbox(directory, os_name)
+                secret_file = home / ".7pace"
+                secret_file.write_text("antigo\n")
+                secret_file.chmod(0o644)
+                hard_link = root / "link-fisico"
+                os.link(secret_file, hard_link)
+                old_inode = secret_file.stat().st_ino
+
+                result = self.run_setup(root, home, tools, stdin_text)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse(secret_file.is_symlink())
+                self.assertNotEqual(secret_file.stat().st_ino, old_inode)
+                self.assertIn(expected_text, secret_file.read_text())
+                self.assertEqual(stat.S_IMODE(secret_file.stat().st_mode), 0o600)
+                self.assertEqual(hard_link.read_text(), "antigo\n")
+                self.assertEqual(self.temporaries(home), [])
+
+    def test_failure_before_the_rename_keeps_the_old_file_and_no_temporary(self):
+        failing_tools = (
+            # Grava uma parte e falha, como uma interrupção no meio da gravação.
+            ("cat", "#!/bin/sh\nprintf 'parcial'\nexit 1\n"),
+            ("mv", "#!/bin/sh\nexit 1\n"),
+        )
+        for os_name, stdin_text, _expected_text, _success_text in SECRET_FILE_MODES:
+            for tool_name, tool_script in failing_tools:
+                with self.subTest(os_name=os_name, tool=tool_name), \
+                        tempfile.TemporaryDirectory() as directory:
+                    root, home, tools = self.make_sandbox(directory, os_name)
+                    secret_file = home / ".7pace"
+                    secret_file.write_text("antigo\n")
+                    secret_file.chmod(0o600)
+                    old_inode = secret_file.stat().st_ino
+                    self.replace_tool(tools, tool_name, tool_script)
+
+                    result = self.run_setup(root, home, tools, stdin_text)
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertEqual(secret_file.read_text(), "antigo\n")
+                    self.assertEqual(secret_file.stat().st_ino, old_inode)
+                    self.assertEqual(self.temporaries(home), [])
+
+    def test_rename_replaces_a_link_to_a_folder_placed_just_before_it(self):
+        # Usa o mv da máquina, e o uname falso diz o sistema de verdade para o
+        # script escolher a opção do mv que vale nele.
+        if sys.platform == "darwin":
+            os_name, stdin_text = "Darwin", "2\nhttps://exemplo.invalid\ntoken-novo\n"
+        else:
+            os_name, stdin_text = "Linux", "https://exemplo.invalid\ntoken-novo\n"
+        with tempfile.TemporaryDirectory() as directory:
+            root, home, tools = self.make_sandbox(directory, os_name)
+            folder = root / "pasta"
+            folder.mkdir()
+            secret_file = home / ".7pace"
+            secret_file.write_text("antigo\n")
+            marker = root / "troca-chamada"
+            real_mv, real_rm, real_ln = (shutil.which(t) for t in ("mv", "rm", "ln"))
+            # Antes da troca de nome, o destino vira um link para uma pasta.
+            self.replace_tool(
+                tools, "mv",
+                "#!/bin/sh\n"
+                "for last; do :; done\n"
+                f'if [ "$last" = "{secret_file}" ]; then\n'
+                f'  : > "{marker}"\n'
+                f'  "{real_rm}" -f "{secret_file}"\n'
+                f'  "{real_ln}" -s "{folder}" "{secret_file}"\n'
+                "fi\n"
+                f'exec "{real_mv}" "$@"\n',
+            )
+
+            result = self.run_setup(root, home, tools, stdin_text)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(marker.exists())
+            self.assertFalse(secret_file.is_symlink())
+            self.assertTrue(secret_file.is_file())
+            self.assertIn("export SEVENPACE_API_TOKEN='token-novo'", secret_file.read_text())
+            self.assertEqual(stat.S_IMODE(secret_file.stat().st_mode), 0o600)
+            self.assertEqual(list(folder.iterdir()), [])
+            self.assertEqual(self.temporaries(home), [])
+
+    def test_after_the_rename_the_target_must_be_a_regular_file(self):
+        real_mv, real_rm, real_mkdir = (shutil.which(t) for t in ("mv", "rm", "mkdir"))
+        for os_name, stdin_text, _expected_text, success_text in SECRET_FILE_MODES:
+            with self.subTest(os_name=os_name), tempfile.TemporaryDirectory() as directory:
+                root, home, tools = self.make_sandbox(directory, os_name)
+                secret_file = home / ".7pace"
+                secret_file.write_text("antigo\n")
+                # Antes da troca de nome, uma pasta fica no lugar do destino.
+                self.replace_tool(
+                    tools, "mv",
+                    "#!/bin/sh\n"
+                    "for last; do :; done\n"
+                    f'if [ "$last" = "{secret_file}" ]; then\n'
+                    f'  "{real_rm}" -f "{secret_file}"\n'
+                    f'  "{real_mkdir}" "{secret_file}"\n'
+                    "fi\n"
+                    f'exec "{real_mv}" "$@"\n',
+                )
+
+                result = self.run_setup(root, home, tools, stdin_text)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn(success_text, result.stdout)
+                self.assertTrue(secret_file.is_dir())
+                self.assertEqual(list(secret_file.iterdir()), [])
+                self.assertEqual(self.temporaries(home), [])
+
+    def test_each_run_writes_through_a_new_mktemp_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root, home, tools = self.make_sandbox(directory, "Linux")
+            names_log = root / "mktemp.log"
+            real_mktemp = shutil.which("mktemp")
+            self.replace_tool(
+                tools, "mktemp",
+                f'#!/bin/sh\nname=$("{real_mktemp}" "$@") || exit $?\n'
+                f'echo "$name" >> "{names_log}"\necho "$name"\n',
+            )
+            for _ in range(2):
+                result = self.run_setup(root, home, tools, "https://exemplo.invalid\ntoken-novo\n")
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+            names = names_log.read_text().splitlines()
+            self.assertEqual(len(names), 2)
+            self.assertNotEqual(names[0], names[1])
+            for name in names:
+                self.assertRegex(name, "^" + re.escape(str(home / ".7pace.")) + "[A-Za-z0-9]{6}$")
+            self.assertEqual(self.temporaries(home), [])
 
     def test_keychain_mode_fails_cleanly_without_user_env(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -197,14 +395,14 @@ class SevenPaceSetupTests(unittest.TestCase):
         self.assertIn("Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue", text)
         self.assertIn("ReparsePoint", text)
         self.assertIn("PSIsContainer", text)
-        self.assertIn("Get-Acl -LiteralPath $secretFile", text)
+        self.assertIn("Get-Acl -LiteralPath $tempFile", text)
         self.assertIn("SetAccessRuleProtection($true, $false)", text)
         self.assertIn("RemoveAccessRule", text)
         self.assertIn("$token -match '[\\r\\n]'", text)
 
-        acl_pos = text.index("Set-Acl -LiteralPath $secretFile -AclObject $acl")
+        acl_pos = text.index("Set-Acl -LiteralPath $tempFile -AclObject $acl")
         secret_write_pos = text.index(
-            "Set-Content -LiteralPath $secretFile -Value $secretContent"
+            "Set-Content -LiteralPath $tempFile -Value $secretContent"
         )
         self.assertLess(
             acl_pos,
@@ -241,6 +439,273 @@ class SevenPaceSetupTests(unittest.TestCase):
                 )
                 self.assertNotEqual(bad_parse.returncode, 0)
                 self.assertNotIn("PARSE_OK", bad_parse.stdout)
+
+    def test_powershell_setup_writes_a_new_file_and_renames_it_over_the_target(self):
+        text = PS1_SCRIPT.read_text(encoding="utf-8")
+        # Arquivo novo na mesma pasta do destino, criado só se o nome não existe.
+        self.assertIn(
+            "$tempFile = Join-Path ([System.IO.Path]::GetDirectoryName($secretFile))", text
+        )
+        self.assertIn("[System.IO.FileMode]::CreateNew", text)
+        # Nada grava no destino no lugar: ele só recebe o nome do arquivo novo.
+        code = "\n".join(
+            line for line in text.splitlines() if not line.lstrip().startswith("#")
+        )
+        for absent in (
+            "Set-Content -LiteralPath $secretFile",
+            "Move-Item",
+            "[System.IO.File]::Replace",
+            "$existedBefore",
+        ):
+            self.assertNotIn(absent, code)
+
+        acl_pos = text.index("Set-Acl -LiteralPath $tempFile -AclObject $acl")
+        write_pos = text.index("Set-Content -LiteralPath $tempFile -Value $secretContent")
+        overload_pos = text.index(
+            "[System.IO.File].GetMethod('Move', [type[]]@([string], [string], [bool]))"
+        )
+        move_overwrite_pos = text.index("[System.IO.File]::Move($tempFile, $secretFile, $true)")
+        delete_pos = text.index("[System.IO.File]::Delete($secretFile)")
+        move_pos = text.index("[System.IO.File]::Move($tempFile, $secretFile)\n")
+        self.assertLess(acl_pos, write_pos)
+        self.assertLess(write_pos, overload_pos)
+        self.assertLess(overload_pos, move_overwrite_pos)
+        self.assertLess(move_overwrite_pos, delete_pos)
+        self.assertLess(delete_pos, move_pos)
+
+        # O bloco que grava e troca o nome não sai com exit, e o finally apaga
+        # o arquivo novo se a troca não aconteceu.
+        try_pos = text.rindex("\ntry {\n", 0, write_pos)
+        finally_pos = text.index("\n} finally {\n", move_pos)
+        body = text[try_pos:finally_pos]
+        self.assertNotIn("exit", body)
+        self.assertNotIn("Assert-SafeSecretTarget", body)
+        finally_block = text[finally_pos:text.index("\n}\n", finally_pos + 1)]
+        self.assertIn("Remove-Item -LiteralPath $tempFile -Force", finally_block)
+
+        for line in text.splitlines():
+            if "$tempFile" in line or "[System.IO.File]::" in line:
+                self.assertTrue(line.isascii(), line)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "pwsh não está instalado")
+    def test_powershell_rename_block_parses_as_expected(self):
+        check = r"""
+$ErrorActionPreference = 'Stop'
+$parseTokens = $null
+$parseErrors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:SCRIPT_TO_PARSE, [ref]$parseTokens, [ref]$parseErrors)
+if ($parseErrors.Count -gt 0) { Write-Output 'ERRO_DE_SINTAXE'; exit 1 }
+$tries = @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.TryStatementAst] -and $null -ne $node.Finally }, $true))
+if ($tries.Count -ne 1) { Write-Output "TRY_FINALLY $($tries.Count)"; exit 1 }
+$body = $tries[0].Body
+$bodyText = $body.Extent.Text
+foreach ($needed in @('Set-Content -LiteralPath $tempFile', '[System.IO.File]::Move($tempFile, $secretFile, $true)', '[System.IO.File]::Delete($secretFile)')) {
+    if (-not $bodyText.Contains($needed)) { Write-Output "FALTA_NO_TRY $needed"; exit 1 }
+}
+$exits = @($body.FindAll({ param($node) $node -is [System.Management.Automation.Language.ExitStatementAst] }, $true))
+if ($exits.Count -ne 0) { Write-Output 'EXIT_NO_TRY'; exit 1 }
+$asserts = @($body.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Assert-SafeSecretTarget' }, $true))
+if ($asserts.Count -ne 0) { Write-Output 'ASSERT_NO_TRY'; exit 1 }
+$removes = @($tries[0].Finally.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Remove-Item' }, $true))
+if ($removes.Count -ne 1 -or -not $removes[0].Extent.Text.Contains('$tempFile')) { Write-Output 'FINALLY_SEM_REMOVER'; exit 1 }
+$writes = @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Set-Content' }, $true))
+foreach ($write in $writes) {
+    if ($write.Extent.Text.Contains('$secretFile')) { Write-Output 'GRAVA_NO_DESTINO'; exit 1 }
+}
+Write-Output 'TROCA_OK'
+"""
+        result = subprocess.run(
+            [shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-Command", check],
+            env={**os.environ, "SCRIPT_TO_PARSE": str(PS1_SCRIPT)},
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("TROCA_OK", result.stdout)
+
+    def ps1_block(self, text, first_line):
+        # Da linha dada até a chave que fecha o bloco, na coluna zero.
+        start = text.index(first_line)
+        end = text.index("\n}\n", start) + len("\n}\n")
+        return text[start:end]
+
+    def ps1_ascii_checks(self, text):
+        return [
+            self.ps1_block(text, f"if ({variable} -cmatch '{PS_OUTSIDE_PRINTABLE_ASCII}') {{")
+            for variable in ("$token", "$baseUrl")
+        ]
+
+    def test_powershell_setup_refuses_values_outside_printable_ascii(self):
+        text = PS1_SCRIPT.read_text(encoding="utf-8")
+        temp_pos = text.index("$tempFile = ")
+        for check in self.ps1_ascii_checks(text):
+            self.assertLess(text.index(check), temp_pos)
+            self.assertIn("Nada foi gravado.", check)
+            self.assertIn("exit 1", check)
+            self.assertTrue(check.isascii(), check)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "pwsh não está instalado")
+    def test_powershell_refusal_outside_printable_ascii_runs(self):
+        checks = "".join(self.ps1_ascii_checks(PS1_SCRIPT.read_text(encoding="utf-8")))
+        checker_text = (
+            "$ErrorActionPreference = 'Stop'\n"
+            "$case = $env:SETUP_7PACE_CASES | ConvertFrom-Json\n"
+            "$token = [string]$case.token\n"
+            "$baseUrl = [string]$case.baseUrl\n"
+            + checks
+            + "Write-Output 'VALORES_ACEITOS'\n"
+        )
+        printable_ascii = "".join(chr(code) for code in range(0x20, 0x7F))
+        cases = (
+            ("tok" + chr(0x00D1) + "en", "https://exemplo.invalid", "Token recusado"),
+            # U+212A vira "k" em minúscula: a checagem não depende de caixa.
+            ("tok" + chr(0x212A), "https://exemplo.invalid", "Token recusado"),
+            ("tok\ten", "https://exemplo.invalid", "Token recusado"),
+            ("token-ascii", "https://exemplo.invalid/" + chr(0x00D1), "Base URL recusada"),
+            (printable_ascii, "https://exemplo.invalid/a'b c~", None),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            checker = Path(directory) / "conferir-ascii.ps1"
+            checker.write_text(checker_text, encoding="utf-8-sig")
+            for index, (token, base_url, refusal) in enumerate(cases):
+                with self.subTest(caso=index):
+                    result = subprocess.run(
+                        [shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-File", str(checker)],
+                        env={
+                            **os.environ,
+                            "SETUP_7PACE_CASES": json.dumps(
+                                {"token": token, "baseUrl": base_url}, ensure_ascii=False
+                            ),
+                        },
+                        capture_output=True, text=True, timeout=60,
+                    )
+                    if refusal:
+                        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                        self.assertIn(refusal, result.stdout)
+                        self.assertNotIn("VALORES_ACEITOS", result.stdout)
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                        self.assertIn("VALORES_ACEITOS", result.stdout)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "pwsh não está instalado")
+    def test_powershell_rename_block_runs_in_a_temporary_folder(self):
+        text = PS1_SCRIPT.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        temp_line = next(line for line in lines if line.startswith("$tempFile = "))
+        create_line = next(
+            line.strip() for line in lines if "[System.IO.FileMode]::CreateNew" in line
+        )
+        start = text.index("try {\n    Set-Content -LiteralPath $tempFile")
+        finally_pos = text.index("\n} finally {\n", start)
+        block = text[start:text.index("\n}\n", finally_pos + 1) + len("\n}\n")]
+
+        # Marca qual ramo rodou, sem mudar o que cada ramo faz.
+        overwrite_call = "[System.IO.File]::Move($tempFile, $secretFile, $true)"
+        delete_call = "[System.IO.File]::Delete($secretFile)"
+        get_method = (
+            "$moveWithOverwrite = [System.IO.File].GetMethod("
+            "'Move', [type[]]@([string], [string], [bool]))"
+        )
+        for piece in (overwrite_call, delete_call, get_method):
+            self.assertEqual(block.count(piece), 1, piece)
+        block = block.replace(overwrite_call, "$branch = 'move-com-overwrite'; " + overwrite_call)
+        block = block.replace(delete_call, "$branch = 'delete-e-move'; " + delete_call)
+        # O ramo do Windows PowerShell 5.1, forçado no pwsh.
+        forced_block = block.replace(get_method, "$moveWithOverwrite = $null")
+        prefix = (
+            "$ErrorActionPreference = 'Stop'\n"
+            "$secretFile = Join-Path $env:SETUP_7PACE_DIR '.7pace.ps1'\n"
+            "$secretContent = $env:SETUP_7PACE_CONTENT\n"
+            "$branch = 'nenhum'\n"
+            f"{temp_line}\n{create_line}\n"
+        )
+        suffix = 'Write-Output "RAMO $branch"\n'
+        cases = (
+            ("destino ausente", False, block, "move-com-overwrite"),
+            ("destino existente", True, block, "move-com-overwrite"),
+            ("ramo do 5.1 com destino existente", True, forced_block, "delete-e-move"),
+            ("ramo do 5.1 com destino ausente", False, forced_block, "delete-e-move"),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for index, (name, existing, case_block, expected_branch) in enumerate(cases):
+                with self.subTest(caso=name):
+                    work = Path(directory) / f"caso-{index}"
+                    work.mkdir()
+                    target = work / ".7pace.ps1"
+                    old_inode = None
+                    if existing:
+                        target.write_text("conteudo-antigo\n")
+                        old_inode = target.stat().st_ino
+                    checker = Path(directory) / f"troca-{index}.ps1"
+                    checker.write_text(prefix + case_block + suffix, encoding="utf-8-sig")
+                    result = subprocess.run(
+                        [shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-File", str(checker)],
+                        env={
+                            **os.environ,
+                            "SETUP_7PACE_DIR": str(work),
+                            "SETUP_7PACE_CONTENT": "conteudo-novo",
+                        },
+                        capture_output=True, text=True, timeout=60,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn(f"RAMO {expected_branch}", result.stdout)
+                    self.assertEqual(sorted(path.name for path in work.iterdir()), [".7pace.ps1"])
+                    self.assertEqual(
+                        target.read_text(encoding="utf-8-sig").rstrip("\r\n"), "conteudo-novo"
+                    )
+                    if old_inode is not None:
+                        self.assertNotEqual(target.stat().st_ino, old_inode)
+
+    def ps1_content_block(self, text):
+        # Do escape do token até o fim do here-string que monta o arquivo.
+        start = text.index("$tokenEscaped = ")
+        end = text.index('\n"@', start) + len('\n"@')
+        return text[start:end]
+
+    def test_powershell_setup_uses_the_language_escape_for_both_values(self):
+        text = PS1_SCRIPT.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        escape_lines = [line for line in lines if PS_ESCAPE in line]
+        self.assertEqual(
+            escape_lines,
+            [f"$tokenEscaped = {PS_ESCAPE}($token)", f"$baseUrlEscaped = {PS_ESCAPE}($baseUrl)"],
+        )
+        self.assertEqual([line for line in lines if "-replace \"'\"" in line], [])
+        # O arquivo não tem BOM e o PowerShell 5.1 o lê na codificação ANSI:
+        # as linhas do escape ficam só em ASCII.
+        for line in escape_lines:
+            self.assertTrue(line.isascii(), line)
+
+        block = self.ps1_content_block(text)
+        self.assertIn("`$env:SEVENPACE_API_TOKEN = '$tokenEscaped'", block)
+        self.assertIn("`$env:SEVENPACE_BASE_URL = '$baseUrlEscaped'", block)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "pwsh não está instalado")
+    def test_powershell_secret_content_keeps_each_single_quote_form_inside_its_literal(self):
+        block = self.ps1_content_block(PS1_SCRIPT.read_text(encoding="utf-8"))
+        cases = [
+            {
+                "token": f"a{quote}b",
+                "baseUrl": f"https://exemplo.invalid/a{quote}b{quote}{quote}c",
+            }
+            for quote in PS_SINGLE_QUOTES
+        ]
+        cases.append({
+            "token": "".join(PS_SINGLE_QUOTES),
+            "baseUrl": "".join(reversed(PS_SINGLE_QUOTES)),
+        })
+        with tempfile.TemporaryDirectory() as directory:
+            checker = Path(directory) / "conferir-conteudo.ps1"
+            checker.write_text(
+                PS_CONTENT_CHECK.replace("<<BLOCO_DO_SCRIPT>>", block),
+                encoding="utf-8-sig",
+            )
+            result = subprocess.run(
+                [shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-File", str(checker)],
+                env={**os.environ, "SETUP_7PACE_CASES": json.dumps(cases, ensure_ascii=False)},
+                capture_output=True, text=True, timeout=60,
+            )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"CONTEUDO_OK {len(cases)}", result.stdout)
 
 
 if __name__ == "__main__":
