@@ -27,7 +27,7 @@ REQUIRE_CONFIG=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --description|--start|--end)
-      if [[ $# -lt 2 ]]; then
+      if [[ $# -lt 2 || "$2" == --* ]]; then
         echo "[Clockify] ERRO: informe um valor para $1." >&2
         exit 1
       fi
@@ -214,7 +214,7 @@ fi
 # O cabeçalho com o token vai pela entrada padrão (-H @-), e não como
 # argumento: assim ele não aparece nos argumentos do curl, que são o que
 # o ps lista. O token continua no ambiente do processo.
-RESPONSE=$(printf 'X-Api-Key: %s\n' "$CLOCKIFY_API_TOKEN" | curl -s -w "\n%{http_code}" \
+RESPONSE=$(printf 'X-Api-Key: %s\n' "$CLOCKIFY_API_TOKEN" | curl -q -s -w "\n%{http_code}" \
   --proto =https --tlsv1.2 -g \
   -X POST \
   -H @- \

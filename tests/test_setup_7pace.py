@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import shutil
 import stat
@@ -131,16 +132,38 @@ class SevenPaceSetupTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn("arquivo regular", result.stderr)
 
-    def test_file_mode_tightens_existing_permissions_and_rejects_cr_in_token(self):
+    def test_file_mode_tightens_existing_permissions_before_writing_and_rejects_cr_in_token(self):
         with tempfile.TemporaryDirectory() as directory:
             root, home, tools = self.make_sandbox(directory, "Linux")
             secret_file = home / ".7pace"
             secret_file.write_text("antigo\n")
             secret_file.chmod(0o644)
 
+            order_log = root / "order.log"
+            real_chmod = shutil.which("chmod")
+            real_cat = shutil.which("cat")
+            (tools / "chmod").unlink()
+            (tools / "chmod").write_text(
+                f'#!/bin/sh\necho "chmod $*" >> "{order_log}"\nexec "{real_chmod}" "$@"\n'
+            )
+            (tools / "chmod").chmod(0o755)
+            (tools / "cat").unlink()
+            (tools / "cat").write_text(
+                f'#!/bin/sh\necho "cat" >> "{order_log}"\nexec "{real_cat}" "$@"\n'
+            )
+            (tools / "cat").chmod(0o755)
+
             result = self.run_setup(root, home, tools, "https://exemplo.invalid\ntoken-valido\n")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(stat.S_IMODE(secret_file.stat().st_mode), 0o600)
+            events = order_log.read_text().splitlines()
+            first_chmod = next(i for i, e in enumerate(events) if e.startswith("chmod 600 "))
+            first_cat = events.index("cat")
+            self.assertLess(
+                first_chmod,
+                first_cat,
+                f"chmod 600 precisa rodar antes de escrever o segredo: {events}",
+            )
 
         with tempfile.TemporaryDirectory() as directory:
             root, home, tools = self.make_sandbox(directory, "Linux")
@@ -171,11 +194,12 @@ class SevenPaceSetupTests(unittest.TestCase):
     def test_powershell_setup_guards_reparse_points_and_restricts_acl_before_writing_secret(self):
         ps1_path = SCRIPT.with_suffix(".ps1")
         text = ps1_path.read_text(encoding="utf-8")
+        self.assertIn("Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue", text)
         self.assertIn("ReparsePoint", text)
         self.assertIn("PSIsContainer", text)
-        self.assertIn("System.Security.AccessControl.FileSecurity", text)
+        self.assertIn("Get-Acl -LiteralPath $secretFile", text)
         self.assertIn("SetAccessRuleProtection($true, $false)", text)
-        self.assertIn("$secretContent = $null", text)
+        self.assertIn("RemoveAccessRule", text)
         self.assertIn("$token -match '[\\r\\n]'", text)
 
         acl_pos = text.index("Set-Acl -LiteralPath $secretFile -AclObject $acl")
@@ -192,15 +216,31 @@ class SevenPaceSetupTests(unittest.TestCase):
 
         pwsh = shutil.which("pwsh")
         if pwsh:
+            parse_cmd = (
+                "$err = $null; "
+                "[void][System.Management.Automation.Language.Parser]::ParseFile("
+                "$env:SCRIPT_TO_PARSE, [ref]$null, [ref]$err); "
+                "if ($err) { $err | ForEach-Object { $_.Message }; exit 1 }; "
+                "Write-Output 'PARSE_OK'"
+            )
             parse = subprocess.run(
-                [
-                    pwsh, "-NoProfile", "-Command",
-                    "$err = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($args[0], [ref]$null, [ref]$err); if ($err) { $err | ForEach-Object { $_.Message }; exit 1 }",
-                    str(ps1_path),
-                ],
+                [pwsh, "-NoProfile", "-Command", parse_cmd],
+                env={**os.environ, "SCRIPT_TO_PARSE": str(ps1_path)},
                 capture_output=True, text=True, timeout=10,
             )
             self.assertEqual(parse.returncode, 0, parse.stderr + parse.stdout)
+            self.assertIn("PARSE_OK", parse.stdout)
+
+            with tempfile.TemporaryDirectory() as directory:
+                broken = Path(directory) / "com espaco.ps1"
+                broken.write_text("function Broken { if ($true) {\n", encoding="utf-8")
+                bad_parse = subprocess.run(
+                    [pwsh, "-NoProfile", "-Command", parse_cmd],
+                    env={**os.environ, "SCRIPT_TO_PARSE": str(broken)},
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertNotEqual(bad_parse.returncode, 0)
+                self.assertNotIn("PARSE_OK", bad_parse.stdout)
 
 
 if __name__ == "__main__":

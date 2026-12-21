@@ -27,8 +27,8 @@ $baseUrlDefault = 'https://<SEVENPACE_ORG>.timehub.7pace.com'
 
 function Assert-SafeSecretTarget {
     param([string]$Path)
-    if (Test-Path -LiteralPath $Path) {
-        $item = Get-Item -LiteralPath $Path -Force
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($null -ne $item) {
         if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
             Write-Host "✗ $Path é um link simbólico ou junction — abortando para não gravar fora do arquivo esperado." -ForegroundColor Red
             exit 1
@@ -101,22 +101,25 @@ $secretContent = @"
 
 # --- Criar arquivo vazio (se novo) e restringir ACL ANTES de gravar o token ---
 Assert-SafeSecretTarget -Path $secretFile
-$existedBefore = Test-Path -LiteralPath $secretFile
+$existedBefore = $null -ne (Get-Item -LiteralPath $secretFile -Force -ErrorAction SilentlyContinue)
 try {
     if (-not $existedBefore) {
         Set-Content -LiteralPath $secretFile -Value '' -Encoding UTF8 -NoNewline
     }
-    $acl = New-Object System.Security.AccessControl.FileSecurity
+    $acl = Get-Acl -LiteralPath $secretFile
     $acl.SetAccessRuleProtection($true, $false)  # remove herança
+    foreach ($existingRule in @($acl.Access)) {
+        [void]$acl.RemoveAccessRule($existingRule)
+    }
     $userId = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
     $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
         $userId,
         'FullControl',
         'Allow')
-    $acl.SetAccessRule($rule)
+    $acl.AddAccessRule($rule)
     Set-Acl -LiteralPath $secretFile -AclObject $acl
 } catch {
-    if (-not $existedBefore -and (Test-Path -LiteralPath $secretFile)) {
+    if (-not $existedBefore -and ($null -ne (Get-Item -LiteralPath $secretFile -Force -ErrorAction SilentlyContinue))) {
         Remove-Item -LiteralPath $secretFile -Force -ErrorAction SilentlyContinue
     }
     Write-Host "✗ Não foi possível restringir ACL de $secretFile — nada foi gravado: $_" -ForegroundColor Red

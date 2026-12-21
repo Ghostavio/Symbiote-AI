@@ -48,7 +48,7 @@ DRY_RUN=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --description|--start|--end|--work-item-id|--activity-type)
-      if [[ $# -lt 2 ]]; then
+      if [[ $# -lt 2 || "$2" == --* ]]; then
         echo "ERRO: informe um valor para $1." >&2
         exit 1
       fi
@@ -87,8 +87,9 @@ START_UTC=$(INTERVAL_JSON="$INTERVAL" python3 -c 'import json, os; print(json.lo
 
 # --- Activity Type IDs ---
 # Os IDs abaixo são específicos do SEU tenant 7pace. Obtenha-os via API:
-#   printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | curl -s -H @- \
-#     "$SEVENPACE_BASE_URL/api/rest/activityTypes?api-version=3.2" | python3 -m json.tool
+#   printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | curl -q -s \
+#     --proto =https --tlsv1.2 -g -H @- \
+#     -- "$SEVENPACE_BASE_URL/api/rest/activityTypes?api-version=3.2" | python3 -m json.tool
 # Em seguida, substitua os placeholders abaixo. Os nomes são exemplos comuns —
 # ajuste à taxonomia de atividades do seu time.
 case "$ACTIVITY_TYPE" in
@@ -137,13 +138,22 @@ if ! $DRY_RUN; then
     exit 1
   fi
 
-  SEVENPACE_BASE_URL="${SEVENPACE_BASE_URL:-https://<SEVENPACE_ORG>.timehub.7pace.com}"
+  SEVENPACE_BASE_URL="${SEVENPACE_BASE_URL:-}"
+  if [[ -z "$SEVENPACE_BASE_URL" || "$SEVENPACE_BASE_URL" == "https://<SEVENPACE_ORG>.timehub.7pace.com" ]]; then
+    echo "[7pace] ERRO: SEVENPACE_BASE_URL não configurada (informe a URL HTTPS do seu tenant, sem o placeholder)." >&2
+    echo "  Nada foi enviado." >&2
+    exit 1
+  fi
+  if [[ "$SEVENPACE_BASE_URL" == *$'\r'* || "$SEVENPACE_BASE_URL" == *$'\n'* || \
+        "$SEVENPACE_BASE_URL" == *".."* || "${SEVENPACE_BASE_URL#https://}" == *"//"* ]]; then
+    echo "[7pace] ERRO: SEVENPACE_BASE_URL inválida (use https://<host>[:porta][/caminho], sem placeholders, credenciais ou query)." >&2
+    echo "  Nada foi enviado." >&2
+    exit 1
+  fi
   SEVENPACE_BASE_URL="${SEVENPACE_BASE_URL%/}"
   BASE_URL_RE='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$'
-  if [[ "$SEVENPACE_BASE_URL" == *$'\r'* || "$SEVENPACE_BASE_URL" == *$'\n'* || \
-        "$SEVENPACE_BASE_URL" == *".."* || "${SEVENPACE_BASE_URL#https://}" == *"//"* || \
-        ! "$SEVENPACE_BASE_URL" =~ $BASE_URL_RE ]]; then
-    echo "[7pace] ERRO: SEVENPACE_BASE_URL inválida (use https://<host>[/caminho], sem placeholders, credenciais ou query)." >&2
+  if [[ ! "$SEVENPACE_BASE_URL" =~ $BASE_URL_RE ]]; then
+    echo "[7pace] ERRO: SEVENPACE_BASE_URL inválida (use https://<host>[:porta][/caminho], sem placeholders, credenciais ou query)." >&2
     echo "  Nada foi enviado." >&2
     exit 1
   fi
@@ -170,7 +180,7 @@ else
   # O cabeçalho com o token vai pela entrada padrão (-H @-), e não como
   # argumento: assim ele não aparece nos argumentos do curl, que são o
   # que o ps lista. O token continua no ambiente do processo.
-  RESPONSE=$(printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | curl -s -w "\n%{http_code}" \
+  RESPONSE=$(printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | curl -q -s -w "\n%{http_code}" \
     --proto =https --tlsv1.2 -g \
     -X POST \
     -H @- \

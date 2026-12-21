@@ -591,17 +591,18 @@ class ClockifySyncTests(unittest.TestCase):
         result = self.run_sync(201, '{"id":"synthetic-entry"}')
         self.assertEqual(result.returncode, 0, result.stderr)
         curl_argv = result.curl_args.splitlines()
+        self.assertEqual(curl_argv[0], "-q")
         self.assertIn("--proto", curl_argv)
-        self.assertIn("=https", curl_argv)
+        self.assertEqual(curl_argv[curl_argv.index("--proto") + 1], "=https")
         self.assertIn("--tlsv1.2", curl_argv)
         self.assertIn("-g", curl_argv)
-        self.assertIn("--", curl_argv)
+        self.assertEqual(curl_argv[-2], "--")
         self.assertEqual(
             curl_argv[-1],
             "https://api.clockify.me/api/v1/workspaces/synthetic/time-entries",
         )
 
-    def test_missing_option_value_fails_cleanly(self):
+    def test_missing_option_value_or_flag_as_value_fails_before_curl(self):
         result = subprocess.run(
             ["/bin/bash", str(SCRIPT), "--start"],
             capture_output=True, text=True, timeout=10,
@@ -609,3 +610,36 @@ class ClockifySyncTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("informe um valor", result.stderr)
         self.assertNotIn("unbound variable", result.stderr)
+
+        with tempfile.TemporaryDirectory() as directory:
+            sandbox = Path(directory)
+            script_dir = sandbox / ".claude/integrations/timetracking"
+            script_dir.mkdir(parents=True)
+            script = shutil.copyfile(SCRIPT, script_dir / SCRIPT.name)
+            helper_dir = sandbox / "scripts"
+            helper_dir.mkdir()
+            shutil.copyfile(INTERVAL_HELPER, helper_dir / INTERVAL_HELPER.name)
+            curl_called = sandbox / "curl-called.txt"
+            curl = sandbox / "curl"
+            curl.write_text('#!/bin/sh\necho 1 > "$CURL_CALLED"\nexit 99\n')
+            curl.chmod(0o755)
+            env = {
+                **os.environ,
+                "PATH": f"{sandbox}{os.pathsep}{os.environ['PATH']}",
+                "CLOCKIFY_API_TOKEN": "synthetic",
+                "CLOCKIFY_WORKSPACE_ID": "synthetic",
+                "CURL_CALLED": str(curl_called),
+            }
+            flag_as_val = subprocess.run(
+                [
+                    "bash", script,
+                    "--start", "2026-01-14T14:00:00Z",
+                    "--end", "2026-01-14T15:00:00Z",
+                    "--description", "--dry-run",
+                ],
+                env=env, stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(flag_as_val.returncode, 1, flag_as_val.stdout)
+            self.assertIn("informe um valor", flag_as_val.stderr)
+            self.assertFalse(curl_called.exists())

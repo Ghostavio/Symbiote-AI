@@ -139,25 +139,44 @@ class SevenPaceSyncTests(unittest.TestCase):
         self.assertIn("entrada-sintetica", result.stdout)
         self.assertNotIn(token, curl_args)
         curl_argv = curl_args.splitlines()
+        self.assertEqual(curl_argv[0], "-q")
         self.assertIn("@-", curl_argv)
         self.assertIn("--proto", curl_argv)
-        self.assertIn("=https", curl_argv)
+        self.assertEqual(curl_argv[curl_argv.index("--proto") + 1], "=https")
         self.assertIn("--tlsv1.2", curl_argv)
         self.assertIn("-g", curl_argv)
-        self.assertIn("--", curl_argv)
+        self.assertEqual(curl_argv[-2], "--")
+        self.assertEqual(
+            curl_argv[-1],
+            "https://synthetic.invalid/api/rest/workLogs?api-version=3.2",
+        )
         self.assertEqual(curl_stdin, f"Authorization: Bearer {token}\n")
         self.assertNotIn(token, result.stdout + result.stderr)
+
+    def test_live_run_rejects_missing_or_placeholder_base_url_before_curl(self):
+        token = "token-sintetico-secreto"
+        for url in (None, "", "https://<SEVENPACE_ORG>.timehub.7pace.com"):
+            with self.subTest(url=url):
+                extra = {"SEVENPACE_API_TOKEN": token}
+                if url is not None:
+                    extra["SEVENPACE_BASE_URL"] = url
+                result = self.run_sync(extra_env=extra)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertNotIn("curl chamado", result.stderr)
+                self.assertIn("SEVENPACE_BASE_URL não configurada", result.stderr)
+                self.assertNotIn(token, result.stdout + result.stderr)
 
     def test_live_run_rejects_invalid_or_insecure_base_url_before_curl(self):
         token = "token-sintetico-secreto"
         bad_urls = (
-            None,
-            "https://<SEVENPACE_ORG>.timehub.7pace.com",
             "http://synthetic.invalid",
             "https://user@evil.invalid",
             "https://synthetic.invalid?x=1",
             "https://synthetic.invalid#frag",
             "https://synthetic.invalid/a/../b",
+            "https://synthetic.invalid/base//",
+            "https://synthetic.invalid//",
+            "https://synthetic.invalid/base/foo//bar",
             "https://synthetic.invalid[1-2]",
             "https://synthetic.invalid\nX",
             "https://.invalid",
@@ -165,10 +184,10 @@ class SevenPaceSyncTests(unittest.TestCase):
         )
         for url in bad_urls:
             with self.subTest(url=url):
-                extra = {"SEVENPACE_API_TOKEN": token}
-                if url is not None:
-                    extra["SEVENPACE_BASE_URL"] = url
-                result = self.run_sync(extra_env=extra)
+                result = self.run_sync(extra_env={
+                    "SEVENPACE_API_TOKEN": token,
+                    "SEVENPACE_BASE_URL": url,
+                })
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertNotIn("curl chamado", result.stderr)
                 self.assertIn("SEVENPACE_BASE_URL inválida", result.stderr)
@@ -217,7 +236,7 @@ class SevenPaceSyncTests(unittest.TestCase):
                 "https://synthetic.invalid:8443/sub/api/rest/workLogs?api-version=3.2",
             )
 
-    def test_missing_option_value_fails_cleanly(self):
+    def test_missing_option_value_or_flag_as_value_fails_before_curl(self):
         result = subprocess.run(
             ["/bin/bash", str(SCRIPT), "--description"],
             capture_output=True, text=True, timeout=10,
@@ -225,3 +244,36 @@ class SevenPaceSyncTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("informe um valor", result.stderr)
         self.assertNotIn("unbound variable", result.stderr)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            script = shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
+            shutil.copyfile(INTERVAL_HELPER, scripts / INTERVAL_HELPER.name)
+            curl = scripts / "curl"
+            curl.write_text('#!/bin/sh\nprintf "%s\\n" "curl chamado" >&2\nexit 99\n')
+            curl.chmod(0o755)
+            env = {
+                name: value for name, value in os.environ.items()
+                if not name.startswith("SEVENPACE_")
+            }
+            env.update({
+                "PATH": f"{scripts}{os.pathsep}{env['PATH']}",
+                "SEVENPACE_API_TOKEN": "token-sintetico",
+                "SEVENPACE_BASE_URL": "https://synthetic.invalid",
+            })
+            flag_as_val = subprocess.run(
+                [
+                    "/bin/bash", script,
+                    "--start", "2026-01-14T14:00:00Z",
+                    "--end", "2026-01-14T15:00:00Z",
+                    "--work-item-id", "42",
+                    "--description", "--dry-run",
+                ],
+                env=env, stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(flag_as_val.returncode, 1, flag_as_val.stdout)
+            self.assertIn("informe um valor", flag_as_val.stderr)
+            self.assertNotIn("curl chamado", flag_as_val.stderr)
