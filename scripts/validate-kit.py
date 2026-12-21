@@ -76,7 +76,9 @@ _YAML_DOUBLE_ESCAPES = {
     "L": "\u2028",
     "P": "\u2029",
 }
-FENCE_OPEN_RE = re.compile(r"^([ ]*)(`{3,}|~{3,})(.*)$")
+FENCE_OPEN_RE = re.compile(
+    r"^([ ]*(?:(?:>[ \t]*|(?:[-+*]|\d{1,9}[.)])[ \t]+)*))(`{3,}|~{3,})(.*)$"
+)
 LIST_ITEM_RE = re.compile(r"^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]")
 HTML_COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 INLINE_CODE_RE = re.compile(r"(?P<ticks>`+)(?!`)(?:(?!(?P=ticks))[^\n])+?(?P=ticks)")
@@ -655,7 +657,7 @@ def _strip_code_blocks(text: str) -> str:
     for line in normalized.split("\n"):
         if in_fence is not None:
             fence_char, fence_len = in_fence
-            if re.match(rf"^[ ]*{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", line):
+            if re.match(rf"^[ \t>]*{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", line):
                 in_fence = None
                 prev_blank = False
             out.append("")
@@ -668,6 +670,8 @@ def _strip_code_blocks(text: str) -> str:
             if fence_str[0] == "~" or "`" not in info:
                 in_fence = (fence_str[0], len(fence_str))
                 in_indented_code = False
+                if LIST_ITEM_RE.match(line):
+                    in_list_context = True
                 prev_blank = False
                 out.append("")
                 continue
@@ -1746,7 +1750,8 @@ INSTALL_SH_ANY_DEFAULT_VERSION_RE = re.compile(
 )
 INSTALL_SH_DEFAULT_VERSION_RE = re.compile(r'^DEFAULT_VERSION="([^"\r\n]+)"\r?$', re.MULTILINE)
 README_INSTALL_CMD_RE = re.compile(
-    rf"curl\s+-fsSL\s+https://raw\.githubusercontent\.com/{re.escape(OFFICIAL_REPO_SLUG)}/([^\s/]+)/install\.sh\s*\|\s*sh(?:\s|$)"
+    rf"^[ \t]*curl[ \t]+-fsSL[ \t]+https://raw\.githubusercontent\.com/{re.escape(OFFICIAL_REPO_SLUG)}/([^\s/]+)/install\.sh[ \t]*\|[ \t]*sh(?:[ \t]|$)",
+    re.MULTILINE,
 )
 README_INSTALL_URL_RE = re.compile(
     rf"raw\.githubusercontent\.com/{re.escape(OFFICIAL_REPO_SLUG)}/([^/\s]+)/install\.sh(?=\s|$|[`'\"\)\]])"
@@ -1812,6 +1817,13 @@ def validate_release_version(root: Path, release_tag: str | None = None) -> list
             errors.append("CHANGELOG.md: no released version heading '## [X.Y.Z]' found")
         else:
             latest_version = releases[0]
+            seen_headings: set[str] = set()
+            reported_dups: set[str] = set()
+            for ver in releases:
+                if ver in seen_headings and ver not in reported_dups:
+                    reported_dups.add(ver)
+                    errors.append(f"CHANGELOG.md: duplicate release heading '## [{ver}]'")
+                seen_headings.add(ver)
 
     if release_tag is not None:
         expected_tag = release_tag
@@ -1853,10 +1865,15 @@ def validate_release_version(root: Path, release_tag: str | None = None) -> list
                     f"expected '{expected_unreleased_url}'"
                 )
 
+        prev_version = (
+            next((ver for ver in releases[1:] if ver != expected_version), None)
+            if latest_version == expected_version
+            else None
+        )
         ver_defs = defs_by_label.get(expected_version.casefold(), [])
         if not ver_defs:
-            if latest_version == expected_version and len(releases) >= 2:
-                prev_tag = f"v{releases[1]}"
+            if prev_version is not None:
+                prev_tag = f"v{prev_version}"
                 errors.append(
                     f"CHANGELOG.md: missing reference link '[{expected_version}]' comparing "
                     f"'{prev_tag}...{expected_tag}'"
@@ -1871,8 +1888,8 @@ def validate_release_version(root: Path, release_tag: str | None = None) -> list
             )
         else:
             ver_url = ver_defs[0]
-            if latest_version == expected_version and len(releases) >= 2:
-                prev_tag = f"v{releases[1]}"
+            if prev_version is not None:
+                prev_tag = f"v{prev_version}"
                 expected_ver_url = (
                     f"https://github.com/{OFFICIAL_REPO_SLUG}/compare/{prev_tag}...{expected_tag}"
                 )

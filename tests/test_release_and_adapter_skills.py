@@ -229,6 +229,9 @@ class AdapterSkillPortabilityTests(unittest.TestCase):
                 "   ```markdown\n"
                 "   [Guia](../../conventions.md)\n"
                 "   ````\n\n"
+                "- ```md\n"
+                "  [Exemplo na mesma linha da lista](../../conventions.md)\n"
+                "  ```\n\n"
                 "Parágrafo antes de bloco indentado com quatro espaços:\n\n"
                 "    [Bloco](../sample-b/SKILL.md)\n\n"
                 "<!-- [Comentado](../sample-b/SKILL.md) -->\n\n"
@@ -355,6 +358,23 @@ class ReleaseVersionValidationTests(unittest.TestCase):
             self.assertIn("CHANGELOG.md: duplicate '[Não lançado]' reference link definition", dup_errors)
             self.assertIn("CHANGELOG.md: duplicate reference link definition for '[0.6.0]'", dup_errors)
 
+            # Duplicate version heading must not restore self-compare acceptance.
+            changelog_path.write_text(
+                "# Changelog\n\n## [Não lançado]\n\n"
+                "## [0.6.0] — 2026-12-20\n\n## [0.6.0] — 2026-12-19\n\n## [0.5.0] — 2026-12-01\n\n"
+                "[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.6.0...HEAD\n"
+                "[0.6.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.6.0...v0.6.0\n",
+                encoding="utf-8",
+            )
+            dup_heading_errors = "\n".join(validator.validate_release_version(root))
+            self.assertIn("CHANGELOG.md: duplicate release heading '## [0.6.0]'", dup_heading_errors)
+            self.assertIn(
+                "CHANGELOG.md: reference link '[0.6.0]' points to "
+                "'https://github.com/Ghostavio/Symbiote-AI/compare/v0.6.0...v0.6.0', "
+                "expected 'https://github.com/Ghostavio/Symbiote-AI/compare/v0.5.0...v0.6.0'",
+                dup_heading_errors,
+            )
+
             # Removing both '## [Não lançado]' heading and its link must fail.
             changelog_path.write_text(
                 "# Changelog\n\n## [0.6.0] — 2026-12-20\n\n## [0.5.0] — 2026-12-01\n\n"
@@ -403,6 +423,26 @@ class ReleaseVersionValidationTests(unittest.TestCase):
                 "# Symbiote-AI\n\n"
                 "```bash\n"
                 "https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/v0.6.0/install.sh | sh\n"
+                "```\n",
+                encoding="utf-8",
+            )
+            errors = "\n".join(validator.validate_release_version(root))
+            self.assertIn("README.md: missing valid one-line install.sh command pointing to 'v0.6.0'", errors)
+            self.assertIn("README.en.md: missing valid one-line install.sh command pointing to 'v0.6.0'", errors)
+
+            # Newline before '| sh' and commented-out install command must both fail.
+            (root / "README.md").write_text(
+                "# Symbiote-AI\n\n"
+                "```bash\n"
+                "curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/v0.6.0/install.sh\n"
+                "| sh\n"
+                "```\n",
+                encoding="utf-8",
+            )
+            (root / "README.en.md").write_text(
+                "# Symbiote-AI\n\n"
+                "```bash\n"
+                "# curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/v0.6.0/install.sh | sh\n"
                 "```\n",
                 encoding="utf-8",
             )
