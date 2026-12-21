@@ -1,6 +1,6 @@
 # Workflow de Implementação com AI
 
-> Processo de desenvolvimento assistido por AI utilizado para implementar features no projeto com workflow Superpowers (multi-plataforma: Claude Code, Cursor, Codex, Copilot CLI, Gemini CLI, OpenCode) + subagent-driven-development.
+> Processo de desenvolvimento assistido por AI utilizado para implementar features no projeto com workflow Superpowers (multi-plataforma: Claude Code, Antigravity, Cursor, Codex, Copilot CLI, Gemini CLI, OpenCode) + subagent-driven-development.
 > Este documento serve como referência para todas as novas implementações que adotem o mesmo padrão.
 
 ---
@@ -73,7 +73,7 @@ Agent({
 })
 ```
 
-Em outras ferramentas, usar o mecanismo equivalente (Cursor Background Agents, sub-tasks no Codex/Antigravity) e criar manualmente o worktree (`git worktree add`) se a ferramenta não fizer isolamento automático.
+Em outras ferramentas, usar o mecanismo equivalente (subagentes do Cursor, do Codex e do Antigravity) e criar manualmente o worktree (`git worktree add`) se a ferramenta não fizer isolamento automático.
 
 - Cada worktree é uma cópia isolada do repositório
 - Sem conflitos de git entre sub-agentes

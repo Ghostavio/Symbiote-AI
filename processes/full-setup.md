@@ -208,6 +208,7 @@ O **Superpowers** (https://github.com/obra/superpowers) é o conjunto de skills 
 | Ferramenta              | Comando de instalação                                                        |
 | ----------------------- | ---------------------------------------------------------------------------- |
 | **Claude Code**         | `/plugin install superpowers@claude-plugins-official` (marketplace oficial)  |
+| **Antigravity**         | `agy plugin install https://github.com/obra/superpowers`                     |
 | **Cursor**              | `/add-plugin superpowers` no Agent chat (ou via plugin marketplace)          |
 | **OpenAI Codex**        | Buscar "Superpowers" via interface `/plugins`                                |
 | **GitHub Copilot CLI**  | Registrar marketplace, depois `copilot plugin install`                       |
@@ -249,7 +250,8 @@ Se algum plugin falhar:
 
 - **Cursor:** Playwright MCP em `.cursor/mcp.json`. Superpowers via `/add-plugin superpowers`.
 - **VSCode + Copilot:** Playwright MCP em `settings.json` (`github.copilot.chat.mcp.servers`). Superpowers via Copilot CLI.
-- **Codex / Antigravity:** Superpowers via `/plugins`. Playwright MCP conforme doc da ferramenta.
+- **Codex:** Superpowers via `/plugins`. Playwright MCP conforme doc da ferramenta.
+- **Antigravity:** Superpowers via `agy plugin install https://github.com/obra/superpowers`. Playwright MCP conforme doc da ferramenta.
 - **Gemini CLI:** `gemini extensions install` direto do repo do Superpowers.
 
 Após instalar/configurar, informar:

@@ -164,7 +164,7 @@ Criar documento `docs/bugs/bug-[work-item-id]-[nome-curto].md` com tudo coletado
 
 1. **Ler arquivos relacionados** — componentes, services, templates
 2. **Reproduzir com Playwright MCP** — navegar à página, executar passos, capturar screenshot do estado incorreto
-3. **Invocar `superpowers:systematic-debugging`** se a causa não for óbvia (Superpowers é multi-plataforma — Claude Code, Cursor, Codex, Copilot CLI, Gemini CLI, OpenCode; ver https://github.com/obra/superpowers)
+3. **Invocar `superpowers:systematic-debugging`** se a causa não for óbvia (Superpowers é multi-plataforma — Claude Code, Antigravity, Cursor, Codex, Copilot CLI, Gemini CLI, OpenCode; ver https://github.com/obra/superpowers)
 4. **Testar hipóteses** — para cada hipótese: aplicar correção → validar com Playwright MCP (screenshot antes/depois) → rodar testes → se falhou, reverter e tentar a próxima
 5. **Escalar para MRE (Minimal Reproducible Example)** se após 5+ hipóteses a causa raiz continuar elusiva — ambiente mínimo que reproduza o problema, adicionando camadas até identificar a causa. Documentar o MRE no documento do bug.
 

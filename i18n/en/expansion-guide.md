@@ -57,7 +57,7 @@ In the kit repository, also add the new script to the `install` list in `scripts
 Follow [`processes/docs-target.md`](../../processes/docs-target.md):
 
 1. Set `DOC_TARGET=confluence|outline|notion`.
-2. **Confluence:** use the official Atlassian MCP (`createConfluenceContent`/`updateConfluenceContent`) in space `CONFLUENCE_SPACE_KEY`. **Outline:** REST API (`documents.create`). **Notion:** Notion MCP/API.
+2. **Confluence:** use the official Atlassian MCP (`createConfluenceContent`/`updateConfluenceContent`) in space `CONFLUENCE_SPACE_KEY`. Because `createConfluenceContent` takes the space's numeric ID or the parent page's ID, first resolve the key to the ID with `getConfluenceSpace`. **Outline:** REST API (`documents.create`). **Notion:** Notion MCP/API.
 3. Workflows now **publish** discovery/design/journal/post-mortem pages to the platform and link the **URL** in the work item and PR — no process `.md` files are committed.
 
 ---

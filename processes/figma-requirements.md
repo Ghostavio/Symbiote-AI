@@ -15,21 +15,20 @@ Extrai a intenção de um design no Figma via **MCP** (Model Context Protocol) e
 
 ## Pré-requisito: um servidor MCP de Figma configurado
 
-Detecte/escolha **uma** das opções abaixo (a skill tenta a local primeiro, depois a online):
+Detecte/escolha **uma** das opções abaixo (a skill tenta a local primeiro, depois a online). A documentação da Figma recomenda o servidor remoto (Opção B); o servidor desktop (Opção A) pede o app instalado.
 
-### Opção A — Local (Figma Desktop, Dev Mode MCP Server) — recomendado se você edita no desktop
+### Opção A — Local (Figma Desktop, servidor MCP desktop) — para quem edita no desktop
 
-1. Abra o **app desktop do Figma** (o MCP local não funciona no Figma web) e abra o arquivo de design.
-2. Menu **Figma → Preferences → "Enable Dev Mode MCP Server"** (requer assento com Dev Mode — Dev ou Full — em plano pago).
-3. O servidor sobe em `http://127.0.0.1:3845/mcp` (SSE/HTTP local).
+1. Abra o **app desktop do Figma**, atualizado (o MCP local não funciona no Figma web), e abra o arquivo de design.
+2. Sem nada selecionado, passe para o **Dev Mode** (botão na barra de ferramentas ou `Shift D`) e, na seção **MCP server** da barra lateral direita, clique em **Enable desktop MCP server** (requer assento Dev ou Full num plano Professional, Education, Organization, Government ou Enterprise).
+3. O servidor sobe em `http://127.0.0.1:3845/mcp`, com transporte Streamable HTTP.
 4. Registre o MCP (exemplo Claude Code):
    ```bash
-   claude mcp add --transport sse figma-dev-mode http://127.0.0.1:3845/sse
-   # (versões recentes do Figma usam o endpoint /mcp via HTTP streamable)
+   claude mcp add --transport http figma-dev-mode http://127.0.0.1:3845/mcp
    ```
    Ou via `.mcp.json` do projeto:
    ```json
-   { "mcpServers": { "figma-dev-mode": { "type": "sse", "url": "http://127.0.0.1:3845/sse" } } }
+   { "mcpServers": { "figma-dev-mode": { "type": "http", "url": "http://127.0.0.1:3845/mcp" } } }
    ```
    No **Antigravity** (`~/.gemini/config/mcp_config.json`), use o endpoint **Streamable HTTP** (`/mcp`):
    ```json
@@ -37,7 +36,7 @@ Detecte/escolha **uma** das opções abaixo (a skill tenta a local primeiro, dep
    ```
    Ferramentas típicas: `get_design_context`, `get_variable_defs` (tokens/variáveis), `get_screenshot`, `get_metadata`, `get_code_connect_map`. Operam sobre a **seleção atual** no Figma ou sobre um `nodeId`.
 
-### Opção B — Online (MCP hospedado da Figma) — recomendado se não usa o desktop
+### Opção B — Online (MCP hospedado da Figma) — para quem não usa o desktop
 
 1. MCP remoto oficial em `https://mcp.figma.com/mcp` (autenticação OAuth, sem app local).
    ```bash

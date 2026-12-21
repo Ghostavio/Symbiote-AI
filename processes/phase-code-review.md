@@ -193,10 +193,12 @@ Se usar o MCP, analise os arquivos modificados:
 mcp__sonarqube__analyze_code_snippet({
   projectKey: "<PROJECT_KEY>",
   filePath: "<caminho/do/arquivo>",   // path relativo à raiz do repo
-  language: ["<linguagem>"],          // ex.: ["ts"], ["html"], ["css"]
-  scope: ["MAIN"]                     // ou ["TEST"] para arquivos de teste
+  language: "<linguagem>",            // ex.: "ts", "html", "css"
+  scope: "MAIN"                       // ou "TEST" para arquivos de teste
 })
 ```
+
+O `filePath` só vale com o projeto montado no contêiner em `/app/mcp-workspace`. Sem essa montagem, troque o `filePath` por `fileContent`, com o conteúdo inteiro do arquivo. A nota abaixo da tabela do SonarQube, na [matriz de ferramentas](../ai-tools-matrix.md#mapeamento-de-tool-calls--sonarqube-mcp), avisa que essa ferramenta está depreciada e diz o que a substitui.
 
 A resposta contém `issues[]` com `ruleKey`, `primaryMessage`, `severity`, `textRange.startLine`. Para cada issue:
 - **Severity BLOCKER/CRITICAL:** Reportar como bloqueio. Aplicar correção quando autorizada.
