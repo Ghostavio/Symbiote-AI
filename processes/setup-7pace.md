@@ -233,8 +233,8 @@ Validar que o token funciona contra a API do 7pace:
 
 ```bash
 printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | \
-  curl -s -o /dev/null -w "HTTP %{http_code}\n" -H @- \
-  "$SEVENPACE_BASE_URL/api/odata/v3.2/workLogsOnly?\$top=1"
+  curl -q -s --proto =https --tlsv1.2 -g -o /dev/null -w "HTTP %{http_code}\n" -H @- \
+  -- "$SEVENPACE_BASE_URL/api/odata/v3.2/workLogsOnly?\$top=1"
 ```
 
 Esperado: `HTTP 200`. Se 401: token inválido (regenerar). Se 403: permissões. Se outro: VPN ou conectividade.
@@ -260,24 +260,24 @@ TEST_WI=<TEST_WI>
 
 # Criar (timestamp ISO 8601 com fuso explícito, length em segundos)
 # O cabeçalho com o token vai pela entrada padrão (-H @-), fora do ps
-RESPONSE=$(printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | curl -s -X POST \
+RESPONSE=$(printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | curl -q -s --proto =https --tlsv1.2 -g -X POST \
   -H @- \
   -H "Content-Type: application/json" \
-  "$SEVENPACE_BASE_URL/api/rest/workLogs?api-version=3.2" \
   -d "{
     \"workItemId\": $TEST_WI,
     \"timeStamp\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",
     \"length\": 60,
     \"activityTypeId\": \"<7PACE_ACTIVITY_ID_DESENVOLVIMENTO>\",
     \"comment\": \"TESTE AUTOMATICO - deletar\"
-  }")
+  }" \
+  -- "$SEVENPACE_BASE_URL/api/rest/workLogs?api-version=3.2")
 ID=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin).get('data',{}).get('id',''))")
 echo "Worklog criado: $ID"
 
 # Deletar
 printf 'Authorization: Bearer %s\n' "$SEVENPACE_API_TOKEN" | \
-  curl -s -o /dev/null -w "Delete HTTP %{http_code}\n" -X DELETE -H @- \
-  "$SEVENPACE_BASE_URL/api/rest/workLogs/$ID?api-version=3.2"
+  curl -q -s --proto =https --tlsv1.2 -g -o /dev/null -w "Delete HTTP %{http_code}\n" -X DELETE -H @- \
+  -- "$SEVENPACE_BASE_URL/api/rest/workLogs/$ID?api-version=3.2"
 ```
 
 Esperado: ID retornado + `Delete HTTP 200`.

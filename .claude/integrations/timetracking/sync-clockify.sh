@@ -26,6 +26,14 @@ REQUIRE_CONFIG=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --description|--start|--end)
+      if [[ $# -lt 2 || "$2" == --* ]]; then
+        echo "[Clockify] ERRO: informe um valor para $1." >&2
+        exit 1
+      fi
+      ;;
+  esac
+  case "$1" in
     --description) DESCRIPTION="$2"; shift 2 ;;
     --start) START_TIME="$2"; shift 2 ;;
     --end) END_TIME="$2"; shift 2 ;;
@@ -193,15 +201,26 @@ if [[ "$CLOCKIFY_API_TOKEN" == *$'\r'* || "$CLOCKIFY_API_TOKEN" == *$'\n'* ]]; t
   exit 1
 fi
 
+# CLOCKIFY_WORKSPACE_ID entra no caminho da URL: recusar barras, '..' ou
+# metacaracteres impede alterar o endpoint que recebe o cabeçalho X-Api-Key.
+WORKSPACE_ID_RE='^[A-Za-z0-9_-]+$'
+if [[ "$CLOCKIFY_WORKSPACE_ID" == *$'\r'* || "$CLOCKIFY_WORKSPACE_ID" == *$'\n'* || \
+      ! "$CLOCKIFY_WORKSPACE_ID" =~ $WORKSPACE_ID_RE ]]; then
+  echo "[Clockify] ERRO: CLOCKIFY_WORKSPACE_ID inválido (use apenas letras, dígitos, '_' ou '-')." >&2
+  echo "  Corrija o valor no shell ou no .env. Nada foi enviado." >&2
+  exit 1
+fi
+
 # O cabeçalho com o token vai pela entrada padrão (-H @-), e não como
 # argumento: assim ele não aparece nos argumentos do curl, que são o que
 # o ps lista. O token continua no ambiente do processo.
-RESPONSE=$(printf 'X-Api-Key: %s\n' "$CLOCKIFY_API_TOKEN" | curl -s -w "\n%{http_code}" \
+RESPONSE=$(printf 'X-Api-Key: %s\n' "$CLOCKIFY_API_TOKEN" | curl -q -s -w "\n%{http_code}" \
+  --proto =https --tlsv1.2 -g \
   -X POST \
   -H @- \
   -H "Content-Type: application/json" \
   -d "$BODY" \
-  "https://api.clockify.me/api/v1/workspaces/$CLOCKIFY_WORKSPACE_ID/time-entries")
+  -- "https://api.clockify.me/api/v1/workspaces/$CLOCKIFY_WORKSPACE_ID/time-entries")
 
 HTTP_CODE=$(echo "$RESPONSE" | tail -1)
 RESPONSE_BODY=$(echo "$RESPONSE" | sed '$d')

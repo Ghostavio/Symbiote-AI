@@ -50,6 +50,19 @@ BASE_URL_DEFAULT="https://<SEVENPACE_ORG>.timehub.7pace.com"
 IS_MACOS=false
 [[ "$(uname)" == "Darwin" ]] && IS_MACOS=true
 
+check_secret_file_target() {
+  if [[ -L "$SECRET_FILE" ]]; then
+    echo "✗ $SECRET_FILE é um link simbólico — abortando para não gravar fora do arquivo esperado." >&2
+    exit 1
+  fi
+  if [[ -e "$SECRET_FILE" && ! -f "$SECRET_FILE" ]]; then
+    echo "✗ $SECRET_FILE não é um arquivo regular — abortando." >&2
+    exit 1
+  fi
+}
+
+check_secret_file_target
+
 echo "🔑 Setup 7pace Timetracker"
 echo ""
 echo "  OS:           $(uname -s)"
@@ -96,6 +109,11 @@ BASE_URL_QUOTED="$(quote_single "$BASE_URL")"
 umask 077
 case "$STORAGE_MODE" in
   keychain)
+    if [[ -z "${USER:-}" ]]; then
+      echo "✗ Variável USER não definida — abortando." >&2
+      exit 1
+    fi
+    check_secret_file_target
     echo "O comando security vai pedir o token agora. Cole o token quando ele pedir."
     # -w por último: o security pede o token no terminal, e o valor não
     # passa como argumento (não aparece no ps nem no histórico).
@@ -105,6 +123,10 @@ case "$STORAGE_MODE" in
     else
       echo "✗ Falha ao gravar no Keychain, abortando." >&2
       exit 1
+    fi
+    check_secret_file_target
+    if [[ -f "$SECRET_FILE" ]]; then
+      chmod 600 "$SECRET_FILE"
     fi
     cat > "$SECRET_FILE" <<EOF
 # 7pace Timetracker — token no macOS Keychain (gerado por setup-7pace.sh)
@@ -122,6 +144,14 @@ EOF
     if [[ -z "$TOKEN" ]]; then
       echo "✗ Token vazio, abortando." >&2
       exit 1
+    fi
+    if [[ "$TOKEN" == *$'\r'* ]]; then
+      echo "✗ Token contém quebra de linha (CR), abortando." >&2
+      exit 1
+    fi
+    check_secret_file_target
+    if [[ -f "$SECRET_FILE" ]]; then
+      chmod 600 "$SECRET_FILE"
     fi
     TOKEN_QUOTED="$(quote_single "$TOKEN")"
     cat > "$SECRET_FILE" <<EOF
