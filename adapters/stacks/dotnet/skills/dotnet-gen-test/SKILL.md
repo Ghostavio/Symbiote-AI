@@ -41,9 +41,10 @@ description: "Use quando precisar criar testes unitários ou de integração em 
    Assert.Equal(StatusCodes.Status400BadRequest, result.StatusCode);
 
    // Valide result.Error conforme o contrato real de erro do serviço no host:
-   // - ValidationProblemDetails / HttpValidationProblemDetails (RFC 9457):
-   //   var problem = Assert.IsType<ValidationProblemDetails>(result.Error);
+   // - Este exemplo aceita HttpValidationProblemDetails e ValidationProblemDetails (RFC 9457).
+   //   var problem = Assert.IsAssignableFrom<HttpValidationProblemDetails>(result.Error);
    //   Assert.Contains("<mensagem esperada>", problem.Errors["<Campo>"]);
+   //   Se o contrato exigir um tipo exato, use Assert.IsType<T> com o tipo esperado.
    // - ProblemDetails ou DTO de erro próprio do host:
    //   valide as propriedades reais (ex.: Title, Status, Detail, Extensions) e o JSON equivalente na camada HTTP.
    // - Contrato customizado com enum (<ApiErrorCode> / <ApiErrorResponse>.Messages):
