@@ -11,7 +11,13 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+TESTS_DIR = Path(__file__).resolve().parent
+if str(TESTS_DIR) not in sys.path:
+    sys.path.insert(0, str(TESTS_DIR))
+
+from test_validate_kit import create_minimal_valid_repo  # noqa: E402
+
+REPO_ROOT = TESTS_DIR.parent
 VALIDATOR_PATH = REPO_ROOT / "scripts" / "validate-kit.py"
 
 
@@ -24,41 +30,6 @@ def load_validator():
 
 
 validator = load_validator()
-
-
-def create_minimal_valid_repo(root: Path, process_name: str = "demo") -> None:
-    (root / "processes").mkdir(parents=True)
-    (root / ".claude" / "skills" / process_name).mkdir(parents=True)
-    (root / ".agents" / "skills" / process_name).mkdir(parents=True)
-    (root / ".cursor" / "rules").mkdir(parents=True)
-    (root / ".github").mkdir(parents=True)
-
-    (root / "processes" / f"{process_name}.md").write_text(
-        f'---\nname: {process_name}\ndescription: "Demo procedure"\n---\n\n# Demo\n',
-        encoding="utf-8",
-    )
-    wrapper = (
-        f'---\nname: {process_name}\ndescription: "Demo procedure"\n---\n\n'
-        f"Follow [`processes/{process_name}.md`](../../../processes/{process_name}.md).\n"
-    )
-    (root / ".claude" / "skills" / process_name / "SKILL.md").write_text(wrapper, encoding="utf-8")
-    (root / ".agents" / "skills" / process_name / "SKILL.md").write_text(wrapper, encoding="utf-8")
-    (root / ".cursor" / "rules" / f"{process_name}.mdc").write_text(
-        f'---\ndescription: "Demo procedure"\n---\n\nFollow `processes/{process_name}.md`.\n',
-        encoding="utf-8",
-    )
-    (root / "AGENTS.md").write_text(
-        f"# Agents\n\n| `{process_name}` | [processes/{process_name}.md](processes/{process_name}.md) |\n",
-        encoding="utf-8",
-    )
-    (root / "GEMINI.md").write_text(
-        "# Gemini\n\nFollow [`AGENTS.md`](AGENTS.md).\n",
-        encoding="utf-8",
-    )
-    (root / ".github" / "copilot-instructions.md").write_text(
-        f"# Copilot\n\n| `{process_name}` | [processes/{process_name}.md](../processes/{process_name}.md) |\n",
-        encoding="utf-8",
-    )
 
 
 def create_adapter_with_skills(root: Path, skills: dict[str, str]) -> Path:
@@ -95,28 +66,40 @@ def create_adapter_with_skills(root: Path, skills: dict[str, str]) -> Path:
 def create_release_files(
     root: Path,
     version: str = "0.6.0",
-    prev_version: str = "0.5.0",
+    prev_version: str | None = "0.5.0",
     *,
     with_kit_marker: bool = True,
 ) -> None:
     tag = f"v{version}"
-    prev_tag = f"v{prev_version}"
     if with_kit_marker:
         (root / "scripts").mkdir(parents=True, exist_ok=True)
         (root / "scripts" / "install-manifest.json").write_text('{"version": 1}\n', encoding="utf-8")
-    (root / "CHANGELOG.md").write_text(
-        "# Changelog\n\n"
-        "## [Não lançado]\n\n"
-        f"## [{version}] — 2026-12-20\n\n"
-        "### Adicionado\n"
-        "- Algo novo.\n\n"
-        f"## [{prev_version}] — 2026-12-01\n\n"
-        "### Adicionado\n"
-        "- Versão anterior.\n\n"
-        f"[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/{tag}...HEAD\n"
-        f"[{version}]: https://github.com/Ghostavio/Symbiote-AI/compare/{prev_tag}...{tag}\n",
-        encoding="utf-8",
-    )
+
+    if prev_version is not None:
+        prev_tag = f"v{prev_version}"
+        changelog_body = (
+            "# Changelog\n\n"
+            "## [Não lançado]\n\n"
+            f"## [{version}] — 2026-12-20\n\n"
+            "### Adicionado\n"
+            "- Algo novo.\n\n"
+            f"## [{prev_version}] — 2026-12-01\n\n"
+            "### Adicionado\n"
+            "- Versão anterior.\n\n"
+            f"[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/{tag}...HEAD\n"
+            f"[{version}]: https://github.com/Ghostavio/Symbiote-AI/compare/{prev_tag}...{tag}\n"
+        )
+    else:
+        changelog_body = (
+            "# Changelog\n\n"
+            "## [Não lançado]\n\n"
+            f"## [{version}] — 2026-12-20\n\n"
+            "### Adicionado\n"
+            "- Primeira versão.\n\n"
+            f"[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/{tag}...HEAD\n"
+            f"[{version}]: https://github.com/Ghostavio/Symbiote-AI/releases/tag/{tag}\n"
+        )
+    (root / "CHANGELOG.md").write_text(changelog_body, encoding="utf-8")
     (root / "install.sh").write_text(
         f'#!/bin/sh\nDEFAULT_VERSION="{tag}"\n',
         encoding="utf-8",
@@ -149,21 +132,21 @@ def create_release_files(
     (root / "README.md").write_text(
         "# Symbiote-AI\n\n"
         "```bash\n"
-        f"curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/{tag}/install.sh | sh\n"
+        f"curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/{tag}/install.sh | sh -s -- /caminho/do/projeto\n"
         "```\n",
         encoding="utf-8",
     )
     (root / "README.en.md").write_text(
         "# Symbiote-AI\n\n"
         "```bash\n"
-        f"curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/{tag}/install.sh | sh\n"
+        f"curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/{tag}/install.sh | sh -s -- /path/to/project\n"
         "```\n",
         encoding="utf-8",
     )
 
 
 class AdapterSkillPortabilityTests(unittest.TestCase):
-    def test_rejects_local_links_in_adapter_skills(self):
+    def test_rejects_inline_non_parent_and_root_relative_local_links_without_duplicate(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             create_minimal_valid_repo(root)
@@ -173,7 +156,8 @@ class AdapterSkillPortabilityTests(unittest.TestCase):
                     "sample-a": (
                         '---\nname: sample-a\ndescription: "Skill A"\n---\n\n'
                         "# Skill A\n\n"
-                        "Veja [Skill B](../sample-b/SKILL.md) e [convenções](../../conventions.md#regras).\n"
+                        "Veja [Skill B](../sample-b/SKILL.md), [convenções](../../conventions.md#regras), "
+                        "[raiz](/docs/guia.md), [subpasta](references/x.md) e [local](x.md).\n"
                     ),
                     "sample-b": (
                         '---\nname: sample-b\ndescription: "Skill B"\n---\n\n'
@@ -183,43 +167,89 @@ class AdapterSkillPortabilityTests(unittest.TestCase):
                     ),
                 },
             )
-            errors = validator.validate_adapters(root)
+            errors = validator.validate_repo(root)
             joined = "\n".join(errors)
-            self.assertIn(
-                "adapters/stacks/sample/skills/sample-a/SKILL.md: local link '../sample-b/SKILL.md' "
-                "breaks when coupled to processes/sample-a.md",
-                joined,
-            )
-            self.assertIn(
-                "adapters/stacks/sample/skills/sample-a/SKILL.md: local link '../../conventions.md#regras' "
-                "breaks when coupled to processes/sample-a.md",
-                joined,
-            )
+            for target in (
+                "../sample-b/SKILL.md",
+                "../../conventions.md#regras",
+                "/docs/guia.md",
+                "references/x.md",
+                "x.md",
+            ):
+                self.assertIn(
+                    f"adapters/stacks/sample/skills/sample-a/SKILL.md: local link '{target}' "
+                    "breaks when copied to processes/sample-a.md",
+                    joined,
+                )
+            self.assertNotIn("root-relative link '/docs/guia.md'", joined)
             self.assertNotIn("sample-b/SKILL.md:", joined)
 
-    def test_allows_skill_names_anchors_external_urls_and_code_examples(self):
+    def test_rejects_reference_angle_bracket_titled_nested_and_html_local_links(self):
+        cases = {
+            "ref-full": "[Guia][manual]\n\n[manual]: ../../conventions.md\n",
+            "ref-collapsed": "[manual][]\n\n[manual]: ../sample-b/SKILL.md\n",
+            "ref-shortcut": "[manual]\n\n[manual]: references/guia.md\n",
+            "angle-dest": "[Guia](<../../conventions.md>)\n",
+            "single-quote-title": "[B](../sample-b/SKILL.md 'titulo')\n",
+            "paren-title": "[B](../sample-b/SKILL.md (titulo))\n",
+            "nested-bracket": "[a [b] c](../sample-b/SKILL.md)\n",
+            "html-anchor": '<a href="../sample-b/SKILL.md">Skill B</a>\n',
+            "html-img": '<img src="../../conventions.md" alt="doc" />\n',
+        }
+        for case_name, snippet in cases.items():
+            with self.subTest(case=case_name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                create_minimal_valid_repo(root)
+                create_adapter_with_skills(
+                    root,
+                    {
+                        "sample-a": (
+                            '---\nname: sample-a\ndescription: "Skill A"\n---\n\n'
+                            f"# Skill A\n\n{snippet}"
+                        ),
+                        "sample-b": '---\nname: sample-b\ndescription: "Skill B"\n---\n\n# Skill B\n',
+                    },
+                )
+                errors = validator.validate_adapters(root)
+                self.assertEqual(len(errors), 1, f"{case_name}: {errors}")
+                self.assertIn("breaks when copied to processes/sample-a.md", errors[0])
+
+    def test_allows_code_blocks_in_lists_longer_fences_and_indented_code_but_catches_real_link_after(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             create_minimal_valid_repo(root)
+            valid_body = (
+                '---\nname: sample-a\ndescription: "Skill A"\n---\n\n'
+                "# Skill A\n\n"
+                "Use `sample-b` ou veja [detalhes](#detalhes), [spec](https://example.com) e "
+                "[ext][ext-ref].\n\n"
+                "[ext-ref]: https://example.com/guide\n\n"
+                "Não use `[x](../sample-b/SKILL.md)` nem ``[y](../../conventions.md)``.\n\n"
+                "1. Exemplo cercado recuado dentro de lista com fechamento maior:\n\n"
+                "   ```markdown\n"
+                "   [Guia](../../conventions.md)\n"
+                "   ````\n\n"
+                "Parágrafo antes de bloco indentado com quatro espaços:\n\n"
+                "    [Bloco](../sample-b/SKILL.md)\n\n"
+                "<!-- [Comentado](../sample-b/SKILL.md) -->\n\n"
+                "## Detalhes\n"
+            )
             create_adapter_with_skills(
                 root,
                 {
-                    "sample-a": (
-                        '---\nname: sample-a\ndescription: "Skill A"\n---\n\n'
-                        "# Skill A\n\n"
-                        "Use `sample-b` ou veja [detalhes](#detalhes) e [spec](https://example.com).\n\n"
-                        "Não use `[x](../sample-b/SKILL.md)`.\n\n"
-                        "```markdown\n[exemplo](../sample-b/SKILL.md)\n```\n\n"
-                        "## Detalhes\n"
-                    ),
-                    "sample-b": (
-                        '---\nname: sample-b\ndescription: "Skill B"\n---\n\n'
-                        "# Skill B\n"
-                    ),
+                    "sample-a": valid_body,
+                    "sample-b": '---\nname: sample-b\ndescription: "Skill B"\n---\n\n# Skill B\n',
                 },
             )
             self.assertEqual(validator.validate_adapters(root), [])
             self.assertEqual(validator.validate_repo(root), [])
+
+            # A real local link after the indented/list code blocks must still fail.
+            skill_a = root / "adapters" / "stacks" / "sample" / "skills" / "sample-a" / "SKILL.md"
+            skill_a.write_text(valid_body + "\nVeja [real](../../conventions.md).\n", encoding="utf-8")
+            errors = validator.validate_adapters(root)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("local link '../../conventions.md'", errors[0])
 
 
 class ReleaseVersionValidationTests(unittest.TestCase):
@@ -229,14 +259,30 @@ class ReleaseVersionValidationTests(unittest.TestCase):
         latest = validator.CHANGELOG_RELEASE_RE.findall(changelog)[0]
         self.assertEqual(validator.validate_release_version(REPO_ROOT, release_tag=f"v{latest}"), [])
 
-    def test_minimal_repo_without_release_files_skips_automatic_check(self):
+    def test_minimal_repo_without_kit_marker_skips_automatic_check(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             create_minimal_valid_repo(root)
             self.assertEqual(validator.validate_release_version(root), [])
             self.assertEqual(validator.validate_repo(root), [])
 
-    def test_consistent_release_passes_with_and_without_explicit_tag(self):
+    def test_target_project_with_own_install_sh_and_plugin_skips_auto_but_runs_with_explicit_tag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root)
+            (root / "install.sh").write_text("#!/bin/sh\necho custom project installer\n", encoding="utf-8")
+            (root / ".claude-plugin").mkdir()
+            (root / ".claude-plugin" / "plugin.json").write_text(
+                '{"name": "other", "version": "1.0.0"}',
+                encoding="utf-8",
+            )
+            self.assertEqual(validator.validate_release_version(root), [])
+            self.assertEqual(validator.validate_repo(root), [])
+
+            explicit_errors = validator.validate_release_version(root, release_tag="v0.6.0")
+            self.assertIn("CHANGELOG.md: missing required release file", "\n".join(explicit_errors))
+
+    def test_consistent_release_passes_for_compare_and_initial_tag_release(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             create_minimal_valid_repo(root)
@@ -244,11 +290,18 @@ class ReleaseVersionValidationTests(unittest.TestCase):
             self.assertEqual(validator.validate_release_version(root), [])
             self.assertEqual(validator.validate_release_version(root, release_tag="v0.6.0"), [])
 
-    def test_rejects_invalid_release_tag_format(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root)
+            create_release_files(root, version="0.1.0", prev_version=None)
+            self.assertEqual(validator.validate_release_version(root), [])
+            self.assertEqual(validator.validate_release_version(root, release_tag="v0.1.0"), [])
+
+    def test_rejects_invalid_release_tag_format_including_trailing_newline(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             create_release_files(root, version="0.6.0")
-            for bad_tag in ("0.6.0", "main", "v0.6", "v0.6.0-rc1", "v06.0.0"):
+            for bad_tag in ("0.6.0", "main", "v0.6", "v0.6.0-rc1", "v06.0.0", "v0.6.0\n"):
                 with self.subTest(tag=bad_tag):
                     errors = validator.validate_release_version(root, release_tag=bad_tag)
                     self.assertEqual(len(errors), 1)
@@ -269,36 +322,7 @@ class ReleaseVersionValidationTests(unittest.TestCase):
             self.assertIn("README.md: install.sh URL points to 'v0.5.0', expected 'v0.6.0'", joined)
             self.assertIn("README.en.md: install.sh URL points to 'v0.5.0', expected 'v0.6.0'", joined)
 
-    def test_detects_missing_unreleased_comparison_link_and_symlinks(self):
-        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as ext:
-            root = Path(tmp)
-            create_release_files(root, version="0.6.0")
-            (root / "CHANGELOG.md").write_text(
-                "# Changelog\n\n## [Não lançado]\n\n## [0.6.0] — 2026-12-20\n\n"
-                "[0.6.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.5.0...v0.6.0\n",
-                encoding="utf-8",
-            )
-            ext_plugin = Path(ext) / "plugin.json"
-            ext_plugin.write_text('{"version": "0.6.0"}', encoding="utf-8")
-            (root / ".claude-plugin" / "plugin.json").unlink()
-            (root / ".claude-plugin" / "plugin.json").symlink_to(ext_plugin)
-
-            errors = validator.validate_release_version(root)
-            joined = "\n".join(errors)
-            self.assertIn("CHANGELOG.md: missing '[Não lançado]' comparison link", joined)
-            self.assertIn(".claude-plugin/plugin.json: symlinks are not allowed", joined)
-
-    def test_target_project_with_own_install_sh_skips_automatic_release_check(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            create_minimal_valid_repo(root)
-            (root / "install.sh").write_text("#!/bin/sh\necho custom project installer\n", encoding="utf-8")
-            (root / ".claude-plugin").mkdir()
-            (root / ".claude-plugin" / "plugin.json").write_text('{"name": "other", "version": "1.0.0"}', encoding="utf-8")
-            self.assertEqual(validator.validate_release_version(root), [])
-            self.assertEqual(validator.validate_repo(root), [])
-
-    def test_accepts_crlf_changelog_and_rejects_wrong_previous_compare_tag(self):
+    def test_changelog_crlf_duplicate_defs_missing_unreleased_and_wrong_prev_compare(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             create_release_files(root, version="0.6.0", prev_version="0.5.0")
@@ -307,13 +331,165 @@ class ReleaseVersionValidationTests(unittest.TestCase):
             changelog_path.write_bytes(crlf_text.encode("utf-8"))
             self.assertEqual(validator.validate_release_version(root), [])
 
-            wrong_prev = crlf_text.replace("compare/v0.5.0...v0.6.0", "compare/v0.4.0...v0.6.0")
-            changelog_path.write_bytes(wrong_prev.encode("utf-8"))
-            errors = validator.validate_release_version(root)
-            self.assertIn(
-                "CHANGELOG.md: missing reference link '[0.6.0]' comparing 'v0.5.0...v0.6.0'",
-                "\n".join(errors),
+            # Wrong previous tag and self-compare must both fail.
+            for bad_compare in ("compare/v0.4.0...v0.6.0", "compare/v0.6.0...v0.6.0"):
+                with self.subTest(bad_compare=bad_compare):
+                    changelog_path.write_text(
+                        crlf_text.replace("compare/v0.5.0...v0.6.0", bad_compare),
+                        encoding="utf-8",
+                    )
+                    errors = validator.validate_release_version(root)
+                    self.assertIn("CHANGELOG.md: reference link '[0.6.0]' points to", "\n".join(errors))
+
+            # Duplicate reference definitions (bad first def masking valid second) must fail.
+            changelog_path.write_text(
+                "# Changelog\n\n## [Não lançado]\n\n## [0.6.0] — 2026-12-20\n\n"
+                "## [0.5.0] — 2026-12-01\n\n"
+                "[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.5.0...HEAD\n"
+                "[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.6.0...HEAD\n"
+                "[0.6.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.4.0...v0.4.0\n"
+                "[0.6.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.5.0...v0.6.0\n",
+                encoding="utf-8",
             )
+            dup_errors = "\n".join(validator.validate_release_version(root))
+            self.assertIn("CHANGELOG.md: duplicate '[Não lançado]' reference link definition", dup_errors)
+            self.assertIn("CHANGELOG.md: duplicate reference link definition for '[0.6.0]'", dup_errors)
+
+            # Removing both '## [Não lançado]' heading and its link must fail.
+            changelog_path.write_text(
+                "# Changelog\n\n## [0.6.0] — 2026-12-20\n\n## [0.5.0] — 2026-12-01\n\n"
+                "[0.6.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.5.0...v0.6.0\n",
+                encoding="utf-8",
+            )
+            missing_unreleased = "\n".join(validator.validate_release_version(root))
+            self.assertIn("CHANGELOG.md: missing '## [Não lançado]' heading", missing_unreleased)
+            self.assertIn("CHANGELOG.md: missing '[Não lançado]' comparison link", missing_unreleased)
+
+    def test_detects_install_sh_duplicate_or_single_quoted_default_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_release_files(root, version="0.6.0")
+
+            # Second assignment with single quotes must fail.
+            (root / "install.sh").write_text(
+                "#!/bin/sh\nDEFAULT_VERSION=\"v0.6.0\"\nDEFAULT_VERSION='v9.9.10'\n",
+                encoding="utf-8",
+            )
+            errors = "\n".join(validator.validate_release_version(root))
+            self.assertIn("install.sh: multiple DEFAULT_VERSION assignments found", errors)
+
+            # Single-quoted-only assignment must fail.
+            (root / "install.sh").write_text(
+                "#!/bin/sh\nDEFAULT_VERSION='v0.6.0'\n",
+                encoding="utf-8",
+            )
+            errors = "\n".join(validator.validate_release_version(root))
+            self.assertIn("install.sh: DEFAULT_VERSION must be double-quoted", errors)
+
+    def test_detects_broken_or_missing_readme_install_commands(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_release_files(root, version="0.6.0")
+
+            # Broken .bak path in PT README and missing curl -fsSL in EN README.
+            (root / "README.md").write_text(
+                "# Symbiote-AI\n\n"
+                "```bash\n"
+                "curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/v0.6.0/install.sh.bak | sh\n"
+                "```\n",
+                encoding="utf-8",
+            )
+            (root / "README.en.md").write_text(
+                "# Symbiote-AI\n\n"
+                "```bash\n"
+                "https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/v0.6.0/install.sh | sh\n"
+                "```\n",
+                encoding="utf-8",
+            )
+            errors = "\n".join(validator.validate_release_version(root))
+            self.assertIn("README.md: missing valid one-line install.sh command pointing to 'v0.6.0'", errors)
+            self.assertIn("README.en.md: missing valid one-line install.sh command pointing to 'v0.6.0'", errors)
+
+            # README completely without install command must fail.
+            (root / "README.md").write_text("# Symbiote-AI\n", encoding="utf-8")
+            errors = "\n".join(validator.validate_release_version(root))
+            self.assertIn("README.md: missing valid one-line install.sh command pointing to 'v0.6.0'", errors)
+
+    def test_detects_marketplace_source_repo_and_multiple_plugins_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_release_files(root, version="0.6.0")
+            marketplace_path = root / ".claude-plugin" / "marketplace.json"
+
+            # Wrong repo/source.
+            marketplace_path.write_text(
+                json.dumps(
+                    {
+                        "name": "symbiote-ai",
+                        "owner": {"name": "Symbiote-AI"},
+                        "plugins": [
+                            {
+                                "name": "symbiote-ai",
+                                "source": {"source": "github", "repo": "other/repo", "ref": "v0.6.0"},
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            errors = "\n".join(validator.validate_release_version(root))
+            self.assertIn(
+                ".claude-plugin/marketplace.json: plugins[0].source must target github 'Ghostavio/Symbiote-AI'",
+                errors,
+            )
+
+            # Two plugins in marketplace.
+            marketplace_path.write_text(
+                json.dumps(
+                    {
+                        "name": "symbiote-ai",
+                        "owner": {"name": "Symbiote-AI"},
+                        "plugins": [
+                            {
+                                "name": "symbiote-ai",
+                                "source": {
+                                    "source": "github",
+                                    "repo": "Ghostavio/Symbiote-AI",
+                                    "ref": "v0.6.0",
+                                },
+                            },
+                            {"name": "extra", "source": {}},
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            errors = "\n".join(validator.validate_release_version(root))
+            self.assertIn(
+                ".claude-plugin/marketplace.json: expected a single plugin object in 'plugins'",
+                errors,
+            )
+
+    def test_rejects_symlinks_on_all_release_artifacts(self):
+        for rel_path in (
+            "CHANGELOG.md",
+            "install.sh",
+            ".claude-plugin/plugin.json",
+            ".claude-plugin/marketplace.json",
+            "README.md",
+            "README.en.md",
+        ):
+            with self.subTest(rel_path=rel_path), tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as ext:
+                root = Path(tmp)
+                create_release_files(root, version="0.6.0")
+                target = root / rel_path
+                ext_file = Path(ext) / target.name
+                ext_file.write_text(target.read_text(encoding="utf-8"), encoding="utf-8")
+                target.unlink()
+                target.symlink_to(ext_file)
+
+                errors = "\n".join(validator.validate_release_version(root))
+                self.assertIn(f"{rel_path}: symlinks are not allowed", errors)
 
     def test_cli_release_tag_flag_returns_zero_on_match_and_one_on_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:

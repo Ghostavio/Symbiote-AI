@@ -46,10 +46,23 @@ import sys
 from pathlib import Path
 
 FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.DOTALL)
-FENCED_CODE_RE = re.compile(r"(^|\n)([`~]{3,})[^\n]*\n.*?\n\2[ \t]*(?=\n|\Z)", re.DOTALL)
-HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
-INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+FENCE_OPEN_RE = re.compile(r"^([ ]*)(`{3,}|~{3,})(.*)$")
+LIST_ITEM_RE = re.compile(r"^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]")
+HTML_COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+INLINE_CODE_RE = re.compile(r"(?P<ticks>`+)(?!`)(?:(?!(?P=ticks))[^\n])+?(?P=ticks)")
 MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+INLINE_LINK_DEST_RE = re.compile(
+    r"\]\(\s*(<[^>\n]+>|[^\s)]+)(?:\s+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^)\n]*\)))?\s*\)"
+)
+REF_LINK_DEF_RE = re.compile(
+    r"(?m)^(?:[ \t>]|[-+*][ \t]|\d{1,9}[.)][ \t])*\[(?!\^)((?:\\.|[^\\\[\]])+)\]:[ \t]*\n?[ \t>]*(<[^>\n]*>|\S+)"
+)
+HTML_TAG_RE = re.compile(r"<[A-Za-z][^>\n]*>")
+HTML_LINK_ATTR_RE = re.compile(
+    r"""\b(href|srcset|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""",
+    re.IGNORECASE,
+)
+UPPER_PLACEHOLDER_RE = re.compile(r"\A[A-Z0-9_]+\Z")
 EXTERNAL_PREFIXES = ("http://", "https://", "mailto:", "tel:")
 MAX_RULE_BYTES = 24_000
 ADAPTER_CATEGORIES = {
@@ -76,11 +89,79 @@ def parse_frontmatter(text: str) -> dict[str, str] | None:
     return fields
 
 
+def _strip_code_blocks(text: str) -> str:
+    """Remove GFM fenced code blocks (including indented/longer-closing) and 4-space code blocks."""
+    normalized = re.sub(r"\r\n?", "\n", text)
+    out: list[str] = []
+    in_fence: tuple[str, int] | None = None
+    prev_blank = True
+    in_list_context = False
+    in_indented_code = False
+
+    for line in normalized.split("\n"):
+        if in_fence is not None:
+            fence_char, fence_len = in_fence
+            if re.match(rf"^[ ]*{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", line):
+                in_fence = None
+                prev_blank = False
+            out.append("")
+            continue
+
+        fence_match = FENCE_OPEN_RE.match(line)
+        if fence_match:
+            fence_str = fence_match.group(2)
+            info = fence_match.group(3)
+            if fence_str[0] == "~" or "`" not in info:
+                in_fence = (fence_str[0], len(fence_str))
+                in_indented_code = False
+                prev_blank = False
+                out.append("")
+                continue
+
+        if not line.strip(" \t"):
+            prev_blank = True
+            out.append("")
+            continue
+
+        is_indented = line.startswith("    ") or line.startswith("\t")
+        if is_indented and (in_indented_code or (prev_blank and not in_list_context)):
+            in_indented_code = True
+            prev_blank = False
+            out.append("")
+            continue
+
+        in_indented_code = False
+        if not is_indented:
+            in_list_context = bool(LIST_ITEM_RE.match(line))
+        prev_blank = False
+        out.append(line)
+
+    return "\n".join(out)
+
+
 def strip_non_link_regions(text: str) -> str:
-    text = FENCED_CODE_RE.sub("\n", text)
+    text = _strip_code_blocks(text)
     text = HTML_COMMENT_RE.sub("", text)
     text = INLINE_CODE_RE.sub("", text)
     return text
+
+
+def _normalize_local_link_target(raw: str) -> str | None:
+    raw = raw.strip()
+    if not raw:
+        return None
+    if raw.startswith("<") and raw.endswith(">"):
+        inner = raw[1:-1].strip()
+        if not inner or UPPER_PLACEHOLDER_RE.fullmatch(inner):
+            return None
+        target = inner
+    else:
+        if "<" in raw and ">" in raw:
+            return None
+        target = raw
+    if not target or target.startswith("#") or target.startswith(EXTERNAL_PREFIXES):
+        return None
+    return target
 
 
 def extract_local_links(text: str) -> list[str]:
@@ -93,6 +174,35 @@ def extract_local_links(text: str) -> list[str]:
         if "<" in raw and ">" in raw:
             continue
         links.append(raw)
+    return links
+
+
+def extract_adapter_skill_local_links(text: str) -> list[str]:
+    """Extract all GFM/HTML local link targets from an adapter SKILL.md outside code/comments."""
+    cleaned = strip_non_link_regions(text)
+    links: list[str] = []
+    for match in INLINE_LINK_DEST_RE.finditer(cleaned):
+        target = _normalize_local_link_target(match.group(1))
+        if target is not None:
+            links.append(target)
+    for match in REF_LINK_DEF_RE.finditer(cleaned):
+        target = _normalize_local_link_target(match.group(2))
+        if target is not None:
+            links.append(target)
+    for tag_match in HTML_TAG_RE.finditer(cleaned):
+        tag_text = tag_match.group(0)
+        for attr_match in HTML_LINK_ATTR_RE.finditer(tag_text):
+            attr_name = attr_match.group(1).lower()
+            value = next(g for g in attr_match.groups()[1:] if g is not None)
+            candidates = (
+                [item.split()[0] for item in value.split(",") if item.strip()]
+                if attr_name == "srcset"
+                else [value]
+            )
+            for candidate in candidates:
+                target = _normalize_local_link_target(candidate)
+                if target is not None:
+                    links.append(target)
     return links
 
 
@@ -364,14 +474,50 @@ def validate_wrappers(root: Path) -> list[str]:
     return errors
 
 
+def _declared_adapter_skill_files(root: Path) -> set[Path]:
+    """Return resolved SKILL.md paths declared in adapters/*/*/adapter.json files.skills."""
+    skill_files: set[Path] = set()
+    adapters_root = root / "adapters"
+    if not adapters_root.is_dir():
+        return skill_files
+    for category_dir_name in ADAPTER_CATEGORIES:
+        category_dir = adapters_root / category_dir_name
+        if not category_dir.is_dir():
+            continue
+        for adapter_dir in sorted(p for p in category_dir.iterdir() if p.is_dir()):
+            manifest_path = adapter_dir / "adapter.json"
+            if manifest_path.is_symlink() or not manifest_path.is_file():
+                continue
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(manifest, dict):
+                continue
+            files = manifest.get("files")
+            if not isinstance(files, dict) or not isinstance(files.get("skills"), list):
+                continue
+            for raw_skill in files["skills"]:
+                resolved_skill = _resolve_inside_adapter(root, adapter_dir, raw_skill)
+                if resolved_skill is None:
+                    continue
+                skill_md = resolved_skill / "SKILL.md"
+                if not skill_md.is_symlink() and skill_md.is_file():
+                    skill_files.add(skill_md.resolve())
+    return skill_files
+
+
 def validate_links(root: Path) -> list[str]:
     errors: list[str] = []
+    adapter_skill_files = _declared_adapter_skill_files(root)
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
         if ".git" in path.parts:
             continue
         if path.suffix not in (".md", ".mdc"):
+            continue
+        if path.resolve() in adapter_skill_files:
             continue
         rel_file = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8")
@@ -671,13 +817,11 @@ def validate_adapters(root: Path) -> list[str]:
                             )
                         else:
                             seen_in_adapter[skill_name] = skill_ref
-                        for target in extract_local_links(skill_content):
-                            target_path = target.split("#", 1)[0]
-                            if target_path:
-                                errors.append(
-                                    f"{skill_ref}: local link '{target}' breaks when coupled to "
-                                    f"processes/{skill_name}.md (reference sibling skills or docs by name instead)"
-                                )
+                        for target in extract_adapter_skill_local_links(skill_content):
+                            errors.append(
+                                f"{skill_ref}: local link '{target}' breaks when copied to "
+                                f"processes/{skill_name}.md (reference sibling skills or docs by name instead)"
+                            )
 
     return errors
 
@@ -768,7 +912,7 @@ def _resolve_inside_repo(root: Path, rel_path: object) -> Path | None:
 
 
 def _count_h2_headings(text: str) -> int:
-    cleaned = FENCED_CODE_RE.sub("\n", text)
+    cleaned = _strip_code_blocks(text)
     cleaned = HTML_COMMENT_RE.sub("", cleaned)
     return len(H2_HEADING_RE.findall(cleaned))
 
@@ -1005,18 +1149,29 @@ def validate_install_manifest(root: Path, tracked: list[str] | None = None) -> l
 
 
 OFFICIAL_REPO_SLUG = "Ghostavio/Symbiote-AI"
-RELEASE_TAG_RE = re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+RELEASE_TAG_RE = re.compile(r"\Av(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
 CHANGELOG_RELEASE_RE = re.compile(
     r"^## \[((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\]",
     re.MULTILINE,
 )
-CHANGELOG_UNRELEASED_RE = re.compile(
-    r"^\[Não lançado\]:\s+https://github\.com/Ghostavio/Symbiote-AI/compare/([^\s]+)\.\.\.HEAD\s*$",
+CHANGELOG_COMPARE_HEAD_RE = re.compile(
+    rf"\Ahttps://github\.com/{re.escape(OFFICIAL_REPO_SLUG)}/compare/([^\s]+)\.\.\.HEAD\Z"
+)
+CHANGELOG_RELEASE_URL_RE = re.compile(
+    rf"\Ahttps://github\.com/{re.escape(OFFICIAL_REPO_SLUG)}/"
+    r"(?:compare/(v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\.\.\.|releases/tag/)"
+    r"(v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\Z"
+)
+INSTALL_SH_ANY_DEFAULT_VERSION_RE = re.compile(
+    r"^[ \t]*(?:export[ \t]+)?DEFAULT_VERSION=",
     re.MULTILINE,
 )
-INSTALL_SH_DEFAULT_VERSION_RE = re.compile(r'^DEFAULT_VERSION="([^"\r\n]+)"$', re.MULTILINE)
-README_INSTALL_SH_TAG_RE = re.compile(
-    r"raw\.githubusercontent\.com/Ghostavio/Symbiote-AI/([^/\s]+)/install\.sh"
+INSTALL_SH_DEFAULT_VERSION_RE = re.compile(r'^DEFAULT_VERSION="([^"\r\n]+)"\r?$', re.MULTILINE)
+README_INSTALL_CMD_RE = re.compile(
+    rf"curl\s+-fsSL\s+https://raw\.githubusercontent\.com/{re.escape(OFFICIAL_REPO_SLUG)}/([^\s/]+)/install\.sh\s*\|\s*sh(?:\s|$)"
+)
+README_INSTALL_URL_RE = re.compile(
+    rf"raw\.githubusercontent\.com/{re.escape(OFFICIAL_REPO_SLUG)}/([^/\s]+)/install\.sh(?=\s|$|[`'\"\)\]])"
 )
 
 
@@ -1040,10 +1195,22 @@ def _read_release_json(root: Path, rel_path: str, errors: list[str]) -> dict | N
     return parsed
 
 
+def _extract_reference_definitions(text: str) -> dict[str, list[str]]:
+    cleaned = HTML_COMMENT_RE.sub("", _strip_code_blocks(text))
+    defs: dict[str, list[str]] = {}
+    for match in REF_LINK_DEF_RE.finditer(cleaned):
+        label = re.sub(r"\s+", " ", match.group(1).strip()).casefold()
+        target = match.group(2).strip()
+        if target.startswith("<") and target.endswith(">"):
+            target = target[1:-1].strip()
+        defs.setdefault(label, []).append(target)
+    return defs
+
+
 def validate_release_version(root: Path, release_tag: str | None = None) -> list[str]:
     """Check that all kit release artifacts agree on the latest CHANGELOG version (or release_tag)."""
     errors: list[str] = []
-    if release_tag is not None and not RELEASE_TAG_RE.match(release_tag):
+    if release_tag is not None and not RELEASE_TAG_RE.fullmatch(release_tag):
         return [f"--release-tag: invalid version tag '{release_tag}' (expected vX.Y.Z)"]
 
     kit_marker = root / INSTALL_MANIFEST_REL
@@ -1052,6 +1219,7 @@ def validate_release_version(root: Path, release_tag: str | None = None) -> list
 
     changelog_path = root / "CHANGELOG.md"
     changelog_text: str | None = None
+    cleaned_changelog: str | None = None
     releases: list[str] = []
     latest_version: str | None = None
     if changelog_path.is_symlink():
@@ -1060,7 +1228,8 @@ def validate_release_version(root: Path, release_tag: str | None = None) -> list
         errors.append("CHANGELOG.md: missing required release file")
     else:
         changelog_text = changelog_path.read_text(encoding="utf-8")
-        releases = CHANGELOG_RELEASE_RE.findall(changelog_text)
+        cleaned_changelog = HTML_COMMENT_RE.sub("", _strip_code_blocks(changelog_text))
+        releases = CHANGELOG_RELEASE_RE.findall(cleaned_changelog)
         if not releases:
             errors.append("CHANGELOG.md: no released version heading '## [X.Y.Z]' found")
         else:
@@ -1079,40 +1248,72 @@ def validate_release_version(root: Path, release_tag: str | None = None) -> list
         expected_version = latest_version
         expected_tag = f"v{expected_version}"
 
-    if changelog_text is not None:
-        unreleased_refs = CHANGELOG_UNRELEASED_RE.findall(changelog_text)
-        if re.search(r"^## \[Não lançado\]\s*$", changelog_text, re.MULTILINE) and not unreleased_refs:
+    if changelog_text is not None and cleaned_changelog is not None:
+        defs_by_label = _extract_reference_definitions(changelog_text)
+        if not re.search(r"^## \[Não lançado\][ \t]*$", cleaned_changelog, re.MULTILINE):
+            errors.append("CHANGELOG.md: missing '## [Não lançado]' heading")
+        expected_unreleased_url = (
+            f"https://github.com/{OFFICIAL_REPO_SLUG}/compare/{expected_tag}...HEAD"
+        )
+        unreleased_defs = defs_by_label.get("não lançado", [])
+        if not unreleased_defs:
             errors.append(
                 f"CHANGELOG.md: missing '[Não lançado]' comparison link pointing to '{expected_tag}...HEAD'"
             )
-        for ref in unreleased_refs:
-            if ref != expected_tag:
+        elif len(unreleased_defs) > 1:
+            errors.append("CHANGELOG.md: duplicate '[Não lançado]' reference link definition")
+        elif unreleased_defs[0] != expected_unreleased_url:
+            cmp_match = CHANGELOG_COMPARE_HEAD_RE.fullmatch(unreleased_defs[0])
+            if cmp_match:
                 errors.append(
-                    f"CHANGELOG.md: [Não lançado] link compares from '{ref}', expected '{expected_tag}'"
+                    f"CHANGELOG.md: [Não lançado] link compares from '{cmp_match.group(1)}', "
+                    f"expected '{expected_tag}'"
                 )
-        if latest_version == expected_version and len(releases) >= 2:
-            prev_tag = f"v{releases[1]}"
-            version_ref_re = re.compile(
-                rf"^\[{re.escape(expected_version)}\]:\s+https://github\.com/{re.escape(OFFICIAL_REPO_SLUG)}/"
-                rf"compare/{re.escape(prev_tag)}\.\.\.{re.escape(expected_tag)}\s*$",
-                re.MULTILINE,
-            )
-            missing_msg = (
-                f"CHANGELOG.md: missing reference link '[{expected_version}]' comparing "
-                f"'{prev_tag}...{expected_tag}'"
+            else:
+                errors.append(
+                    f"CHANGELOG.md: [Não lançado] link points to '{unreleased_defs[0]}', "
+                    f"expected '{expected_unreleased_url}'"
+                )
+
+        ver_defs = defs_by_label.get(expected_version.casefold(), [])
+        if not ver_defs:
+            if latest_version == expected_version and len(releases) >= 2:
+                prev_tag = f"v{releases[1]}"
+                errors.append(
+                    f"CHANGELOG.md: missing reference link '[{expected_version}]' comparing "
+                    f"'{prev_tag}...{expected_tag}'"
+                )
+            else:
+                errors.append(
+                    f"CHANGELOG.md: missing reference link '[{expected_version}]' pointing to '{expected_tag}'"
+                )
+        elif len(ver_defs) > 1:
+            errors.append(
+                f"CHANGELOG.md: duplicate reference link definition for '[{expected_version}]'"
             )
         else:
-            version_ref_re = re.compile(
-                rf"^\[{re.escape(expected_version)}\]:\s+https://github\.com/{re.escape(OFFICIAL_REPO_SLUG)}/"
-                rf"(?:compare/v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.\.\.|releases/tag/)"
-                rf"{re.escape(expected_tag)}\s*$",
-                re.MULTILINE,
-            )
-            missing_msg = (
-                f"CHANGELOG.md: missing reference link '[{expected_version}]' pointing to '{expected_tag}'"
-            )
-        if not version_ref_re.search(changelog_text):
-            errors.append(missing_msg)
+            ver_url = ver_defs[0]
+            if latest_version == expected_version and len(releases) >= 2:
+                prev_tag = f"v{releases[1]}"
+                expected_ver_url = (
+                    f"https://github.com/{OFFICIAL_REPO_SLUG}/compare/{prev_tag}...{expected_tag}"
+                )
+                if ver_url != expected_ver_url:
+                    errors.append(
+                        f"CHANGELOG.md: reference link '[{expected_version}]' points to '{ver_url}', "
+                        f"expected '{expected_ver_url}'"
+                    )
+            else:
+                url_match = CHANGELOG_RELEASE_URL_RE.fullmatch(ver_url)
+                if (
+                    not url_match
+                    or url_match.group(2) != expected_tag
+                    or url_match.group(1) == expected_tag
+                ):
+                    errors.append(
+                        f"CHANGELOG.md: reference link '[{expected_version}]' points to '{ver_url}', "
+                        f"expected link to '{expected_tag}'"
+                    )
 
     install_sh_path = root / "install.sh"
     if install_sh_path.is_symlink():
@@ -1121,11 +1322,14 @@ def validate_release_version(root: Path, release_tag: str | None = None) -> list
         errors.append("install.sh: missing required release file")
     else:
         install_sh_text = install_sh_path.read_text(encoding="utf-8")
+        all_assignments = INSTALL_SH_ANY_DEFAULT_VERSION_RE.findall(install_sh_text)
         default_versions = INSTALL_SH_DEFAULT_VERSION_RE.findall(install_sh_text)
-        if not default_versions:
+        if not all_assignments:
             errors.append('install.sh: missing DEFAULT_VERSION="vX.Y.Z"')
-        elif len(default_versions) > 1:
+        elif len(all_assignments) > 1:
             errors.append("install.sh: multiple DEFAULT_VERSION assignments found")
+        elif not default_versions:
+            errors.append('install.sh: DEFAULT_VERSION must be double-quoted (DEFAULT_VERSION="vX.Y.Z")')
         elif default_versions[0] != expected_tag:
             errors.append(
                 f"install.sh: DEFAULT_VERSION is '{default_versions[0]}', expected '{expected_tag}'"
@@ -1171,17 +1375,20 @@ def validate_release_version(root: Path, release_tag: str | None = None) -> list
         if not readme_path.is_file():
             errors.append(f"{readme_name}: missing required release file")
             continue
-        tags = README_INSTALL_SH_TAG_RE.findall(readme_path.read_text(encoding="utf-8"))
-        if not tags:
+        readme_text = readme_path.read_text(encoding="utf-8")
+        cmd_tags = README_INSTALL_CMD_RE.findall(readme_text)
+        url_tags = README_INSTALL_URL_RE.findall(readme_text)
+        if not cmd_tags:
             errors.append(
-                f"{readme_name}: missing one-line install.sh command pointing to '{expected_tag}'"
+                f"{readme_name}: missing valid one-line install.sh command pointing to '{expected_tag}'"
             )
-        else:
-            for tag in tags:
-                if tag != expected_tag:
-                    errors.append(
-                        f"{readme_name}: install.sh URL points to '{tag}', expected '{expected_tag}'"
-                    )
+        seen_bad: set[str] = set()
+        for tag in [*cmd_tags, *url_tags]:
+            if tag != expected_tag and tag not in seen_bad:
+                seen_bad.add(tag)
+                errors.append(
+                    f"{readme_name}: install.sh URL points to '{tag}', expected '{expected_tag}'"
+                )
 
     return errors
 
