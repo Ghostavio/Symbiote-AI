@@ -76,14 +76,14 @@ Use apenas valores que a ferramenta fornece e que podem ser atribuídos à taref
 
 Os processos canonicais usam exemplos com nomes do MCP do Claude Code. Equivalentes em outras ferramentas:
 
-| Operação                         | Claude Code (MCP)                                | Cursor / Codex / Copilot (MCP)               | Alternativas (sem MCP)                     |
-| -------------------------------- | ------------------------------------------------ | -------------------------------------------- | ------------------------------------------ |
-| Criar work item                  | `mcp__azure-devops__wit_create_work_item`        | Mesmo nome ou variação por adapter           | `az boards work-item create` (Azure CLI)   |
-| Atualizar work item              | `mcp__azure-devops__wit_update_work_item`        | Mesmo nome                                   | `az boards work-item update`               |
-| Buscar work item por ID          | `mcp__azure-devops__wit_get_work_item`           | Mesmo nome                                   | `az boards work-item show --id N`          |
-| Vincular pai-filho               | `mcp__azure-devops__wit_add_child_work_items`    | Mesmo nome                                   | `az boards work-item relation add`         |
-| Listar work items via WIQL       | `mcp__azure-devops__wit_query_by_wiql`           | Mesmo nome                                   | `grep -q '[^[:space:]]' "<pasta>/consulta.wiql" && az boards query --wiql "$(cat "<pasta>/consulta.wiql")"` |
-| Criar PR                         | `mcp__azure-devops__repo_create_pull_request`    | Mesmo nome                                   | `az repos pr create`                       |
+| Operação                         | Claude Code (MCP)                                                               | Cursor / Codex / Copilot (MCP)               | Alternativas (sem MCP)                     |
+| -------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------ |
+| Criar work item                  | `mcp__azure-devops__wit_work_item_write` (`action: "create"`)                   | Mesmo nome ou variação por adapter           | `az boards work-item create` (Azure CLI)   |
+| Atualizar work item              | `mcp__azure-devops__wit_work_item_write` (`action: "update"`)                   | Mesmo nome                                   | `az boards work-item update`               |
+| Buscar work item por ID          | `mcp__azure-devops__wit_work_item` (`action: "get"`)                            | Mesmo nome                                   | `az boards work-item show --id N`          |
+| Vincular pai-filho               | `mcp__azure-devops__wit_work_item_link_write` (`action: "link"`, tipo `parent`) | Mesmo nome                                   | `az boards work-item relation add`         |
+| Listar work items via WIQL       | `mcp__azure-devops__wit_query` (`action: "wiql"`)                               | Mesmo nome                                   | `grep -q '[^[:space:]]' "<pasta>/consulta.wiql" && az boards query --wiql "$(cat "<pasta>/consulta.wiql")"` |
+| Criar PR                         | `mcp__azure-devops__repo_pull_request_write` (`action: "create"`)               | Mesmo nome                                   | `az repos pr create`                       |
 
 No `az boards query`, **nunca** escreva a consulta WIQL em aspas duplas no comando: ela entra por arquivo, gravado com a ferramenta de edição de arquivos (não pelo shell) em `consulta.wiql`, numa pasta criada por `mktemp -d`, fora do repositório, que substitui `<pasta>`. Se a ferramenta de edição não consegue gravar na pasta que o `mktemp -d` criou, pare e peça à pessoa para liberar a gravação nessa pasta; nunca grave a consulta pelo shell. O comando só roda se o arquivo existe e tem texto. No fim, mesmo se a consulta falhou, apague o arquivo e a pasta num comando à parte, com `rm -f` no `consulta.wiql` e `rmdir` na pasta. Troque `<pasta>` só pelo caminho que o `mktemp -d` mostrou; sem ele, não rode a limpeza.
 
@@ -97,16 +97,18 @@ Os nomes exatos dos tools no MCP variam ligeiramente entre ferramentas (alguns a
 
 Se o tracker for Jira (ver `processes/setup-jira.md`), troque as chamadas de Azure DevOps pelas do MCP Atlassian. Diferença conceitual: Azure move o cartão por **coluna** (`System.BoardColumn`); Jira executa **transições de workflow**.
 
-| Operação              | Azure DevOps (MCP)              | Jira / Atlassian (MCP)                | Alternativa (CLI/REST)        |
-| --------------------- | ------------------------------- | ------------------------------------- | ----------------------------- |
-| Criar item            | `wit_create_work_item`          | `createJiraIssue`                     | `jira issue create` / REST    |
-| Atualizar item        | `wit_update_work_item`          | `editJiraIssue`                       | REST `PUT /issue/{key}`       |
-| Mover estado/coluna   | update `System.BoardColumn`     | **transição** (`transitionJiraIssue`) | REST `POST /transitions`      |
-| Vincular pai-filho    | `wit_add_child_work_items`      | `createIssueLink` (epic/issue link)   | REST `POST /issueLink`        |
-| Consultar             | `wit_query_by_wiql` (WIQL)      | **JQL** (`searchJiraIssuesUsingJql`)  | REST `GET /search?jql=`       |
-| Comentar              | `wit_add_work_item_comment`     | `addCommentToJiraIssue`               | REST `POST /comment`          |
+| Operação            | Azure DevOps (MCP)                                           | Jira / Atlassian (MCP)                                  | Alternativa (CLI/REST)                                      |
+| ------------------- | ------------------------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------- |
+| Criar item          | `wit_work_item_write` (`action: "create"`)                   | `createJiraIssue`                                       | `jira issue create` / REST                                  |
+| Atualizar item      | `wit_work_item_write` (`action: "update"`)                   | `editJiraIssue`                                         | REST `PUT /issue/{key}`                                     |
+| Mover estado/coluna | update `System.BoardColumn`                                  | **transição** (`transitionJiraIssue`)                   | REST `POST /transitions`                                    |
+| Vincular pai-filho  | `wit_work_item_link_write` (`action: "link"`, tipo `parent`) | `createJiraIssue` com `parent` (chave do pai), ao criar | REST: campo `parent` em `POST /issue` ou `PUT /issue/{key}` |
+| Consultar           | `wit_query` (`action: "wiql"`, WIQL)                         | **JQL** (`searchJiraIssuesUsingJql`)                    | REST `GET /search/jql?jql=`                                 |
+| Comentar            | `wit_work_item_comment_write` (`action: "add"`)              | `addOrEditJiraIssueComment`                             | REST `POST /comment`                                        |
 
-O MCP oficial da Atlassian (Rovo MCP) também cobre **Confluence** (destino de docs externo — ver `processes/docs-target.md`) e **Bitbucket Cloud** (Git, revisão de PRs e Pipelines — ver [`processes/setup-bitbucket-mcp.md`](processes/setup-bitbucket-mcp.md); no estado atual do kit, o Bitbucket Cloud entra numa entrada própria em `/v2/mcp` com workspace vinculado à organização Atlassian).
+Os nomes do Jira seguem a lista de ferramentas do Atlassian Rovo MCP v2 (`https://mcp.atlassian.com/v2/mcp`). A relação pai-filho vai pelo campo `parent`: ao criar, em `createJiraIssue`; num item que já existe, pela REST. Duas ferramentas ficam atrás do `discover`, como explica o `processes/setup-jira.md`: `createJiraIssueLink`, que só liga dois itens, sem hierarquia, e `convertJiraIssueHierarchy`, que converte um item em sub-task de um pai.
+
+O MCP oficial da Atlassian (Rovo MCP) também cobre **Confluence** (destino de docs externo — ver `processes/docs-target.md`) e **Bitbucket Cloud** (Git, revisão de PRs e Pipelines — ver [`processes/setup-bitbucket-mcp.md`](processes/setup-bitbucket-mcp.md); no estado atual do kit, o Bitbucket Cloud entra numa entrada própria no mesmo `/v2/mcp`, com workspace vinculado à organização Atlassian).
 
 ---
 
@@ -189,6 +191,8 @@ Se o host Git, revisão de MR ou CI for **GitLab** (ver [`processes/setup-gitlab
 | Buscar issues                    | `mcp__sonarqube__search_sonar_issues_in_projects`  | Mesmo nome                        |
 | Métricas de cobertura            | `mcp__sonarqube__get_component_measures`           | Mesmo nome                        |
 
+> **`analyze_code_snippet` está depreciada** no MCP do SonarQube e vai ser removida numa versão futura. As duas substitutas têm pré-requisito: `analyze_file_list` pede o SonarQube for IDE conectado ao MCP, e `run_advanced_code_analysis` pede a análise Vortex, que só existe em stdio, com o workspace montado no contêiner e com a organização (no Cloud) ou a instância (no Server) habilitada. Sem um desses pré-requisitos, siga com `analyze_code_snippet`.
+
 Setup do MCP em `processes/setup-sonarqube-mcp.md`.
 
 ---
@@ -199,8 +203,8 @@ Para `processes/figma-requirements.md`. Três variantes de servidor (ver o proce
 
 | Operação                  | Figma Dev Mode (local/oficial)   | Community REST (ex. framelink)  |
 | ------------------------- | -------------------------------- | ------------------------------- |
-| Código da seleção/nó      | `get_code`                       | `get_figma_data` (estrutura)    |
-| Imagem/screenshot         | `get_image` / `get_screenshot`   | `download_figma_images`         |
+| Código da seleção/nó      | `get_design_context`             | `get_figma_data` (estrutura)    |
+| Imagem/screenshot         | `get_screenshot`                 | `download_figma_images`         |
 | Variáveis/tokens          | `get_variable_defs`              | (derivar de `get_figma_data`)   |
 | Metadados/estrutura       | `get_metadata`                   | `get_figma_data`                |
 

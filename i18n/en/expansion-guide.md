@@ -24,7 +24,7 @@ Expanding = editing (2), (3), and placeholders — almost never touching (1).
 1. **MCP:** run `/setup-jira` (or follow [`processes/setup-jira.md`](../../processes/setup-jira.md)). Option A = official Atlassian MCP (OAuth, covers both Jira **and** Confluence); Option B = `mcp-atlassian` with API token (Cloud or Server/DC).
 2. **Skills:** keep `setup-jira` and remove/ignore `setup-azure-mcp` in wrappers (or keep both as reference).
 3. **Tool-calls:** in `ai-tools-matrix.md` (*Jira / Atlassian MCP* section), procedures map to:
-   - create item → `createJiraIssue` (instead of `wit_create_work_item`)
+   - create item → `createJiraIssue` (instead of `wit_work_item_write` with `action: "create"`)
    - query → **JQL** `searchJiraIssuesUsingJql` (instead of WIQL)
    - **move column → workflow transition** `transitionJiraIssue` (Jira uses workflow transitions rather than free-form columns)
 4. **Workflows:** map the review stage to your team's actual Jira transition, following [the integration procedure](../../processes/integrar.md#21-tracker-de-work-items). Use the issue types and hierarchy configured by the team (e.g. Epic → Story → Sub-task).
@@ -57,7 +57,7 @@ In the kit repository, also add the new script to the `install` list in `scripts
 Follow [`processes/docs-target.md`](../../processes/docs-target.md):
 
 1. Set `DOC_TARGET=confluence|outline|notion`.
-2. **Confluence:** use the official Atlassian MCP (`createConfluencePage`/`updateConfluencePage`) in space `CONFLUENCE_SPACE_KEY`. **Outline:** REST API (`documents.create`). **Notion:** Notion MCP/API.
+2. **Confluence:** use the official Atlassian MCP (`createConfluenceContent`/`updateConfluenceContent`) in space `CONFLUENCE_SPACE_KEY`. **Outline:** REST API (`documents.create`). **Notion:** Notion MCP/API.
 3. Workflows now **publish** discovery/design/journal/post-mortem pages to the platform and link the **URL** in the work item and PR — no process `.md` files are committed.
 
 ---

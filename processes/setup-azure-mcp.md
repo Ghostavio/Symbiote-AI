@@ -65,7 +65,7 @@ O MCP oficial do Azure DevOps cobre:
 - **Core:** listar projetos, times, áreas, iterações
 - **Search:** buscar work items por texto, código, wiki
 
-Os nomes exatos das ferramentas (ex: `mcp__azure-devops__wit_create_work_item` no Claude Code) variam por ferramenta — consulte a doc oficial linkada acima ou use o tool listing da sua ferramenta para descobrir.
+Os nomes exatos das ferramentas (ex: `mcp__azure-devops__wit_work_item_write`, com `action: "create"`, no Claude Code) variam por ferramenta — consulte a doc oficial linkada acima ou use o tool listing da sua ferramenta para descobrir.
 
 ## Referência — Organização
 

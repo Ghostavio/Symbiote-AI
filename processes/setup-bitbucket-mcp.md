@@ -171,7 +171,7 @@ Prefira sempre o transporte **Streamable HTTP** nativo de cada cliente (sem brid
 
 O Atlassian Rovo MCP (`/v2/mcp`) é o mesmo provedor oficial de **Jira** ([`setup-jira.md`](setup-jira.md)) e **Confluence** ([`docs-target.md`](docs-target.md)):
 
-- No estado atual do kit, o [`setup-jira.md`](setup-jira.md) ainda registra uma entrada separada no endpoint legado (`/v1/sse`); até essa migração ser feita, quem usa Jira/Confluence e Bitbucket Cloud mantém uma entrada própria em `/v2/mcp` para o Bitbucket Cloud (ou consolida as três capacidades no `/v2/mcp` conforme as permissões da organização).
+- No estado atual do kit, o [`setup-jira.md`](setup-jira.md) registra uma entrada separada (`atlassian`) no mesmo `/v2/mcp`; quem usa Jira/Confluence e Bitbucket Cloud mantém uma entrada própria para o Bitbucket Cloud (ou consolida as três capacidades numa entrada só, conforme as permissões da organização).
 - Mesmo compartilhando provedor ou conector, **registre linhas separadas por capacidade e operação** na seção **Integrações por Capacidade** de `.claude/PROJECT_REFERENCE.md`: permissão no Jira ou Confluence não implica permissão de PR ou pipeline no Bitbucket Cloud.
 
 ---

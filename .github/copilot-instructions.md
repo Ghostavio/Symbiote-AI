@@ -16,7 +16,7 @@ This repository supports AI-assisted development across multiple tools. The proc
 
 ## Tool-call examples in canonicals
 
-Most processes use Claude Code MCP names (e.g., `mcp__azure-devops__wit_create_work_item`, `mcp__sonarqube__analyze_code_snippet`) as concrete examples. In VSCode + Copilot, use the equivalent MCP tools registered in your `settings.json` under `github.copilot.chat.mcp.servers` — typically the same MCP servers (Azure DevOps, SonarQube), just invoked through Copilot's tool layer. See `ai-tools-matrix.md` for the mapping table.
+Most processes use Claude Code MCP names (e.g., `mcp__azure-devops__wit_work_item_write`, `mcp__sonarqube__analyze_code_snippet`) as concrete examples. In VSCode + Copilot, use the equivalent MCP tools from the servers you registered with the `MCP: Add Server` command (see the [VS Code MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)) — typically the same MCP servers (Azure DevOps, SonarQube), just invoked through Copilot's tool layer. See `ai-tools-matrix.md` for the mapping table.
 
 ## Available processes
 

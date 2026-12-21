@@ -11,7 +11,7 @@ This repository supports AI-assisted development across multiple tools (Claude C
   - Cursor: `.cursor/rules/<name>.mdc`
   - VSCode + Copilot: `.github/copilot-instructions.md`
 
-- **Tool-call examples in canonicals**: most procedures use Claude Code MCP names (e.g., `mcp__azure-devops__wit_create_work_item`, `mcp__sonarqube__analyze_code_snippet`) as concrete examples. When working in Codex/Antigravity, use the equivalent tools from your stack:
+- **Tool-call examples in canonicals**: most procedures use Claude Code MCP names (e.g., `mcp__azure-devops__wit_work_item_write`, `mcp__sonarqube__analyze_code_snippet`) as concrete examples. When working in Codex/Antigravity, use the equivalent tools from your stack:
   - For Azure DevOps: the Azure DevOps MCP from Microsoft (same MCP, different invocation per tool — see `setup-azure-mcp` and the official docs at https://github.com/microsoft/azure-devops-mcp/blob/main/docs/GETTINGSTARTED.md), or Azure CLI (`az boards`, `az repos`)
   - For SonarQube: the SonarQube MCP (Docker `mcp/sonarqube`) — see `setup-sonarqube-mcp`
   - Mapping table in `ai-tools-matrix.md`
