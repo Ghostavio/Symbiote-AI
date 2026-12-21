@@ -220,7 +220,7 @@ Consultar https://github.com/obra/superpowers/blob/main/README.md para detalhes 
 
 | Capacidade                | Claude Code                              | Cursor                                | VSCode + Copilot                                  | Codex / Antigravity                  |
 | ------------------------- | ---------------------------------------- | ------------------------------------- | ------------------------------------------------- | ------------------------------------ |
-| Browser automation (E2E)  | `playwright@claude-plugins-official`     | Playwright MCP via `.cursor/mcp.json` | Playwright MCP via `settings.json`                | Playwright MCP                       |
+| Browser automation (E2E)  | `playwright@claude-plugins-official`     | Playwright MCP via `.cursor/mcp.json` | Playwright MCP via `MCP: Add Server`              | Playwright MCP                       |
 | Language Server (LSP)     | Plugin LSP da stack (ex.: `typescript-lsp@claude-plugins-official`) | Built-in / extensão da stack          | Built-in / extensão da stack                      | Tool-dependent                       |
 
 #### Comandos de instalação por ferramenta (Claude Code)
@@ -248,7 +248,7 @@ Se algum plugin falhar:
 #### Para outras ferramentas
 
 - **Cursor:** Playwright MCP em `.cursor/mcp.json`. Superpowers via `/add-plugin superpowers`.
-- **VSCode + Copilot:** Playwright MCP em `settings.json` (`github.copilot.chat.mcp.servers`). Superpowers via Copilot CLI.
+- **VSCode + Copilot:** Playwright MCP pelo comando `MCP: Add Server` (ver a [referência de configuração de MCP do VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)). Superpowers via Copilot CLI.
 - **Codex / Antigravity:** Superpowers via `/plugins`. Playwright MCP conforme doc da ferramenta.
 - **Gemini CLI:** `gemini extensions install` direto do repo do Superpowers.
 
