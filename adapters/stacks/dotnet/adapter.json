@@ -1,0 +1,42 @@
+{
+  "id": "dotnet",
+  "name": ".NET",
+  "category": "stack",
+  "version": "1.0.0",
+  "description": "Convenções, checks de revisão e preferências de editor para projetos backend .NET / ASP.NET Core Web API (Entities/Views, EF Core e Dapper parametrizado, controllers finos, FluentValidation, Cache-Aside, segurança de segredos e testes xUnit).",
+  "detect": {
+    "files": [
+      "*.sln",
+      "*.slnx",
+      "*.csproj",
+      "Program.cs",
+      "global.json",
+      "Directory.Build.props",
+      "Directory.Packages.props"
+    ],
+    "packages": [
+      "Microsoft.EntityFrameworkCore",
+      "Npgsql.EntityFrameworkCore.PostgreSQL",
+      "Microsoft.EntityFrameworkCore.SqlServer",
+      "Dapper",
+      "Microsoft.Data.SqlClient",
+      "FluentValidation",
+      "xunit",
+      "NUnit",
+      "MSTest.TestFramework",
+      "Swashbuckle.AspNetCore",
+      "Microsoft.AspNetCore.OpenApi"
+    ]
+  },
+  "files": {
+    "conventions": "conventions.md",
+    "review_checks": "review-checks.md",
+    "editor_settings": "editor-settings.json",
+    "skills": [
+      "skills/dotnet-gen-entity",
+      "skills/dotnet-gen-controller",
+      "skills/dotnet-gen-service",
+      "skills/dotnet-gen-test"
+    ]
+  }
+}

@@ -45,7 +45,37 @@ import subprocess
 import sys
 from pathlib import Path
 
-FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.DOTALL)
+FRONTMATTER_RE = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
+_YAML_BLOCK_HEADER_RE = re.compile(
+    r"^([|>])(?:([+-])([1-9])?|([1-9])([+-])?)?(?:[ \t]+#.*|[ \t]*)$"
+)
+_YAML_PLAIN_KEY_RE = re.compile(
+    r"^([^\s#&*!%@`?\[\]{},'\"](?:.*?[^ \t])?)[ \t]*:(?:[ \t]+(.*)|[ \t]*)$"
+)
+_YAML_AFTER_KEY_RE = re.compile(r"^[ \t]*:(?:[ \t]+(.*)|[ \t]*)$")
+_YAML_TRAILING_COMMENT_RE = re.compile(r"^[ \t]*(?:#.*)?$")
+_YAML_PLAIN_NULLS = frozenset({"null", "Null", "NULL", "~"})
+_YAML_UNSUPPORTED_VALUE_PREFIXES = ("&", "*", "!", "%", "@", "`")
+_YAML_DOUBLE_ESCAPES = {
+    "0": "\0",
+    "a": "\a",
+    "b": "\b",
+    "t": "\t",
+    "\t": "\t",
+    "n": "\n",
+    "v": "\v",
+    "f": "\f",
+    "r": "\r",
+    "e": "\x1b",
+    " ": " ",
+    '"': '"',
+    "/": "/",
+    "\\": "\\",
+    "N": "\u0085",
+    "_": "\u00a0",
+    "L": "\u2028",
+    "P": "\u2029",
+}
 FENCE_OPEN_RE = re.compile(r"^([ ]*)(`{3,}|~{3,})(.*)$")
 LIST_ITEM_RE = re.compile(r"^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]")
 HTML_COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
@@ -76,17 +106,541 @@ LOCALE_CODE_RE = re.compile(r"^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$")
 H2_HEADING_RE = re.compile(r"(?m)^## [^\r\n]+")
 
 
+def _decode_yaml_double_escape(text: str, pos: int) -> tuple[str, int] | None:
+    if pos >= len(text):
+        return None
+    ch = text[pos]
+    if ch in _YAML_DOUBLE_ESCAPES:
+        return _YAML_DOUBLE_ESCAPES[ch], pos + 1
+    if ch in ("x", "u", "U"):
+        width = {"x": 2, "u": 4, "U": 8}[ch]
+        hex_str = text[pos + 1 : pos + 1 + width]
+        if len(hex_str) != width or not all(c in "0123456789abcdefABCDEF" for c in hex_str):
+            return None
+        try:
+            return chr(int(hex_str, 16)), pos + 1 + width
+        except ValueError:
+            return None
+    return None
+
+
+def _is_yaml_doc_marker(line: str) -> bool:
+    return line in ("---", "...") or line.startswith(("--- ", "---\t", "... ", "...\t"))
+
+
+def _strip_yaml_plain_comment(text: str) -> tuple[str, bool]:
+    for idx, ch in enumerate(text):
+        if ch == "#" and (idx == 0 or text[idx - 1] in (" ", "\t")):
+            return text[:idx].rstrip(" \t"), True
+    return text.rstrip(" \t"), False
+
+
+def _has_yaml_plain_mapping_colon(text: str) -> bool:
+    return text.endswith(":") or ": " in text or ":\t" in text
+
+
+def _parse_yaml_mapping_key_line(line: str) -> tuple[str, str] | None:
+    if not line or line[0] in (" ", "\t") or line == "-" or line.startswith(("- ", "-\t")):
+        return None
+    if line.startswith('"'):
+        out: list[str] = []
+        pos = 1
+        while pos < len(line):
+            ch = line[pos]
+            if ch == "\\":
+                decoded = _decode_yaml_double_escape(line, pos + 1)
+                if decoded is None:
+                    return None
+                val, pos = decoded
+                out.append(val)
+            elif ch == '"':
+                match = _YAML_AFTER_KEY_RE.match(line[pos + 1 :])
+                if not match:
+                    return None
+                return "".join(out), (match.group(1) or "")
+            else:
+                out.append(ch)
+                pos += 1
+        return None
+    if line.startswith("'"):
+        out = []
+        pos = 1
+        while pos < len(line):
+            ch = line[pos]
+            if ch == "'":
+                if pos + 1 < len(line) and line[pos + 1] == "'":
+                    out.append("'")
+                    pos += 2
+                else:
+                    match = _YAML_AFTER_KEY_RE.match(line[pos + 1 :])
+                    if not match:
+                        return None
+                    return "".join(out), (match.group(1) or "")
+            else:
+                out.append(ch)
+                pos += 1
+        return None
+    match = _YAML_PLAIN_KEY_RE.match(line)
+    if not match:
+        return None
+    return match.group(1), (match.group(2) or "")
+
+
+def _is_yaml_mapping_line(stripped: str) -> bool:
+    if stripped == "?" or stripped.startswith(("? ", "?\t")):
+        return True
+    if stripped.startswith(('"', "'")):
+        return _parse_yaml_mapping_key_line(stripped) is not None
+    plain, _ = _strip_yaml_plain_comment(stripped)
+    return _has_yaml_plain_mapping_colon(plain)
+
+
+def _fold_yaml_block_lines(lines: list[str]) -> str:
+    parts: list[str] = []
+    prev_kind: str | None = None
+    empty_count = 0
+    for line in lines:
+        if line == "":
+            empty_count += 1
+            continue
+        kind = "more" if line[0] in (" ", "\t") else "normal"
+        if prev_kind is None:
+            if empty_count:
+                parts.append("\n" * empty_count)
+        elif prev_kind == "normal" and kind == "normal":
+            parts.append(" " if empty_count == 0 else "\n" * empty_count)
+        else:
+            parts.append("\n" * (empty_count + 1))
+        parts.append(line)
+        prev_kind = kind
+        empty_count = 0
+    return "".join(parts)
+
+
+def _parse_yaml_block_scalar(
+    header: str, lines: list[str], next_idx: int
+) -> tuple[str, int] | None:
+    match = _YAML_BLOCK_HEADER_RE.match(header)
+    if not match:
+        return None
+    style = match.group(1)
+    chomp = match.group(2) or match.group(5) or ""
+    indent_str = match.group(3) or match.group(4)
+    explicit_indent = int(indent_str) if indent_str else None
+
+    raw_lines: list[str] = []
+    idx = next_idx
+    block_indent = 0
+
+    if explicit_indent is not None:
+        block_indent = explicit_indent
+        while idx < len(lines):
+            line = lines[idx]
+            if line.strip(" ") == "":
+                raw_lines.append(line)
+                idx += 1
+            else:
+                lead_spaces = len(line) - len(line.lstrip(" "))
+                if lead_spaces >= block_indent:
+                    raw_lines.append(line)
+                    idx += 1
+                else:
+                    break
+    else:
+        max_blank_spaces = 0
+        while idx < len(lines) and lines[idx].strip(" ") == "":
+            max_blank_spaces = max(max_blank_spaces, len(lines[idx]))
+            raw_lines.append(lines[idx])
+            idx += 1
+        if idx < len(lines):
+            lead_spaces = len(lines[idx]) - len(lines[idx].lstrip(" "))
+            if lead_spaces >= 1:
+                if max_blank_spaces > lead_spaces:
+                    return None
+                block_indent = lead_spaces
+                while idx < len(lines):
+                    line = lines[idx]
+                    if line.strip(" ") == "":
+                        raw_lines.append(line)
+                        idx += 1
+                    else:
+                        ls = len(line) - len(line.lstrip(" "))
+                        if ls >= block_indent:
+                            raw_lines.append(line)
+                            idx += 1
+                        else:
+                            break
+
+    if block_indent == 0:
+        return ("\n" * len(raw_lines) if chomp == "+" else ""), idx
+
+    stripped = [
+        line[block_indent:] if len(line) >= block_indent else ""
+        for line in raw_lines
+    ]
+    trailing_empty = 0
+    while stripped and stripped[-1] == "":
+        stripped.pop()
+        trailing_empty += 1
+
+    if not stripped:
+        return ("\n" * trailing_empty if chomp == "+" else ""), idx
+
+    body = "\n".join(stripped) if style == "|" else _fold_yaml_block_lines(stripped)
+    if chomp == "-":
+        return body, idx
+    if chomp == "+":
+        return body + "\n" + ("\n" * trailing_empty), idx
+    return body + "\n", idx
+
+
+def _parse_yaml_double_quoted(
+    first_text: str, lines: list[str], start_idx: int
+) -> tuple[str, int] | None:
+    out: list[str] = []
+    trimmable_from = 0
+    line_idx = start_idx
+    cur = first_text
+    pos = 1
+
+    while True:
+        while pos < len(cur):
+            ch = cur[pos]
+            if ch == "\\":
+                if pos + 1 == len(cur):
+                    line_idx += 1
+                    if line_idx >= len(lines):
+                        return None
+                    cur = lines[line_idx]
+                    if _is_yaml_doc_marker(cur):
+                        return None
+                    pos = len(cur) - len(cur.lstrip(" \t"))
+                    trimmable_from = len(out)
+                    continue
+                decoded = _decode_yaml_double_escape(cur, pos + 1)
+                if decoded is None:
+                    return None
+                val, pos = decoded
+                out.append(val)
+                trimmable_from = len(out)
+            elif ch == '"':
+                if not _YAML_TRAILING_COMMENT_RE.match(cur[pos + 1 :]):
+                    return None
+                return "".join(out), line_idx + 1
+            else:
+                out.append(ch)
+                if ch not in (" ", "\t"):
+                    trimmable_from = len(out)
+                pos += 1
+
+        del out[trimmable_from:]
+        empty_lines = 0
+        while True:
+            line_idx += 1
+            if line_idx >= len(lines):
+                return None
+            cur = lines[line_idx]
+            if _is_yaml_doc_marker(cur):
+                return None
+            stripped = cur.lstrip(" \t")
+            if stripped == "":
+                empty_lines += 1
+                continue
+            out.append(" " if empty_lines == 0 else "\n" * empty_lines)
+            trimmable_from = len(out)
+            pos = len(cur) - len(stripped)
+            break
+
+
+def _parse_yaml_single_quoted(
+    first_text: str, lines: list[str], start_idx: int
+) -> tuple[str, int] | None:
+    out: list[str] = []
+    trimmable_from = 0
+    line_idx = start_idx
+    cur = first_text
+    pos = 1
+
+    while True:
+        while pos < len(cur):
+            ch = cur[pos]
+            if ch == "'":
+                if pos + 1 < len(cur) and cur[pos + 1] == "'":
+                    out.append("'")
+                    trimmable_from = len(out)
+                    pos += 2
+                else:
+                    if not _YAML_TRAILING_COMMENT_RE.match(cur[pos + 1 :]):
+                        return None
+                    return "".join(out), line_idx + 1
+            else:
+                out.append(ch)
+                if ch not in (" ", "\t"):
+                    trimmable_from = len(out)
+                pos += 1
+
+        del out[trimmable_from:]
+        empty_lines = 0
+        while True:
+            line_idx += 1
+            if line_idx >= len(lines):
+                return None
+            cur = lines[line_idx]
+            if _is_yaml_doc_marker(cur):
+                return None
+            stripped = cur.lstrip(" \t")
+            if stripped == "":
+                empty_lines += 1
+                continue
+            out.append(" " if empty_lines == 0 else "\n" * empty_lines)
+            trimmable_from = len(out)
+            pos = len(cur) - len(stripped)
+            break
+
+
+def _parse_yaml_plain_scalar(
+    first_text: str, lines: list[str], start_idx: int
+) -> tuple[str, int] | None:
+    first_part, has_comment = _strip_yaml_plain_comment(first_text)
+    if _has_yaml_plain_mapping_colon(first_part):
+        return None
+    parts = [first_part]
+    idx = start_idx + 1
+    if not has_comment:
+        pending_empty = 0
+        while idx < len(lines):
+            line = lines[idx]
+            stripped = line.lstrip(" \t")
+            if stripped == "":
+                pending_empty += 1
+                idx += 1
+                continue
+            if line[0] != " ":
+                break
+            if stripped.startswith("#"):
+                break
+            cont_part, cont_comment = _strip_yaml_plain_comment(stripped)
+            if _has_yaml_plain_mapping_colon(cont_part):
+                return None
+            parts.append(" " if pending_empty == 0 else "\n" * pending_empty)
+            parts.append(cont_part)
+            pending_empty = 0
+            idx += 1
+            if cont_comment:
+                break
+    raw = "".join(parts)
+    if raw in _YAML_PLAIN_NULLS:
+        return "", idx
+    return raw, idx
+
+
+def _skip_yaml_flow_collection(
+    first_text: str, lines: list[str], start_idx: int
+) -> int | None:
+    stack: list[str] = []
+    in_double = False
+    in_single = False
+    line_idx = start_idx
+    cur = first_text
+
+    while True:
+        pos = 0
+        while pos < len(cur):
+            ch = cur[pos]
+            if in_double:
+                if ch == "\\":
+                    pos += 2
+                    continue
+                if ch == '"':
+                    in_double = False
+            elif in_single:
+                if ch == "'":
+                    if pos + 1 < len(cur) and cur[pos + 1] == "'":
+                        pos += 2
+                        continue
+                    in_single = False
+            else:
+                if ch == "#" and (pos == 0 or cur[pos - 1] in (" ", "\t")):
+                    break
+                if ch == '"':
+                    in_double = True
+                elif ch == "'":
+                    in_single = True
+                elif ch == "[":
+                    stack.append("]")
+                elif ch == "{":
+                    stack.append("}")
+                elif ch in ("]", "}"):
+                    if not stack or stack[-1] != ch:
+                        return None
+                    stack.pop()
+                    if not stack:
+                        if not _YAML_TRAILING_COMMENT_RE.match(cur[pos + 1 :]):
+                            return None
+                        return line_idx + 1
+            pos += 1
+
+        line_idx += 1
+        if line_idx >= len(lines):
+            return None
+        cur = lines[line_idx]
+
+
+def _skip_yaml_indented_block(
+    lines: list[str], start_idx: int, allow_zero_seq: bool = False
+) -> int:
+    idx = start_idx
+    while idx < len(lines):
+        line = lines[idx]
+        stripped = line.lstrip(" \t")
+        if not stripped or stripped.startswith("#"):
+            idx += 1
+            continue
+        if line[0] in (" ", "\t"):
+            idx += 1
+            continue
+        if allow_zero_seq and (line == "-" or line.startswith(("- ", "-\t"))):
+            idx += 1
+            continue
+        break
+    return idx
+
+
+def _parse_yaml_scalar_value(
+    rest: str, lines: list[str], line_idx: int
+) -> tuple[str | None, int] | None:
+    """Parse a YAML value starting at `rest` on `lines[line_idx]`.
+
+    Returns:
+      - (scalar_str, next_idx) for a scalar string (or "" for null/empty)
+      - (None, next_idx) for a valid non-scalar collection (sequence/mapping)
+      - None if the YAML syntax is invalid or uses unsupported constructs
+    """
+    if rest[0] in ("|", ">"):
+        parsed = _parse_yaml_block_scalar(rest, lines, line_idx + 1)
+        return parsed if parsed is not None else None
+    if rest.startswith('"'):
+        parsed = _parse_yaml_double_quoted(rest, lines, line_idx)
+        return parsed if parsed is not None else None
+    if rest.startswith("'"):
+        parsed = _parse_yaml_single_quoted(rest, lines, line_idx)
+        return parsed if parsed is not None else None
+    if rest[0] in ("[", "{"):
+        next_idx = _skip_yaml_flow_collection(rest, lines, line_idx)
+        return (None, next_idx) if next_idx is not None else None
+    if rest[0] in _YAML_UNSUPPORTED_VALUE_PREFIXES:
+        return None
+    if rest in ("-", "?") or rest.startswith(("- ", "-\t", "? ", "?\t")):
+        return None
+    parsed = _parse_yaml_plain_scalar(rest, lines, line_idx)
+    return parsed if parsed is not None else None
+
+
+def _dedent_yaml_mapping_lines(lines: list[str]) -> list[str] | None:
+    base_indent: int | None = None
+    for line in lines:
+        stripped = line.lstrip(" \t")
+        if not stripped or stripped.startswith("#"):
+            continue
+        base_indent = len(line) - len(line.lstrip(" "))
+        if line[base_indent : base_indent + 1] == "\t":
+            return None
+        break
+
+    if not base_indent:
+        return lines
+
+    prefix = " " * base_indent
+    dedented: list[str] = []
+    for line in lines:
+        if line.startswith(prefix):
+            dedented.append(line[base_indent:])
+            continue
+        stripped = line.lstrip(" \t")
+        if not stripped:
+            dedented.append("" if line.strip(" ") == "" else line.lstrip(" "))
+            continue
+        if stripped.startswith("#"):
+            dedented.append(stripped)
+            continue
+        return None
+    return dedented
+
+
 def parse_frontmatter(text: str) -> dict[str, str] | None:
     match = FRONTMATTER_RE.match(text)
     if not match:
         return None
+    lines = _dedent_yaml_mapping_lines(re.split(r"\r?\n", match.group(1)))
+    if lines is None:
+        return None
     fields: dict[str, str] = {}
-    for line in match.group(1).splitlines():
-        if ":" not in line or line.lstrip().startswith("#"):
+    idx = 0
+
+    while idx < len(lines):
+        line = lines[idx]
+        stripped = line.lstrip(" \t")
+        if not stripped or stripped.startswith("#"):
+            idx += 1
             continue
-        key, value = line.split(":", 1)
-        fields[key.strip()] = value.strip().strip('"').strip("'")
+
+        parsed_key = _parse_yaml_mapping_key_line(line)
+        if parsed_key is None:
+            return None
+        key, raw_rest = parsed_key
+        rest = raw_rest.lstrip(" \t")
+
+        if not rest or rest.startswith("#"):
+            probe = idx + 1
+            while probe < len(lines):
+                p_stripped = lines[probe].lstrip(" \t")
+                if not p_stripped or p_stripped.startswith("#"):
+                    probe += 1
+                    continue
+                break
+
+            if probe >= len(lines):
+                fields[key] = ""
+                idx = probe
+                continue
+
+            next_line = lines[probe]
+            if next_line == "-" or next_line.startswith(("- ", "-\t")):
+                idx = _skip_yaml_indented_block(lines, probe, allow_zero_seq=True)
+                continue
+            if next_line[0] not in (" ", "\t"):
+                fields[key] = ""
+                idx = probe
+                continue
+
+            first_stripped = next_line.lstrip(" \t")
+            if first_stripped == "-" or first_stripped.startswith(("- ", "-\t")):
+                idx = _skip_yaml_indented_block(lines, probe)
+                continue
+            if _is_yaml_mapping_line(first_stripped):
+                idx = _skip_yaml_indented_block(lines, probe)
+                continue
+
+            parsed_val = _parse_yaml_scalar_value(first_stripped, lines, probe)
+            if parsed_val is None:
+                return None
+            val, idx = parsed_val
+            if val is not None:
+                fields[key] = val
+            continue
+
+        parsed_val = _parse_yaml_scalar_value(rest, lines, idx)
+        if parsed_val is None:
+            return None
+        val, idx = parsed_val
+        if val is not None:
+            fields[key] = val
+
     return fields
+
+
+def _has_angle_brackets(value: str) -> bool:
+    return "<" in value or ">" in value
 
 
 def _strip_code_blocks(text: str) -> str:
@@ -237,11 +791,15 @@ def _validate_skill_dir(
             continue
         content = skill_file.read_text(encoding="utf-8")
         fm = parse_frontmatter(content)
-        if not fm or fm.get("name") != skill_name or not fm.get("description"):
+        if not fm or fm.get("name") != skill_name or not fm.get("description", "").strip():
             errors.append(
                 f"{rel_prefix}/{skill_name}/SKILL.md: invalid or incomplete frontmatter"
             )
             continue
+        if _has_angle_brackets(fm["description"]):
+            errors.append(
+                f"{rel_prefix}/{skill_name}/SKILL.md: frontmatter description must not contain '<' or '>'"
+            )
 
         alias_of = fm.get("alias_of", "").strip()
         if alias_of:
@@ -317,15 +875,23 @@ def validate_wrappers(root: Path) -> list[str]:
         content = md_file.read_text(encoding="utf-8")
         fm = parse_frontmatter(content)
         if not fm:
-            errors.append(f"processes/{md_file.name}: missing YAML frontmatter")
+            if FRONTMATTER_RE.match(content):
+                errors.append(f"processes/{md_file.name}: invalid YAML frontmatter")
+            else:
+                errors.append(f"processes/{md_file.name}: missing YAML frontmatter")
             continue
         if fm.get("name") != name:
             errors.append(
                 f"processes/{md_file.name}: frontmatter name '{fm.get('name', '')}' "
                 f"does not match filename '{name}'"
             )
-        if not fm.get("description"):
+        description = fm.get("description", "")
+        if not description.strip():
             errors.append(f"processes/{md_file.name}: missing frontmatter description")
+        elif _has_angle_brackets(description):
+            errors.append(
+                f"processes/{md_file.name}: frontmatter description must not contain '<' or '>'"
+            )
 
         alias_of = fm.get("alias_of", "").strip()
         if alias_of:
@@ -380,13 +946,21 @@ def validate_wrappers(root: Path) -> list[str]:
             content = rule_file.read_text(encoding="utf-8")
             fm = parse_frontmatter(content)
             if fm is None:
-                errors.append(f".cursor/rules/{rule_file.name}: missing frontmatter")
+                if FRONTMATTER_RE.match(content):
+                    errors.append(f".cursor/rules/{rule_file.name}: invalid YAML frontmatter")
+                else:
+                    errors.append(f".cursor/rules/{rule_file.name}: missing frontmatter")
                 continue
             if fm.get("alwaysApply", "").lower() == "true":
                 continue
             rule_name = rule_file.stem
-            if not fm.get("description"):
+            description = fm.get("description", "")
+            if not description.strip():
                 errors.append(f".cursor/rules/{rule_file.name}: missing frontmatter description")
+            elif _has_angle_brackets(description):
+                errors.append(
+                    f".cursor/rules/{rule_file.name}: frontmatter description must not contain '<' or '>'"
+                )
 
             alias_of = fm.get("alias_of", "").strip()
             if alias_of:
@@ -803,11 +1377,15 @@ def validate_adapters(root: Path) -> list[str]:
                             continue
                         skill_content = skill_md.read_text(encoding="utf-8")
                         fm = parse_frontmatter(skill_content)
-                        if not fm or fm.get("name") != resolved_skill.name or not fm.get("description"):
+                        if not fm or fm.get("name") != resolved_skill.name or not fm.get("description", "").strip():
                             errors.append(
                                 f"{rel_adapter}/{raw_skill}/SKILL.md: invalid or incomplete frontmatter"
                             )
                             continue
+                        if _has_angle_brackets(fm["description"]):
+                            errors.append(
+                                f"{rel_adapter}/{raw_skill}/SKILL.md: frontmatter description must not contain '<' or '>'"
+                            )
                         skill_name = fm["name"]
                         skill_ref = f"{rel_adapter}/{raw_skill}/SKILL.md"
                         if skill_name in seen_in_adapter:
