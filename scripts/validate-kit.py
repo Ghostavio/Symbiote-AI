@@ -516,11 +516,44 @@ def _parse_yaml_scalar_value(
     return parsed if parsed is not None else None
 
 
+def _dedent_yaml_mapping_lines(lines: list[str]) -> list[str] | None:
+    base_indent: int | None = None
+    for line in lines:
+        stripped = line.lstrip(" \t")
+        if not stripped or stripped.startswith("#"):
+            continue
+        base_indent = len(line) - len(line.lstrip(" "))
+        if line[base_indent : base_indent + 1] == "\t":
+            return None
+        break
+
+    if not base_indent:
+        return lines
+
+    prefix = " " * base_indent
+    dedented: list[str] = []
+    for line in lines:
+        if line.startswith(prefix):
+            dedented.append(line[base_indent:])
+            continue
+        stripped = line.lstrip(" \t")
+        if not stripped:
+            dedented.append("" if line.strip(" ") == "" else line.lstrip(" "))
+            continue
+        if stripped.startswith("#"):
+            dedented.append(stripped)
+            continue
+        return None
+    return dedented
+
+
 def parse_frontmatter(text: str) -> dict[str, str] | None:
     match = FRONTMATTER_RE.match(text)
     if not match:
         return None
-    lines = re.split(r"\r?\n", match.group(1))
+    lines = _dedent_yaml_mapping_lines(re.split(r"\r?\n", match.group(1)))
+    if lines is None:
+        return None
     fields: dict[str, str] = {}
     idx = 0
 

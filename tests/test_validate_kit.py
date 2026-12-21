@@ -1485,6 +1485,113 @@ class ValidateKitTests(unittest.TestCase):
             )
             self.assertIn("processes/demo.md: invalid YAML frontmatter", joined)
 
+    def test_frontmatter_indented_block_mapping_accepts_uniform_and_rejects_inconsistent(self):
+        # Uniform leading spaces on root mapping (plain, folded block scalar, explicit indent,
+        # nested metadata and col-0 comments) must be accepted cleanly.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root, "simbiose")
+            (root / ".agents" / "skills" / "simbiose" / "SKILL.md").write_text(
+                "---\n"
+                "  name: simbiose\n"
+                "  description: Crie testes\n"
+                "---\n\n"
+                "Follow [`processes/simbiose.md`](../../../processes/simbiose.md).\n",
+                encoding="utf-8",
+            )
+            (root / ".claude" / "skills" / "simbiose" / "SKILL.md").write_text(
+                "---\n"
+                "# comentário na coluna zero\n"
+                "  name: simbiose\n"
+                "  metadata:\n"
+                "    description: <ignorado>\n"
+                "  tags:\n"
+                "  - dotnet\n"
+                "  description: >-\n"
+                "    Gere um endpoint\n"
+                "    com um contrato.\n"
+                "---\n\n"
+                "Follow [`processes/simbiose.md`](../../../processes/simbiose.md).\n",
+                encoding="utf-8",
+            )
+            (root / "processes" / "simbiose.md").write_text(
+                "---\n"
+                "  name: simbiose\n"
+                "  description: |2-\n"
+                "      Linha indentada\n"
+                "    Linha base\n"
+                "---\n\n# Simbiose\n",
+                encoding="utf-8",
+            )
+
+            self.assertEqual(
+                validator.parse_frontmatter(
+                    (root / ".agents" / "skills" / "simbiose" / "SKILL.md").read_text(encoding="utf-8")
+                ),
+                {"name": "simbiose", "description": "Crie testes"},
+            )
+            self.assertEqual(
+                validator.parse_frontmatter(
+                    (root / ".claude" / "skills" / "simbiose" / "SKILL.md").read_text(encoding="utf-8")
+                ),
+                {"name": "simbiose", "description": "Gere um endpoint com um contrato."},
+            )
+            self.assertEqual(
+                validator.parse_frontmatter(
+                    (root / "processes" / "simbiose.md").read_text(encoding="utf-8")
+                ),
+                {"name": "simbiose", "description": "  Linha indentada\nLinha base"},
+            )
+            self.assertEqual(validator.validate_repo(root), [])
+
+        # Angle brackets inside indented folded/literal descriptions must still be rejected.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root, "simbiose")
+            (root / ".agents" / "skills" / "simbiose" / "SKILL.md").write_text(
+                "---\n"
+                "  name: simbiose\n"
+                "  description: >-\n"
+                "    Gere <Verb>\n"
+                "    com um contrato.\n"
+                "---\n\n"
+                "Follow [`processes/simbiose.md`](../../../processes/simbiose.md).\n",
+                encoding="utf-8",
+            )
+            errors = validator.validate_repo(root)
+            self.assertIn(
+                ".agents/skills/simbiose/SKILL.md: frontmatter description must not contain '<' or '>'",
+                "\n".join(errors),
+            )
+
+        # Inconsistent indentation and tab indentation must be rejected.
+        for bad_doc in (
+            "---\n  name: simbiose\ndescription: Crie testes\n---\n",
+            "---\n  name: simbiose\n description: Crie testes\n---\n",
+            "---\n  name: simbiose\n   description: Crie testes\n---\n",
+            "---\n\tname: simbiose\n\tdescription: Crie testes\n---\n",
+            "---\n  \tname: simbiose\n  description: Crie testes\n---\n",
+        ):
+            with self.subTest(bad_doc=bad_doc):
+                self.assertIsNone(validator.parse_frontmatter(bad_doc))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root, "simbiose")
+            (root / ".agents" / "skills" / "simbiose" / "SKILL.md").write_text(
+                "---\n"
+                "  name: simbiose\n"
+                "description: Crie testes\n"
+                "---\n\n"
+                "Follow [`processes/simbiose.md`](../../../processes/simbiose.md).\n",
+                encoding="utf-8",
+            )
+            errors = validator.validate_repo(root)
+            self.assertIn(
+                ".agents/skills/simbiose/SKILL.md: invalid or incomplete frontmatter",
+                "\n".join(errors),
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
