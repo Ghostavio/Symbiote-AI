@@ -55,7 +55,7 @@ No repositório do kit, acrescente também o script novo à lista `install` de `
 Siga [`processes/docs-target.md`](processes/docs-target.md):
 
 1. Defina `DOC_TARGET=confluence|outline|notion`.
-2. **Confluence:** use o MCP oficial da Atlassian (`createConfluenceContent`/`updateConfluenceContent`) no espaço `CONFLUENCE_SPACE_KEY`. **Outline:** API REST (`documents.create`). **Notion:** MCP/ API do Notion.
+2. **Confluence:** use o MCP oficial da Atlassian (`createConfluenceContent`/`updateConfluenceContent`) no espaço `CONFLUENCE_SPACE_KEY`. Como o `createConfluenceContent` pede o id numérico do espaço ou o id da página pai, resolva antes a chave para o id com `getConfluenceSpace`. **Outline:** API REST (`documents.create`). **Notion:** MCP/ API do Notion.
 3. Os fluxos passam a **publicar** discovery/design/diário/post-mortem na plataforma e a referenciar a **URL** no work item e no PR — nenhum `.md` de processo é commitado.
 
 ---

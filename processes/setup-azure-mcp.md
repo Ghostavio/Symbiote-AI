@@ -15,6 +15,8 @@ A configuração do MCP varia por ferramenta (Claude Code, Cursor, Codex, VSCode
 
 Leia o documento, identifique a sua ferramenta e siga as instruções de instalação correspondentes. Se a ferramenta não estiver listada, procure pela seção "Generic" ou tente a configuração mais próxima (a maioria segue o mesmo padrão de `npx @azure-devops/mcp <organization>`).
 
+> **Servidor remoto:** o README da Microsoft agora recomenda o servidor MCP remoto no lugar do local, e diz que o remoto vai substituir o local com o tempo. Ele fica em `https://mcp.dev.azure.com/<AZURE_ORG>`, não pede instalação, usa Streamable HTTP e autentica pelo Microsoft Entra ID, por isso exige uma organização ligada a um tenant do Entra. Pela [documentação do servidor remoto](https://learn.microsoft.com/en-us/azure/devops/mcp-server/remote-mcp-server), o Claude Code e o Cursor precisam de um registro de aplicativo próprio no Entra, e clientes como o Codex seguem no servidor local, que continua com suporte. Os nomes das ferramentas podem mudar entre o remoto e o local: confirme na lista da sua ferramenta.
+
 **Dados específicos do time para preencher na configuração:**
 
 | Campo                     | Valor                              |

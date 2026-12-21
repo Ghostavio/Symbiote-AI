@@ -20,7 +20,7 @@ Servidor remoto hospedado pela Atlassian via **Streamable HTTP**, do mesmo prove
 - **Catálogo oficial de ferramentas:** https://developer.atlassian.com/cloud/rovo-mcp/guides/supported-tools/#bitbucket-cloud
 - **Autenticação por API token no Rovo:** https://developer.atlassian.com/cloud/rovo-mcp/guides/configuring-authentication-via-api-token/
 - **Controle administrativo:** https://support.atlassian.com/security-and-access-policies/docs/control-atlassian-mcp-server-settings/
-- **Endpoint Streamable HTTP (v2):** `https://mcp.atlassian.com/v2/mcp` *(o endpoint legado `/v1/sse` deixou de ter suporte após 30/06/2026)*
+- **Endpoint Streamable HTTP (v2):** `https://mcp.atlassian.com/v2/mcp` *(pelo [README do Atlassian MCP Server](https://github.com/atlassian/atlassian-mcp-server), o endpoint legado `/v1/sse` deixou de ter suporte depois de 30/06/2026)*
 
 ### Pré-requisitos na administração Atlassian
 
@@ -33,7 +33,7 @@ Servidor remoto hospedado pela Atlassian via **Streamable HTTP**, do mesmo prove
      - **Escrita (apenas se o time delegar abertura/comentário de PR):** acrescente `write:bitbucket:agent-interface`
    - **Atenção sobre separação de escrita:** o escopo `write:bitbucket:agent-interface` (assim como `write:pullrequest:bitbucket` na API REST) autoriza criar, atualizar, comentar, aprovar **e fazer merge** (`mergeBitbucketRepoPullRequest`). O escopo do token sozinho não separa abertura de PR de aprovação ou merge — essa contenção depende da Política de automação e das regras de branch/merge do repositório.
 
-> **Descoberta diferida no `/v2/mcp`:** no endpoint padrão `https://mcp.atlassian.com/v2/mcp`, as ferramentas do Bitbucket são diferidas para economizar contexto; os agentes localizam a ferramenta via `discover` e a executam por `executeRead` (leitura) ou `executeWrite` (escrita). Clientes que precisarem expor todas as ferramentas diretamente podem usar `?tools=all`, quando suportado.
+> **Descoberta diferida no `/v2/mcp`:** no endpoint padrão `https://mcp.atlassian.com/v2/mcp`, as ferramentas do Bitbucket são diferidas para economizar contexto; os agentes localizam a ferramenta via `discover` e a executam por `executeRead` (leitura), `executeWrite` (escrita) ou `executeDestructive`, conforme o tipo que o `discover` indicar. Clientes que precisarem expor todas as ferramentas diretamente podem usar `?tools=all`, quando suportado.
 
 ### Configuração nativa HTTP por ferramenta de IA (OAuth 2.1 — recomendado)
 
@@ -277,7 +277,7 @@ Use quando o cliente de IA não suportar MCP remoto ou quando o Rovo MCP Server 
 
 ## Mapeamento de operações (Bitbucket Cloud)
 
-Os nomes abaixo seguem o catálogo oficial do **Atlassian Rovo MCP v2** (ferramentas diferidas localizadas por `discover` e chamadas via `executeRead` / `executeWrite`). Confirme os nomes exatos listados na sua sessão (veja também [`ai-tools-matrix.md`](../ai-tools-matrix.md#mapeamento-de-tool-calls--bitbucket-cloud-atlassian-rovo-mcp-e-rest)).
+Os nomes abaixo seguem o catálogo oficial do **Atlassian Rovo MCP v2** (ferramentas diferidas localizadas por `discover` e chamadas via `executeRead`, `executeWrite` ou `executeDestructive`, conforme o tipo que o `discover` indicar). Confirme os nomes exatos listados na sua sessão (veja também [`ai-tools-matrix.md`](../ai-tools-matrix.md#mapeamento-de-tool-calls--bitbucket-cloud-atlassian-rovo-mcp-e-rest)).
 
 | Operação | Atlassian Rovo MCP v2 (`read_bitbucket` / `write_bitbucket`) | Alternativa (REST 2.0 / manual) | Observação e Política de automação |
 | --- | --- | --- | --- |
