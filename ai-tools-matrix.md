@@ -105,7 +105,7 @@ Se o tracker for Jira (ver `processes/setup-jira.md`), troque as chamadas de Azu
 | Atualizar item      | `wit_work_item_write` (`action: "update"`)                   | `editJiraIssue`                                         | REST `PUT /issue/{key}`                                     |
 | Mover estado/coluna | update `System.BoardColumn`                                  | **transição** (`transitionJiraIssue`)                   | REST `POST /transitions`                                    |
 | Vincular pai-filho  | `wit_work_item_link_write` (`action: "link"`, tipo `parent`) | `createJiraIssue` com `parent` (chave do pai), ao criar | REST: campo `parent` em `POST /issue` ou `PUT /issue/{key}` |
-| Consultar           | `wit_query` (`action: "wiql"`, WIQL)                         | **JQL** (`searchJiraIssuesUsingJql`)                    | REST `GET /search?jql=`                                     |
+| Consultar           | `wit_query` (`action: "wiql"`, WIQL)                         | **JQL** (`searchJiraIssuesUsingJql`)                    | REST `GET /search/jql?jql=`                                 |
 | Comentar            | `wit_work_item_comment_write` (`action: "add"`)              | `addOrEditJiraIssueComment`                             | REST `POST /comment`                                        |
 
 Os nomes do Jira seguem a lista de ferramentas do Atlassian Rovo MCP v2 (`https://mcp.atlassian.com/v2/mcp`). A relação pai-filho vai pelo campo `parent`: ao criar, em `createJiraIssue`; num item que já existe, pela REST. Duas ferramentas ficam atrás do `discover`, como explica o `processes/setup-jira.md`: `createJiraIssueLink`, que só liga dois itens, sem hierarquia, e `convertJiraIssueHierarchy`, que converte um item em sub-task de um pai.
