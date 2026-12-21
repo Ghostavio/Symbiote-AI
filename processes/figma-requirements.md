@@ -32,7 +32,7 @@ Detecte/escolha **uma** das opções abaixo (a skill tenta a local primeiro, dep
    ```
    No **Antigravity** (`~/.gemini/config/mcp_config.json`), use o endpoint **Streamable HTTP** (`/mcp`):
    ```json
-   { "mcpServers": { "figma-dev-mode": { "url": "http://127.0.0.1:3845/mcp" } } }
+   { "mcpServers": { "figma-dev-mode": { "serverUrl": "http://127.0.0.1:3845/mcp" } } }
    ```
    Ferramentas típicas: `get_design_context`, `get_variable_defs` (tokens/variáveis), `get_screenshot`, `get_metadata`, `get_code_connect_map`. Operam sobre a **seleção atual** no Figma ou sobre um `nodeId`.
 
@@ -45,7 +45,7 @@ Detecte/escolha **uma** das opções abaixo (a skill tenta a local primeiro, dep
    ```
    No **Antigravity** (`~/.gemini/config/mcp_config.json`):
    ```json
-   { "mcpServers": { "figma": { "url": "https://mcp.figma.com/mcp" } } }
+   { "mcpServers": { "figma": { "serverUrl": "https://mcp.figma.com/mcp" } } }
    ```
 2. Opera sobre **URLs de arquivo/nó** do Figma (cole o link do frame).
 

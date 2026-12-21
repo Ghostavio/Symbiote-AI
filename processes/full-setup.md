@@ -249,7 +249,7 @@ Se algum plugin falhar:
 #### Para outras ferramentas
 
 - **Cursor:** Playwright MCP em `.cursor/mcp.json`. Superpowers via `/add-plugin superpowers`.
-- **VSCode + Copilot:** Playwright MCP em `settings.json` (`github.copilot.chat.mcp.servers`). Superpowers via Copilot CLI.
+- **VSCode + Copilot:** Playwright MCP pelo comando `MCP: Add Server` (veja a [referência de configuração de MCP do VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)). Superpowers via Copilot CLI.
 - **Codex:** Superpowers via `/plugins`. Playwright MCP conforme doc da ferramenta.
 - **Antigravity:** Superpowers via `agy plugin install https://github.com/obra/superpowers`. Playwright MCP conforme doc da ferramenta.
 - **Gemini CLI:** `gemini extensions install` direto do repo do Superpowers.
