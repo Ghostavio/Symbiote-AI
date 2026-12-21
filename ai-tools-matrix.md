@@ -97,18 +97,18 @@ Os nomes exatos dos tools no MCP variam ligeiramente entre ferramentas (alguns a
 
 Se o tracker for Jira (ver `processes/setup-jira.md`), troque as chamadas de Azure DevOps pelas do MCP Atlassian. Diferença conceitual: Azure move o cartão por **coluna** (`System.BoardColumn`); Jira executa **transições de workflow**.
 
-| Operação              | Azure DevOps (MCP)                                           | Jira / Atlassian (MCP)                                      | Alternativa (CLI/REST)        |
-| --------------------- | ------------------------------------------------------------ | ----------------------------------------------------------- | ----------------------------- |
-| Criar item            | `wit_work_item_write` (`action: "create"`)                   | `createJiraIssue`                                           | `jira issue create` / REST    |
-| Atualizar item        | `wit_work_item_write` (`action: "update"`)                   | `editJiraIssue`                                             | REST `PUT /issue/{key}`       |
-| Mover estado/coluna   | update `System.BoardColumn`                                  | **transição** (`transitionJiraIssue`)                       | REST `POST /transitions`      |
-| Vincular pai-filho    | `wit_work_item_link_write` (`action: "link"`, tipo `parent`) | `createJiraIssueLink` (vínculo entre itens, via `discover`) | REST `POST /issueLink`        |
-| Consultar             | `wit_query` (`action: "wiql"`, WIQL)                         | **JQL** (`searchJiraIssuesUsingJql`)                        | REST `GET /search?jql=`       |
-| Comentar              | `wit_work_item_comment_write` (`action: "add"`)              | `addOrEditJiraIssueComment`                                 | REST `POST /comment`          |
+| Operação            | Azure DevOps (MCP)                                           | Jira / Atlassian (MCP)                                  | Alternativa (CLI/REST)                                      |
+| ------------------- | ------------------------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------- |
+| Criar item          | `wit_work_item_write` (`action: "create"`)                   | `createJiraIssue`                                       | `jira issue create` / REST                                  |
+| Atualizar item      | `wit_work_item_write` (`action: "update"`)                   | `editJiraIssue`                                         | REST `PUT /issue/{key}`                                     |
+| Mover estado/coluna | update `System.BoardColumn`                                  | **transição** (`transitionJiraIssue`)                   | REST `POST /transitions`                                    |
+| Vincular pai-filho  | `wit_work_item_link_write` (`action: "link"`, tipo `parent`) | `createJiraIssue` com `parent` (chave do pai), ao criar | REST: campo `parent` em `POST /issue` ou `PUT /issue/{key}` |
+| Consultar           | `wit_query` (`action: "wiql"`, WIQL)                         | **JQL** (`searchJiraIssuesUsingJql`)                    | REST `GET /search?jql=`                                     |
+| Comentar            | `wit_work_item_comment_write` (`action: "add"`)              | `addOrEditJiraIssueComment`                             | REST `POST /comment`                                        |
 
-Os nomes do Jira seguem a lista de ferramentas do Atlassian Rovo MCP v2 (`https://mcp.atlassian.com/v2/mcp`). A ferramenta marcada com `discover` é achada com ele e chamada com `executeRead`, `executeWrite` ou `executeDestructive`, como explica o `processes/setup-jira.md`.
+Os nomes do Jira seguem a lista de ferramentas do Atlassian Rovo MCP v2 (`https://mcp.atlassian.com/v2/mcp`). A relação pai-filho vai pelo campo `parent`: ao criar, em `createJiraIssue`; num item que já existe, pela REST. Duas ferramentas ficam atrás do `discover`, como explica o `processes/setup-jira.md`: `createJiraIssueLink`, que só liga dois itens, sem hierarquia, e `convertJiraIssueHierarchy`, que converte um item em sub-task de um pai.
 
-O MCP oficial da Atlassian (Rovo MCP) também cobre **Confluence** (destino de docs externo — ver `processes/docs-target.md`) e **Bitbucket Cloud** (Git, revisão de PRs e Pipelines — ver [`processes/setup-bitbucket-mcp.md`](processes/setup-bitbucket-mcp.md); no estado atual do kit, o Bitbucket Cloud entra numa entrada própria em `/v2/mcp` com workspace vinculado à organização Atlassian).
+O MCP oficial da Atlassian (Rovo MCP) também cobre **Confluence** (destino de docs externo — ver `processes/docs-target.md`) e **Bitbucket Cloud** (Git, revisão de PRs e Pipelines — ver [`processes/setup-bitbucket-mcp.md`](processes/setup-bitbucket-mcp.md); no estado atual do kit, o Bitbucket Cloud entra numa entrada própria no mesmo `/v2/mcp`, com workspace vinculado à organização Atlassian).
 
 ---
 
