@@ -771,6 +771,67 @@ class ValidateKitTests(unittest.TestCase):
                     f"Expected language-scoped editor settings only, got: {list(editor_settings)}",
                 )
 
+    def test_dotnet_adapter_manifest_and_scoped_editor_settings(self):
+        adapter_dir = REPO_ROOT / "adapters" / "stacks" / "dotnet"
+        manifest = json.loads((adapter_dir / "adapter.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["id"], "dotnet")
+        self.assertEqual(manifest["category"], "stack")
+        self.assertNotIn("commands", manifest)
+        for fname in (
+            "*.sln",
+            "*.slnx",
+            "*.csproj",
+            "Program.cs",
+            "global.json",
+            "Directory.Build.props",
+            "Directory.Packages.props",
+        ):
+            self.assertIn(fname, manifest["detect"].get("files", []))
+        self.assertNotIn("appsettings.json", manifest["detect"].get("files", []))
+        for pkg in (
+            "Microsoft.EntityFrameworkCore",
+            "Npgsql.EntityFrameworkCore.PostgreSQL",
+            "Microsoft.EntityFrameworkCore.SqlServer",
+            "Dapper",
+            "Microsoft.Data.SqlClient",
+            "FluentValidation",
+            "xunit",
+            "NUnit",
+            "MSTest.TestFramework",
+            "Swashbuckle.AspNetCore",
+            "Microsoft.AspNetCore.OpenApi",
+        ):
+            self.assertIn(pkg, manifest["detect"].get("packages", []))
+
+        editor_settings = json.loads(
+            (adapter_dir / manifest["files"]["editor_settings"]).read_text(encoding="utf-8")
+        )
+        self.assertIn("[csharp]", editor_settings)
+        self.assertTrue(
+            all(k.startswith("[") and k.endswith("]") for k in editor_settings),
+            f"Expected language-scoped editor settings only, got: {list(editor_settings)}",
+        )
+
+        expected_skills = [
+            "skills/dotnet-gen-entity",
+            "skills/dotnet-gen-controller",
+            "skills/dotnet-gen-service",
+            "skills/dotnet-gen-test",
+        ]
+        self.assertEqual(manifest["files"].get("skills"), expected_skills)
+        for rel_skill in expected_skills:
+            skill_md = adapter_dir / rel_skill / "SKILL.md"
+            self.assertTrue(skill_md.is_file())
+            skill_name = Path(rel_skill).name
+            self.assertFalse((REPO_ROOT / "processes" / f"{skill_name}.md").exists())
+            fm = validator.parse_frontmatter(skill_md.read_text(encoding="utf-8"))
+            self.assertIsNotNone(fm)
+            self.assertEqual(fm.get("name"), skill_name)
+            desc = fm.get("description", "")
+            self.assertTrue(desc)
+            self.assertNotIn("<", desc)
+            self.assertNotIn(">", desc)
+
     def test_cloud_and_observability_adapters_manifests_avoid_unconfirmed_commands_and_generic_files(self):
         expected = [
             ("cloud", "cloudflare", "cloud", ["wrangler.toml"], ["wrangler"]),
@@ -803,6 +864,7 @@ class ValidateKitTests(unittest.TestCase):
         combos = [
             ("stacks/react", "cloud/cloudflare", "observability/opentelemetry"),
             ("stacks/angular", "cloud/aws", "observability/opentelemetry"),
+            ("stacks/dotnet", "cloud/aws", "observability/opentelemetry"),
             ("stacks/laravel", "stacks/svelte"),
         ]
         for combo in combos:
@@ -1084,6 +1146,451 @@ class ValidateKitTests(unittest.TestCase):
             joined = "\n".join(errors)
             self.assertIn("'source' must be a non-symlink relative path inside the repository", joined)
             self.assertIn("'target' must be a non-symlink relative path inside the repository", joined)
+
+    def test_dotnet_adapter_skills_and_generated_wrappers_have_no_angle_brackets(self):
+        dotnet_skills = (
+            "dotnet-gen-entity",
+            "dotnet-gen-controller",
+            "dotnet-gen-service",
+            "dotnet-gen-test",
+        )
+        skills_root = REPO_ROOT / "adapters" / "stacks" / "dotnet" / "skills"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root, "demo")
+
+            for skill_name in dotnet_skills:
+                source_text = (skills_root / skill_name / "SKILL.md").read_text(encoding="utf-8")
+                source_fm = validator.parse_frontmatter(source_text)
+                self.assertIsNotNone(source_fm)
+                self.assertEqual(source_fm.get("name"), skill_name)
+                desc = source_fm.get("description", "")
+                self.assertTrue(desc)
+                self.assertNotIn("<", desc)
+                self.assertNotIn(">", desc)
+
+                # Simulate canonical (full real body) + thin wrappers generated during simbiose/integrar
+                canonical_path = root / "processes" / f"{skill_name}.md"
+                canonical_path.write_text(source_text, encoding="utf-8")
+                wrapper_body = (
+                    f"---\nname: {skill_name}\ndescription: {json.dumps(desc, ensure_ascii=False)}\n---\n\n"
+                    f"Follow [`processes/{skill_name}.md`](../../../processes/{skill_name}.md).\n"
+                )
+                claude_wrapper = root / ".claude" / "skills" / skill_name / "SKILL.md"
+                agents_wrapper = root / ".agents" / "skills" / skill_name / "SKILL.md"
+                claude_wrapper.parent.mkdir(parents=True, exist_ok=True)
+                agents_wrapper.parent.mkdir(parents=True, exist_ok=True)
+                claude_wrapper.write_text(wrapper_body, encoding="utf-8")
+                agents_wrapper.write_text(wrapper_body, encoding="utf-8")
+
+                cursor_wrapper = root / ".cursor" / "rules" / f"{skill_name}.mdc"
+                cursor_wrapper.write_text(
+                    f"---\ndescription: {json.dumps(desc, ensure_ascii=False)}\n---\n\n"
+                    f"Follow `processes/{skill_name}.md`.\n",
+                    encoding="utf-8",
+                )
+                with (root / "AGENTS.md").open("a", encoding="utf-8") as f:
+                    f.write(f"| `{skill_name}` | [processes/{skill_name}.md](processes/{skill_name}.md) |\n")
+                with (root / ".github" / "copilot-instructions.md").open("a", encoding="utf-8") as f:
+                    f.write(f"| `{skill_name}` | [processes/{skill_name}.md](../processes/{skill_name}.md) |\n")
+
+                for generated_path in (canonical_path, claude_wrapper, agents_wrapper, cursor_wrapper):
+                    gen_fm = validator.parse_frontmatter(generated_path.read_text(encoding="utf-8"))
+                    self.assertIsNotNone(gen_fm, generated_path)
+                    gen_desc = gen_fm.get("description", "")
+                    self.assertEqual(gen_desc, desc, generated_path)
+                    self.assertNotIn("<", gen_desc, generated_path)
+                    self.assertNotIn(">", gen_desc, generated_path)
+
+            errors = validator.validate_repo(root)
+            self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_coupled_dotnet_adapter_skills_pass_validation_with_real_bodies(self):
+        all_dotnet_skills = (
+            "dotnet-gen-entity",
+            "dotnet-gen-controller",
+            "dotnet-gen-service",
+            "dotnet-gen-test",
+        )
+        scenarios = [
+            ("dotnet-all", ("stacks/dotnet",), all_dotnet_skills),
+            (
+                "dotnet-aws-otel-all",
+                ("stacks/dotnet", "cloud/aws", "observability/opentelemetry"),
+                all_dotnet_skills,
+            ),
+            (
+                "dotnet-subset",
+                ("stacks/dotnet",),
+                ("dotnet-gen-controller", "dotnet-gen-test"),
+            ),
+        ]
+
+        for label, adapters, selected_skills in scenarios:
+            with self.subTest(scenario=label):
+                with tempfile.TemporaryDirectory() as tmp:
+                    dst = Path(tmp)
+                    install_kit_into(dst, adapters)
+
+                    # Before coupling, installed layout must already validate cleanly
+                    pre_errors = validator.validate_repo(dst)
+                    self.assertEqual(pre_errors, [], "\n".join(pre_errors))
+
+                    # Couple selected adapter skills copying the full real SKILL.md bodies
+                    skills_root = dst / "adapters" / "stacks" / "dotnet" / "skills"
+                    for skill_name in selected_skills:
+                        source_text = (skills_root / skill_name / "SKILL.md").read_text(encoding="utf-8")
+                        source_fm = validator.parse_frontmatter(source_text)
+                        self.assertIsNotNone(source_fm, skill_name)
+                        desc = source_fm["description"]
+
+                        (dst / "processes" / f"{skill_name}.md").write_text(source_text, encoding="utf-8")
+                        wrapper_body = (
+                            f"---\nname: {skill_name}\ndescription: {json.dumps(desc, ensure_ascii=False)}\n---\n\n"
+                            f"Follow [`processes/{skill_name}.md`](../../../processes/{skill_name}.md).\n"
+                        )
+                        for base in (dst / ".claude" / "skills", dst / ".agents" / "skills"):
+                            wrapper_path = base / skill_name / "SKILL.md"
+                            wrapper_path.parent.mkdir(parents=True, exist_ok=True)
+                            wrapper_path.write_text(wrapper_body, encoding="utf-8")
+
+                        (dst / ".cursor" / "rules" / f"{skill_name}.mdc").write_text(
+                            f"---\ndescription: {json.dumps(desc, ensure_ascii=False)}\n---\n\n"
+                            f"Follow `processes/{skill_name}.md`.\n",
+                            encoding="utf-8",
+                        )
+                        with (dst / "AGENTS.md").open("a", encoding="utf-8") as f:
+                            f.write(
+                                f"| `{skill_name}` | [processes/{skill_name}.md](processes/{skill_name}.md) |\n"
+                            )
+                        with (dst / ".github" / "copilot-instructions.md").open("a", encoding="utf-8") as f:
+                            f.write(
+                                f"| `{skill_name}` | [processes/{skill_name}.md](../processes/{skill_name}.md) |\n"
+                            )
+
+                    post_errors = validator.validate_repo(dst)
+                    self.assertEqual(post_errors, [], "\n".join(post_errors))
+
+    def test_frontmatter_description_rejects_angle_brackets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root, "demo")
+
+            (root / "processes" / "demo.md").write_text(
+                "---\nname: demo\ndescription: \"Scaffolding <Verb><Action>Response\"\n---\n\n# Demo\n",
+                encoding="utf-8",
+            )
+            (root / ".claude" / "skills" / "demo" / "SKILL.md").write_text(
+                "---\nname: demo\ndescription: \"Use <Context> service\"\n---\n\n"
+                "Follow [`processes/demo.md`](../../../processes/demo.md).\n",
+                encoding="utf-8",
+            )
+            (root / ".agents" / "skills" / "demo" / "SKILL.md").write_text(
+                "---\nname: demo\ndescription: \"Output > 0\"\n---\n\n"
+                "Follow [`processes/demo.md`](../../../processes/demo.md).\n",
+                encoding="utf-8",
+            )
+            (root / ".cursor" / "rules" / "demo.mdc").write_text(
+                "---\ndescription: \"Rule for <Entity>\"\n---\n\nFollow `processes/demo.md`.\n",
+                encoding="utf-8",
+            )
+
+            adapter_dir = root / "adapters" / "stacks" / "dotnet"
+            skill_dir = adapter_dir / "skills" / "dotnet-gen-controller"
+            skill_dir.mkdir(parents=True)
+            (adapter_dir / "conventions.md").write_text("# Conv\n", encoding="utf-8")
+            (adapter_dir / "review-checks.md").write_text("# Checks\n", encoding="utf-8")
+            (skill_dir / "SKILL.md").write_text(
+                "---\nname: dotnet-gen-controller\n"
+                "description: \"Scaffolding (<Verb><Action>Response) and I<Context>Service\"\n---\n\n"
+                "# dotnet-gen-controller\n",
+                encoding="utf-8",
+            )
+            (adapter_dir / "adapter.json").write_text(
+                json.dumps(
+                    {
+                        "id": "dotnet",
+                        "name": ".NET",
+                        "category": "stack",
+                        "description": "Adapter test",
+                        "detect": {"files": ["*.csproj"]},
+                        "files": {
+                            "conventions": "conventions.md",
+                            "review_checks": "review-checks.md",
+                            "skills": ["skills/dotnet-gen-controller"],
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            errors = validator.validate_repo(root)
+            joined = "\n".join(errors)
+            for rel_path in (
+                "processes/demo.md",
+                ".claude/skills/demo/SKILL.md",
+                ".agents/skills/demo/SKILL.md",
+                ".cursor/rules/demo.mdc",
+                "adapters/stacks/dotnet/skills/dotnet-gen-controller/SKILL.md",
+            ):
+                self.assertIn(
+                    f"{rel_path}: frontmatter description must not contain '<' or '>'",
+                    joined,
+                )
+
+    def test_frontmatter_yaml_block_scalars_validate_scalar_content(self):
+        # Valid folded block scalar (`>-`) must NOT be rejected for the YAML indicator `>`
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root, "demo")
+            (root / ".agents" / "skills" / "demo" / "SKILL.md").write_text(
+                "---\n"
+                "name: demo\n"
+                "description: >-\n"
+                "  Gere um endpoint\n"
+                "  com um contrato.\n"
+                "---\n\n"
+                "Follow [`processes/demo.md`](../../../processes/demo.md).\n",
+                encoding="utf-8",
+            )
+            (root / "processes" / "demo.md").write_text(
+                "---\n"
+                "name: demo\n"
+                "description: > # comentário com <ignorado>\n"
+                "  Nota: gere um endpoint\n"
+                "  com um contrato.\n"
+                "---\n\n# Demo\n",
+                encoding="utf-8",
+            )
+            (root / ".cursor" / "rules" / "demo.mdc").write_text(
+                "---\n"
+                "description:\n"
+                "  Gere um endpoint\n"
+                "  com um contrato.\n"
+                "---\n\nFollow `processes/demo.md`.\n",
+                encoding="utf-8",
+            )
+
+            fm = validator.parse_frontmatter(
+                (root / ".agents" / "skills" / "demo" / "SKILL.md").read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                fm,
+                {"name": "demo", "description": "Gere um endpoint com um contrato."},
+            )
+            self.assertEqual(validator.validate_repo(root), [])
+
+        # Forbidden `<`/`>` inside indented block/multiline/escaped scalars MUST be rejected
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root, "demo")
+            (root / ".agents" / "skills" / "demo" / "SKILL.md").write_text(
+                "---\n"
+                "name: demo\n"
+                "description: |-\n"
+                "  Gere <Verb>\n"
+                "  com um contrato.\n"
+                "---\n\n"
+                "Follow [`processes/demo.md`](../../../processes/demo.md).\n",
+                encoding="utf-8",
+            )
+            (root / ".claude" / "skills" / "demo" / "SKILL.md").write_text(
+                "---\n"
+                "name: demo\n"
+                "description: \"Gere \\u003cVerb\\u003e no contrato.\"\n"
+                "---\n\n"
+                "Follow [`processes/demo.md`](../../../processes/demo.md).\n",
+                encoding="utf-8",
+            )
+            (root / "processes" / "demo.md").write_text(
+                "---\n"
+                "name: demo\n"
+                "description: Gere um endpoint\n"
+                "  com <Verb> no contrato.\n"
+                "---\n\n# Demo\n",
+                encoding="utf-8",
+            )
+            (root / ".cursor" / "rules" / "demo.mdc").write_text(
+                "---\n"
+                "description: 'Gere um endpoint\n"
+                "  com <Entity> no contrato.'\n"
+                "---\n\nFollow `processes/demo.md`.\n",
+                encoding="utf-8",
+            )
+
+            errors = validator.validate_repo(root)
+            joined = "\n".join(errors)
+            for rel_path in (
+                ".agents/skills/demo/SKILL.md",
+                ".claude/skills/demo/SKILL.md",
+                "processes/demo.md",
+                ".cursor/rules/demo.mdc",
+            ):
+                self.assertIn(
+                    f"{rel_path}: frontmatter description must not contain '<' or '>'",
+                    joined,
+                )
+
+    def test_parse_frontmatter_handles_yaml_scalars_and_rejects_malformed_or_empty(self):
+        # Nested structures on other keys do not overwrite top-level scalar fields
+        doc = (
+            "---\n"
+            "name: demo\n"
+            "tags:\n"
+            "  - dotnet\n"
+            "  - api\n"
+            "globs: [\"*.cs\", \"*.csproj\"]\n"
+            "metadata:\n"
+            "  description: <ignorado>\n"
+            "description: |2-\n"
+            "    Linha indentada\n"
+            "  Linha base\n"
+            "---\n\n# Body\n"
+        )
+        fm = validator.parse_frontmatter(doc)
+        self.assertEqual(
+            fm,
+            {"name": "demo", "description": "  Linha indentada\nLinha base"},
+        )
+
+        # Empty block scalar, invalid block header, and unclosed quotes are rejected
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root, "demo")
+            (root / ".agents" / "skills" / "demo" / "SKILL.md").write_text(
+                "---\nname: demo\ndescription: |-\n---\n\n"
+                "Follow [`processes/demo.md`](../../../processes/demo.md).\n",
+                encoding="utf-8",
+            )
+            (root / ".claude" / "skills" / "demo" / "SKILL.md").write_text(
+                "---\nname: demo\ndescription: >--\n  Texto\n---\n\n"
+                "Follow [`processes/demo.md`](../../../processes/demo.md).\n",
+                encoding="utf-8",
+            )
+            (root / "processes" / "demo.md").write_text(
+                "---\nname: demo\ndescription: \"Texto sem fechar\n---\n\n# Demo\n",
+                encoding="utf-8",
+            )
+
+            errors = validator.validate_repo(root)
+            joined = "\n".join(errors)
+            self.assertIn(
+                ".agents/skills/demo/SKILL.md: invalid or incomplete frontmatter",
+                joined,
+            )
+            self.assertIn(
+                ".claude/skills/demo/SKILL.md: invalid or incomplete frontmatter",
+                joined,
+            )
+            self.assertIn("processes/demo.md: invalid YAML frontmatter", joined)
+
+    def test_frontmatter_indented_block_mapping_accepts_uniform_and_rejects_inconsistent(self):
+        # Uniform leading spaces on root mapping (plain, folded block scalar, explicit indent,
+        # nested metadata and col-0 comments) must be accepted cleanly.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root, "simbiose")
+            (root / ".agents" / "skills" / "simbiose" / "SKILL.md").write_text(
+                "---\n"
+                "  name: simbiose\n"
+                "  description: Crie testes\n"
+                "---\n\n"
+                "Follow [`processes/simbiose.md`](../../../processes/simbiose.md).\n",
+                encoding="utf-8",
+            )
+            (root / ".claude" / "skills" / "simbiose" / "SKILL.md").write_text(
+                "---\n"
+                "# comentário na coluna zero\n"
+                "  name: simbiose\n"
+                "  metadata:\n"
+                "    description: <ignorado>\n"
+                "  tags:\n"
+                "  - dotnet\n"
+                "  description: >-\n"
+                "    Gere um endpoint\n"
+                "    com um contrato.\n"
+                "---\n\n"
+                "Follow [`processes/simbiose.md`](../../../processes/simbiose.md).\n",
+                encoding="utf-8",
+            )
+            (root / "processes" / "simbiose.md").write_text(
+                "---\n"
+                "  name: simbiose\n"
+                "  description: |2-\n"
+                "      Linha indentada\n"
+                "    Linha base\n"
+                "---\n\n# Simbiose\n",
+                encoding="utf-8",
+            )
+
+            self.assertEqual(
+                validator.parse_frontmatter(
+                    (root / ".agents" / "skills" / "simbiose" / "SKILL.md").read_text(encoding="utf-8")
+                ),
+                {"name": "simbiose", "description": "Crie testes"},
+            )
+            self.assertEqual(
+                validator.parse_frontmatter(
+                    (root / ".claude" / "skills" / "simbiose" / "SKILL.md").read_text(encoding="utf-8")
+                ),
+                {"name": "simbiose", "description": "Gere um endpoint com um contrato."},
+            )
+            self.assertEqual(
+                validator.parse_frontmatter(
+                    (root / "processes" / "simbiose.md").read_text(encoding="utf-8")
+                ),
+                {"name": "simbiose", "description": "  Linha indentada\nLinha base"},
+            )
+            self.assertEqual(validator.validate_repo(root), [])
+
+        # Angle brackets inside indented folded/literal descriptions must still be rejected.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root, "simbiose")
+            (root / ".agents" / "skills" / "simbiose" / "SKILL.md").write_text(
+                "---\n"
+                "  name: simbiose\n"
+                "  description: >-\n"
+                "    Gere <Verb>\n"
+                "    com um contrato.\n"
+                "---\n\n"
+                "Follow [`processes/simbiose.md`](../../../processes/simbiose.md).\n",
+                encoding="utf-8",
+            )
+            errors = validator.validate_repo(root)
+            self.assertIn(
+                ".agents/skills/simbiose/SKILL.md: frontmatter description must not contain '<' or '>'",
+                "\n".join(errors),
+            )
+
+        # Inconsistent indentation and tab indentation must be rejected.
+        for bad_doc in (
+            "---\n  name: simbiose\ndescription: Crie testes\n---\n",
+            "---\n  name: simbiose\n description: Crie testes\n---\n",
+            "---\n  name: simbiose\n   description: Crie testes\n---\n",
+            "---\n\tname: simbiose\n\tdescription: Crie testes\n---\n",
+            "---\n  \tname: simbiose\n  description: Crie testes\n---\n",
+        ):
+            with self.subTest(bad_doc=bad_doc):
+                self.assertIsNone(validator.parse_frontmatter(bad_doc))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root, "simbiose")
+            (root / ".agents" / "skills" / "simbiose" / "SKILL.md").write_text(
+                "---\n"
+                "  name: simbiose\n"
+                "description: Crie testes\n"
+                "---\n\n"
+                "Follow [`processes/simbiose.md`](../../../processes/simbiose.md).\n",
+                encoding="utf-8",
+            )
+            errors = validator.validate_repo(root)
+            self.assertIn(
+                ".agents/skills/simbiose/SKILL.md: invalid or incomplete frontmatter",
+                "\n".join(errors),
+            )
 
 
 if __name__ == "__main__":
