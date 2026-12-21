@@ -229,7 +229,7 @@ Symbiote-AI/
 
 ## Local validation
 
-To validate wrapper parity, internal links, shell scripts, adapters, `i18n/` H2 counts and reciprocal README links, the classification of every file in the install list (`scripts/install-manifest.json`), and unit tests:
+To validate wrapper parity, internal links, shell scripts, adapters (including `files.skills` link portability), `i18n/` H2 counts and reciprocal README links, the classification of every file in the install list (`scripts/install-manifest.json`), release version consistency (`--release-tag vX.Y.Z`), and unit tests:
 
 ```bash
 python3 -B scripts/validate-kit.py
