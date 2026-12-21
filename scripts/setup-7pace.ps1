@@ -25,6 +25,23 @@ $ErrorActionPreference = 'Stop'
 $secretFile = Join-Path $HOME '.7pace.ps1'
 $baseUrlDefault = 'https://<SEVENPACE_ORG>.timehub.7pace.com'
 
+function Assert-SafeSecretTarget {
+    param([string]$Path)
+    if (Test-Path -LiteralPath $Path) {
+        $item = Get-Item -LiteralPath $Path -Force
+        if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+            Write-Host "✗ $Path é um link simbólico ou junction — abortando para não gravar fora do arquivo esperado." -ForegroundColor Red
+            exit 1
+        }
+        if ($item.PSIsContainer) {
+            Write-Host "✗ $Path é um diretório — abortando." -ForegroundColor Red
+            exit 1
+        }
+    }
+}
+
+Assert-SafeSecretTarget -Path $secretFile
+
 # --- Localizar $PROFILE ---
 $profilePath = $PROFILE.CurrentUserCurrentHost
 $profileDir = Split-Path -Parent $profilePath
@@ -58,9 +75,17 @@ if ([string]::IsNullOrWhiteSpace($token)) {
     Write-Host '✗ Token vazio — abortando.' -ForegroundColor Red
     exit 1
 }
+if ($token -match '[\r\n]') {
+    Write-Host '✗ Token contém quebra de linha (CR ou LF) — abortando.' -ForegroundColor Red
+    exit 1
+}
 
 $baseUrl = Read-Host -Prompt "Base URL [$baseUrlDefault]"
 if ([string]::IsNullOrWhiteSpace($baseUrl)) { $baseUrl = $baseUrlDefault }
+if ($baseUrl -match '[\r\n]') {
+    Write-Host '✗ Base URL contém quebra de linha (CR ou LF) — abortando.' -ForegroundColor Red
+    exit 1
+}
 
 # --- Gravar $HOME\.7pace.ps1 ---
 # Escapar aspas simples para literal PowerShell
@@ -74,24 +99,33 @@ $secretContent = @"
 `$env:SEVENPACE_BASE_URL = '$baseUrlEscaped'
 "@
 
-Set-Content -Path $secretFile -Value $secretContent -Encoding UTF8 -NoNewline:$false
-
-# --- ACL restritiva (só o usuário atual lê/escreve) ---
+# --- Criar arquivo vazio (se novo) e restringir ACL ANTES de gravar o token ---
+Assert-SafeSecretTarget -Path $secretFile
+$existedBefore = Test-Path -LiteralPath $secretFile
 try {
-    $acl = Get-Acl $secretFile
+    if (-not $existedBefore) {
+        Set-Content -LiteralPath $secretFile -Value '' -Encoding UTF8 -NoNewline
+    }
+    $acl = New-Object System.Security.AccessControl.FileSecurity
     $acl.SetAccessRuleProtection($true, $false)  # remove herança
     $userId = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
     $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
         $userId,
         'FullControl',
         'Allow')
-    $acl.AddAccessRule($rule)
-    Set-Acl -Path $secretFile -AclObject $acl
-    Write-Host "✓ Token gravado em $secretFile (ACL restrita a $userId)" -ForegroundColor Green
+    $acl.SetAccessRule($rule)
+    Set-Acl -LiteralPath $secretFile -AclObject $acl
 } catch {
-    Write-Host "✓ Token gravado em $secretFile" -ForegroundColor Green
-    Write-Host "⚠ Não foi possível restringir ACL: $_" -ForegroundColor Yellow
+    if (-not $existedBefore -and (Test-Path -LiteralPath $secretFile)) {
+        Remove-Item -LiteralPath $secretFile -Force -ErrorAction SilentlyContinue
+    }
+    Write-Host "✗ Não foi possível restringir ACL de $secretFile — nada foi gravado: $_" -ForegroundColor Red
+    exit 1
 }
+
+Assert-SafeSecretTarget -Path $secretFile
+Set-Content -LiteralPath $secretFile -Value $secretContent -Encoding UTF8 -NoNewline:$false
+Write-Host "✓ Token gravado em $secretFile (ACL restrita a $userId)" -ForegroundColor Green
 
 # --- Adicionar dot-source ao $PROFILE (idempotente) ---
 $sourceLine = '. $HOME\.7pace.ps1'
@@ -109,6 +143,8 @@ if ($profileContent -and $profileContent -match '\.7pace\.ps1') {
 # --- Limpar token da memória ---
 $token = $null
 $tokenEscaped = $null
+$secretContent = $null
+$secureToken.Dispose()
 [System.GC]::Collect()
 
 Write-Host ''

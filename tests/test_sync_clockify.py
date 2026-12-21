@@ -560,3 +560,52 @@ class ClockifySyncTests(unittest.TestCase):
         self.assertEqual(result.curl_stdin, "X-Api-Key: token-do-shell\n")
         self.assertIn("/workspaces/workspace-do-dotenv/", result.curl_args)
         self.assertIn('"projectId": "projeto-do-dotenv"', result.curl_args)
+
+    def test_invalid_workspace_id_is_rejected_before_curl(self):
+        token = "token-sintetico-secreto"
+        for bad_ws in (
+            "../users",
+            "ws/other",
+            "ws?x=1",
+            "ws#frag",
+            "ws[1-2]",
+            "ws com espaco",
+            "ws\n",
+            "ws\r",
+            "ws;id",
+        ):
+            with self.subTest(workspace_id=bad_ws):
+                result = self.run_sync(
+                    201, '{"id":"synthetic-entry"}',
+                    env_overrides={
+                        "CLOCKIFY_API_TOKEN": token,
+                        "CLOCKIFY_WORKSPACE_ID": bad_ws,
+                    },
+                )
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIsNone(result.curl_args)
+                self.assertIn("CLOCKIFY_WORKSPACE_ID inválido", result.stderr)
+                self.assertNotIn(token, result.stdout + result.stderr)
+
+    def test_live_run_passes_https_tls_and_globoff_to_curl(self):
+        result = self.run_sync(201, '{"id":"synthetic-entry"}')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        curl_argv = result.curl_args.splitlines()
+        self.assertIn("--proto", curl_argv)
+        self.assertIn("=https", curl_argv)
+        self.assertIn("--tlsv1.2", curl_argv)
+        self.assertIn("-g", curl_argv)
+        self.assertIn("--", curl_argv)
+        self.assertEqual(
+            curl_argv[-1],
+            "https://api.clockify.me/api/v1/workspaces/synthetic/time-entries",
+        )
+
+    def test_missing_option_value_fails_cleanly(self):
+        result = subprocess.run(
+            ["/bin/bash", str(SCRIPT), "--start"],
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("informe um valor", result.stderr)
+        self.assertNotIn("unbound variable", result.stderr)

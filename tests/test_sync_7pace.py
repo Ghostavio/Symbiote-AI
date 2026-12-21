@@ -138,6 +138,90 @@ class SevenPaceSyncTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("entrada-sintetica", result.stdout)
         self.assertNotIn(token, curl_args)
-        self.assertIn("@-", curl_args.splitlines())
+        curl_argv = curl_args.splitlines()
+        self.assertIn("@-", curl_argv)
+        self.assertIn("--proto", curl_argv)
+        self.assertIn("=https", curl_argv)
+        self.assertIn("--tlsv1.2", curl_argv)
+        self.assertIn("-g", curl_argv)
+        self.assertIn("--", curl_argv)
         self.assertEqual(curl_stdin, f"Authorization: Bearer {token}\n")
         self.assertNotIn(token, result.stdout + result.stderr)
+
+    def test_live_run_rejects_invalid_or_insecure_base_url_before_curl(self):
+        token = "token-sintetico-secreto"
+        bad_urls = (
+            None,
+            "https://<SEVENPACE_ORG>.timehub.7pace.com",
+            "http://synthetic.invalid",
+            "https://user@evil.invalid",
+            "https://synthetic.invalid?x=1",
+            "https://synthetic.invalid#frag",
+            "https://synthetic.invalid/a/../b",
+            "https://synthetic.invalid[1-2]",
+            "https://synthetic.invalid\nX",
+            "https://.invalid",
+            "https://synthetic..invalid",
+        )
+        for url in bad_urls:
+            with self.subTest(url=url):
+                extra = {"SEVENPACE_API_TOKEN": token}
+                if url is not None:
+                    extra["SEVENPACE_BASE_URL"] = url
+                result = self.run_sync(extra_env=extra)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertNotIn("curl chamado", result.stderr)
+                self.assertIn("SEVENPACE_BASE_URL inválida", result.stderr)
+                self.assertNotIn(token, result.stdout + result.stderr)
+
+    def test_live_run_strips_trailing_slash_from_valid_base_url(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            script = shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
+            shutil.copyfile(INTERVAL_HELPER, scripts / INTERVAL_HELPER.name)
+            args_file = root / "curl-args.txt"
+            curl = scripts / "curl"
+            curl.write_text(
+                '#!/bin/sh\n'
+                'printf "%s\\n" "$@" > "$MOCK_ARGS"\n'
+                'cat >/dev/null\n'
+                'printf "%s\\n%s\\n" \'{"data":{"id":"entrada-sintetica"}}\' 201\n'
+            )
+            curl.chmod(0o755)
+            env = {
+                name: value for name, value in os.environ.items()
+                if not name.startswith("SEVENPACE_")
+            }
+            env.update({
+                "PATH": f"{scripts}{os.pathsep}{env['PATH']}",
+                "SEVENPACE_API_TOKEN": "token-sintetico",
+                "SEVENPACE_BASE_URL": "https://synthetic.invalid:8443/sub/",
+                "MOCK_ARGS": str(args_file),
+            })
+            result = subprocess.run(
+                [
+                    "/bin/bash", script,
+                    "--description", "Exemplo",
+                    "--start", "2026-01-14T14:00:00Z",
+                    "--end", "2026-01-14T15:00:00Z",
+                    "--work-item-id", "42",
+                ],
+                env=env, stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                args_file.read_text().splitlines()[-1],
+                "https://synthetic.invalid:8443/sub/api/rest/workLogs?api-version=3.2",
+            )
+
+    def test_missing_option_value_fails_cleanly(self):
+        result = subprocess.run(
+            ["/bin/bash", str(SCRIPT), "--description"],
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("informe um valor", result.stderr)
+        self.assertNotIn("unbound variable", result.stderr)
