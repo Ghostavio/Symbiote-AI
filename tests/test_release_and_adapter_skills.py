@@ -7,6 +7,8 @@ import io
 import json
 import sys
 import tempfile
+import time
+import unicodedata
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -254,6 +256,128 @@ class AdapterSkillPortabilityTests(unittest.TestCase):
             self.assertEqual(len(errors), 1, errors)
             self.assertIn("local link '../../conventions.md'", errors[0])
 
+    def test_inline_unclosed_html_comment_does_not_swallow_links_wrappers_or_headings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root)
+
+            wrapper = root / ".claude" / "skills" / "demo" / "SKILL.md"
+            wrapper.write_text(
+                '---\nname: demo\ndescription: "Demo process"\n---\n\n'
+                "Use `<!--` para abrir um comentário.\n\n"
+                "Siga [processes/demo.md](../../../processes/demo.md).\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(validator.validate_wrappers(root), [])
+
+            doc = root / "docs" / "guide.md"
+            doc.parent.mkdir(parents=True, exist_ok=True)
+            for snippet in (
+                "Use `<!--` aqui e veja [quebrado](nao-existe.md).\n",
+                "Use `<!--` numa linha\ne `-->` na outra com [quebrado](nao-existe.md) no meio.\n",
+                "Texto literal <!-- sem fechar e [quebrado](nao-existe.md).\n",
+            ):
+                with self.subTest(snippet=snippet):
+                    doc.write_text(f"# Guia\n\n{snippet}", encoding="utf-8")
+                    errors = "\n".join(validator.validate_links(root))
+                    self.assertIn("broken local link 'nao-existe.md'", errors)
+
+            readme_sample = "# Repo\n\nUse `<!--` antes dos títulos.\n\n## Um\n\n## Dois\n"
+            self.assertEqual(validator._count_h2_headings(readme_sample), 2)
+
+    def test_code_block_stripping_handles_list_continuation_interrupted_fence_and_inner_fence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root)
+
+            # 4-space paragraph inside a list item after 2- or 3-space continuation is NOT code.
+            for cont_spaces in ("  ", "   "):
+                with self.subTest(cont_spaces=len(cont_spaces)):
+                    create_adapter_with_skills(
+                        root,
+                        {
+                            "sample-a": (
+                                '---\nname: sample-a\ndescription: "Skill A"\n---\n\n'
+                                "- item principal\n"
+                                f"{cont_spaces}continuação do item\n\n"
+                                "    parágrafo interno com [quebrado](../../conventions.md)\n"
+                            ),
+                        },
+                    )
+                    errors = validator.validate_adapters(root)
+                    self.assertEqual(len(errors), 1, errors)
+                    self.assertIn("local link '../../conventions.md'", errors[0])
+
+            # Fence opened inside a list item ends when the next list item starts.
+            create_adapter_with_skills(
+                root,
+                {
+                    "sample-a": (
+                        '---\nname: sample-a\ndescription: "Skill A"\n---\n\n'
+                        "- ```md\n"
+                        "  [exemplo](../sample-b/SKILL.md)\n"
+                        "- [real](../../conventions.md)\n"
+                    ),
+                    "sample-b": '---\nname: sample-b\ndescription: "Skill B"\n---\n\n# Skill B\n',
+                },
+            )
+            errors = validator.validate_adapters(root)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("local link '../../conventions.md'", errors[0])
+
+            # Inner 4-space indented fence of same length must NOT close outer fence at col 0.
+            create_adapter_with_skills(
+                root,
+                {
+                    "sample-a": (
+                        '---\nname: sample-a\ndescription: "Skill A"\n---\n\n'
+                        "```md\n"
+                        "    ```\n"
+                        "    [exemplo](../sample-b/SKILL.md)\n"
+                        "```\n"
+                    ),
+                    "sample-b": '---\nname: sample-b\ndescription: "Skill B"\n---\n\n# Skill B\n',
+                },
+            )
+            self.assertEqual(validator.validate_adapters(root), [])
+
+    def test_link_and_html_extractors_stay_linear_on_adversarial_inputs(self):
+        payload = "](" * 5000 + "\n" + "<a" * 5000
+        start = time.monotonic()
+        links = validator.extract_adapter_skill_local_links(payload)
+        elapsed = time.monotonic() - start
+        self.assertEqual(links, [])
+        self.assertLess(elapsed, 1.0)
+
+    def test_allows_prose_colon_lines_external_schemes_protocol_relative_and_data_src(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root)
+            create_adapter_with_skills(
+                root,
+                {
+                    "sample-a": (
+                        '---\nname: sample-a\ndescription: "Skill A"\n---\n\n'
+                        "# Skill A\n\n"
+                        "[Importante]: rode os testes antes.\n\n"
+                        "Veja [FTP](ftp://files.example.com/a), [IDE](vscode://file/tmp/a) e "
+                        "[CDN](//cdn.example.com/script.js).\n\n"
+                        '<img src="data:image/png;base64,AAAA" data-src="foo.png" alt="ok" />\n'
+                    ),
+                },
+            )
+            self.assertEqual(validator.validate_adapters(root), [])
+
+            # file:// and real src attributes must still be rejected.
+            skill_a = root / "adapters" / "stacks" / "sample" / "skills" / "sample-a" / "SKILL.md"
+            skill_a.write_text(
+                '---\nname: sample-a\ndescription: "Skill A"\n---\n\n'
+                '[local](file:///etc/passwd) <img src="foo.png" />\n',
+                encoding="utf-8",
+            )
+            errors = validator.validate_adapters(root)
+            self.assertEqual(len(errors), 2, errors)
+
 
 class ReleaseVersionValidationTests(unittest.TestCase):
     def test_real_repository_passes_release_version_validation(self):
@@ -299,6 +423,23 @@ class ReleaseVersionValidationTests(unittest.TestCase):
             create_release_files(root, version="0.1.0", prev_version=None)
             self.assertEqual(validator.validate_release_version(root), [])
             self.assertEqual(validator.validate_release_version(root, release_tag="v0.1.0"), [])
+
+            # First release must reject self-comparison (v0.1.0...v0.1.0).
+            changelog_path = root / "CHANGELOG.md"
+            changelog_path.write_text(
+                changelog_path.read_text(encoding="utf-8").replace(
+                    "releases/tag/v0.1.0", "compare/v0.1.0...v0.1.0"
+                ),
+                encoding="utf-8",
+            )
+            errors = "\n".join(validator.validate_release_version(root))
+            self.assertIn("CHANGELOG.md: reference link '[0.1.0]' points to", errors)
+
+            # Decomposed Unicode (NFD) in '## [Não lançado]' and its link definition must pass.
+            create_release_files(root, version="0.1.0", prev_version=None)
+            nfd_changelog = unicodedata.normalize("NFD", changelog_path.read_text(encoding="utf-8"))
+            changelog_path.write_text(nfd_changelog, encoding="utf-8")
+            self.assertEqual(validator.validate_release_version(root), [])
 
     def test_rejects_invalid_release_tag_format_including_trailing_newline(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -390,21 +531,36 @@ class ReleaseVersionValidationTests(unittest.TestCase):
             root = Path(tmp)
             create_release_files(root, version="0.6.0")
 
-            # Second assignment with single quotes must fail.
-            (root / "install.sh").write_text(
-                "#!/bin/sh\nDEFAULT_VERSION=\"v0.6.0\"\nDEFAULT_VERSION='v9.9.10'\n",
-                encoding="utf-8",
-            )
-            errors = "\n".join(validator.validate_release_version(root))
-            self.assertIn("install.sh: multiple DEFAULT_VERSION assignments found", errors)
+            # Second assignment with single quotes, readonly, or compound command must fail.
+            for second_line in (
+                "DEFAULT_VERSION='v9.9.10'",
+                "readonly DEFAULT_VERSION=v9.9.10",
+                "true; DEFAULT_VERSION=v9.9.10",
+            ):
+                with self.subTest(second_line=second_line):
+                    (root / "install.sh").write_text(
+                        f'#!/bin/sh\nDEFAULT_VERSION="v0.6.0"\n{second_line}\n',
+                        encoding="utf-8",
+                    )
+                    errors = "\n".join(validator.validate_release_version(root))
+                    self.assertIn("install.sh: multiple DEFAULT_VERSION assignments found", errors)
 
-            # Single-quoted-only assignment must fail.
+            # Single-quoted or trailing-comment assignment must fail with standalone-assignment error.
+            for non_canonical in ("DEFAULT_VERSION='v0.6.0'", 'DEFAULT_VERSION="v0.6.0" # comentário'):
+                with self.subTest(non_canonical=non_canonical):
+                    (root / "install.sh").write_text(f"#!/bin/sh\n{non_canonical}\n", encoding="utf-8")
+                    errors = "\n".join(validator.validate_release_version(root))
+                    self.assertIn(
+                        "install.sh: DEFAULT_VERSION must be a standalone double-quoted assignment",
+                        errors,
+                    )
+
+            # Commented-out DEFAULT_VERSION= line must not count as a duplicate assignment.
             (root / "install.sh").write_text(
-                "#!/bin/sh\nDEFAULT_VERSION='v0.6.0'\n",
+                '#!/bin/sh\n# DEFAULT_VERSION="v9.9.10"\nDEFAULT_VERSION="v0.6.0"\n',
                 encoding="utf-8",
             )
-            errors = "\n".join(validator.validate_release_version(root))
-            self.assertIn("install.sh: DEFAULT_VERSION must be double-quoted", errors)
+            self.assertEqual(validator.validate_release_version(root), [])
 
     def test_detects_broken_or_missing_readme_install_commands(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -455,33 +611,75 @@ class ReleaseVersionValidationTests(unittest.TestCase):
             errors = "\n".join(validator.validate_release_version(root))
             self.assertIn("README.md: missing valid one-line install.sh command pointing to 'v0.6.0'", errors)
 
+            # End-of-token anchor after '| sh' must reject '| shell'.
+            create_release_files(root, version="0.6.0")
+            (root / "README.md").write_text(
+                "# Symbiote-AI\n\n```bash\n"
+                "curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/v0.6.0/install.sh | shell\n"
+                "```\n",
+                encoding="utf-8",
+            )
+            errors = "\n".join(validator.validate_release_version(root))
+            self.assertIn("README.md: missing valid one-line install.sh command pointing to 'v0.6.0'", errors)
+
+            # Valid command alongside a second http:// or foreign-host curl | sh line must fail.
+            for bad_extra in (
+                "curl -fsSL http://raw.githubusercontent.com/Ghostavio/Symbiote-AI/v0.6.0/install.sh | sh",
+                "curl -fsSL https://evil.example/v0.6.0/install.sh | sh",
+            ):
+                with self.subTest(bad_extra=bad_extra):
+                    create_release_files(root, version="0.6.0")
+                    (root / "README.md").write_text(
+                        "# Symbiote-AI\n\n```bash\n"
+                        "curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/v0.6.0/install.sh | sh\n"
+                        f"{bad_extra}\n"
+                        "```\n",
+                        encoding="utf-8",
+                    )
+                    errors = "\n".join(validator.validate_release_version(root))
+                    self.assertIn("README.md: invalid 'curl ... | sh' install command", errors)
+
+            # Valid command hidden in HTML comment must not mask a broken visible install command.
+            create_release_files(root, version="0.6.0")
+            (root / "README.md").write_text(
+                "# Symbiote-AI\n\n"
+                "<!-- curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/v0.6.0/install.sh | sh -->\n\n"
+                "```bash\n"
+                "curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/v0.6.0/install.sh.bak | sh\n"
+                "```\n",
+                encoding="utf-8",
+            )
+            errors = "\n".join(validator.validate_release_version(root))
+            self.assertIn("README.md: missing valid one-line install.sh command pointing to 'v0.6.0'", errors)
+            self.assertIn("README.md: invalid 'curl ... | sh' install command", errors)
+
     def test_detects_marketplace_source_repo_and_multiple_plugins_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             create_release_files(root, version="0.6.0")
             marketplace_path = root / ".claude-plugin" / "marketplace.json"
 
-            # Wrong repo/source.
-            marketplace_path.write_text(
-                json.dumps(
-                    {
-                        "name": "symbiote-ai",
-                        "owner": {"name": "Symbiote-AI"},
-                        "plugins": [
+            # Wrong repo or wrong source type.
+            for bad_source in (
+                {"source": "github", "repo": "other/repo", "ref": "v0.6.0"},
+                {"source": "git", "repo": "Ghostavio/Symbiote-AI", "ref": "v0.6.0"},
+            ):
+                with self.subTest(bad_source=bad_source):
+                    marketplace_path.write_text(
+                        json.dumps(
                             {
                                 "name": "symbiote-ai",
-                                "source": {"source": "github", "repo": "other/repo", "ref": "v0.6.0"},
+                                "owner": {"name": "Symbiote-AI"},
+                                "plugins": [{"name": "symbiote-ai", "source": bad_source}],
                             }
-                        ],
-                    }
-                ),
-                encoding="utf-8",
-            )
-            errors = "\n".join(validator.validate_release_version(root))
-            self.assertIn(
-                ".claude-plugin/marketplace.json: plugins[0].source must target github 'Ghostavio/Symbiote-AI'",
-                errors,
-            )
+                        ),
+                        encoding="utf-8",
+                    )
+                    errors = "\n".join(validator.validate_release_version(root))
+                    self.assertIn(
+                        ".claude-plugin/marketplace.json: plugins[0].source must target github 'Ghostavio/Symbiote-AI'",
+                        errors,
+                    )
 
             # Two plugins in marketplace.
             marketplace_path.write_text(
@@ -530,6 +728,15 @@ class ReleaseVersionValidationTests(unittest.TestCase):
 
                 errors = "\n".join(validator.validate_release_version(root))
                 self.assertIn(f"{rel_path}: symlinks are not allowed", errors)
+
+    def test_reports_unreadable_non_utf8_release_files_without_traceback(self):
+        for rel_path in ("CHANGELOG.md", ".claude-plugin/plugin.json"):
+            with self.subTest(rel_path=rel_path), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                create_release_files(root, version="0.6.0")
+                (root / rel_path).write_bytes(b"\xff\xfeinvalid-utf8")
+                errors = "\n".join(validator.validate_release_version(root))
+                self.assertIn(f"{rel_path}: unreadable UTF-8 text", errors)
 
     def test_cli_release_tag_flag_returns_zero_on_match_and_one_on_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
