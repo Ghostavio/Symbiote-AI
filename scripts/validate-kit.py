@@ -26,7 +26,7 @@ Checks:
    The manifest format, the matching rules and the file listing come from
    scripts/install-kit.py, so the validator and the installer read the same list.
 7. Optional release version consistency (automatically checked on kit repos with
-   install.sh or .claude-plugin/, or explicitly against --release-tag vX.Y.Z):
+   scripts/install-manifest.json, or explicitly against --release-tag vX.Y.Z):
    CHANGELOG.md, install.sh, .claude-plugin/plugin.json,
    .claude-plugin/marketplace.json, README.md, and README.en.md all agree on the
    same released version tag.
@@ -1011,7 +1011,7 @@ CHANGELOG_RELEASE_RE = re.compile(
     re.MULTILINE,
 )
 CHANGELOG_UNRELEASED_RE = re.compile(
-    r"^\[Não lançado\]:\s+https://github\.com/Ghostavio/Symbiote-AI/compare/([^\s]+)\.\.\.HEAD$",
+    r"^\[Não lançado\]:\s+https://github\.com/Ghostavio/Symbiote-AI/compare/([^\s]+)\.\.\.HEAD\s*$",
     re.MULTILINE,
 )
 INSTALL_SH_DEFAULT_VERSION_RE = re.compile(r'^DEFAULT_VERSION="([^"\r\n]+)"$', re.MULTILINE)
@@ -1046,16 +1046,13 @@ def validate_release_version(root: Path, release_tag: str | None = None) -> list
     if release_tag is not None and not RELEASE_TAG_RE.match(release_tag):
         return [f"--release-tag: invalid version tag '{release_tag}' (expected vX.Y.Z)"]
 
-    release_markers = (
-        root / "install.sh",
-        root / ".claude-plugin" / "plugin.json",
-        root / ".claude-plugin" / "marketplace.json",
-    )
-    if release_tag is None and not any(p.exists() or p.is_symlink() for p in release_markers):
+    kit_marker = root / INSTALL_MANIFEST_REL
+    if release_tag is None and not kit_marker.exists() and not kit_marker.is_symlink():
         return []
 
     changelog_path = root / "CHANGELOG.md"
     changelog_text: str | None = None
+    releases: list[str] = []
     latest_version: str | None = None
     if changelog_path.is_symlink():
         errors.append("CHANGELOG.md: symlinks are not allowed")
@@ -1093,16 +1090,29 @@ def validate_release_version(root: Path, release_tag: str | None = None) -> list
                 errors.append(
                     f"CHANGELOG.md: [Não lançado] link compares from '{ref}', expected '{expected_tag}'"
                 )
-        version_ref_re = re.compile(
-            rf"^\[{re.escape(expected_version)}\]:\s+https://github\.com/{re.escape(OFFICIAL_REPO_SLUG)}/"
-            rf"(?:compare/v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.\.\.|releases/tag/)"
-            rf"{re.escape(expected_tag)}\s*$",
-            re.MULTILINE,
-        )
-        if not version_ref_re.search(changelog_text):
-            errors.append(
+        if latest_version == expected_version and len(releases) >= 2:
+            prev_tag = f"v{releases[1]}"
+            version_ref_re = re.compile(
+                rf"^\[{re.escape(expected_version)}\]:\s+https://github\.com/{re.escape(OFFICIAL_REPO_SLUG)}/"
+                rf"compare/{re.escape(prev_tag)}\.\.\.{re.escape(expected_tag)}\s*$",
+                re.MULTILINE,
+            )
+            missing_msg = (
+                f"CHANGELOG.md: missing reference link '[{expected_version}]' comparing "
+                f"'{prev_tag}...{expected_tag}'"
+            )
+        else:
+            version_ref_re = re.compile(
+                rf"^\[{re.escape(expected_version)}\]:\s+https://github\.com/{re.escape(OFFICIAL_REPO_SLUG)}/"
+                rf"(?:compare/v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.\.\.|releases/tag/)"
+                rf"{re.escape(expected_tag)}\s*$",
+                re.MULTILINE,
+            )
+            missing_msg = (
                 f"CHANGELOG.md: missing reference link '[{expected_version}]' pointing to '{expected_tag}'"
             )
+        if not version_ref_re.search(changelog_text):
+            errors.append(missing_msg)
 
     install_sh_path = root / "install.sh"
     if install_sh_path.is_symlink():

@@ -92,15 +92,27 @@ def create_adapter_with_skills(root: Path, skills: dict[str, str]) -> Path:
     return adapter_dir
 
 
-def create_release_files(root: Path, version: str = "0.6.0", prev_version: str = "0.5.0") -> None:
+def create_release_files(
+    root: Path,
+    version: str = "0.6.0",
+    prev_version: str = "0.5.0",
+    *,
+    with_kit_marker: bool = True,
+) -> None:
     tag = f"v{version}"
     prev_tag = f"v{prev_version}"
+    if with_kit_marker:
+        (root / "scripts").mkdir(parents=True, exist_ok=True)
+        (root / "scripts" / "install-manifest.json").write_text('{"version": 1}\n', encoding="utf-8")
     (root / "CHANGELOG.md").write_text(
         "# Changelog\n\n"
         "## [Não lançado]\n\n"
         f"## [{version}] — 2026-12-20\n\n"
         "### Adicionado\n"
         "- Algo novo.\n\n"
+        f"## [{prev_version}] — 2026-12-01\n\n"
+        "### Adicionado\n"
+        "- Versão anterior.\n\n"
         f"[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/{tag}...HEAD\n"
         f"[{version}]: https://github.com/Ghostavio/Symbiote-AI/compare/{prev_tag}...{tag}\n",
         encoding="utf-8",
@@ -276,11 +288,38 @@ class ReleaseVersionValidationTests(unittest.TestCase):
             self.assertIn("CHANGELOG.md: missing '[Não lançado]' comparison link", joined)
             self.assertIn(".claude-plugin/plugin.json: symlinks are not allowed", joined)
 
+    def test_target_project_with_own_install_sh_skips_automatic_release_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_minimal_valid_repo(root)
+            (root / "install.sh").write_text("#!/bin/sh\necho custom project installer\n", encoding="utf-8")
+            (root / ".claude-plugin").mkdir()
+            (root / ".claude-plugin" / "plugin.json").write_text('{"name": "other", "version": "1.0.0"}', encoding="utf-8")
+            self.assertEqual(validator.validate_release_version(root), [])
+            self.assertEqual(validator.validate_repo(root), [])
+
+    def test_accepts_crlf_changelog_and_rejects_wrong_previous_compare_tag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            create_release_files(root, version="0.6.0", prev_version="0.5.0")
+            changelog_path = root / "CHANGELOG.md"
+            crlf_text = changelog_path.read_text(encoding="utf-8").replace("\n", "\r\n")
+            changelog_path.write_bytes(crlf_text.encode("utf-8"))
+            self.assertEqual(validator.validate_release_version(root), [])
+
+            wrong_prev = crlf_text.replace("compare/v0.5.0...v0.6.0", "compare/v0.4.0...v0.6.0")
+            changelog_path.write_bytes(wrong_prev.encode("utf-8"))
+            errors = validator.validate_release_version(root)
+            self.assertIn(
+                "CHANGELOG.md: missing reference link '[0.6.0]' comparing 'v0.5.0...v0.6.0'",
+                "\n".join(errors),
+            )
+
     def test_cli_release_tag_flag_returns_zero_on_match_and_one_on_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             create_minimal_valid_repo(root)
-            create_release_files(root, version="0.6.0")
+            create_release_files(root, version="0.6.0", with_kit_marker=False)
 
             out_ok, err_ok = io.StringIO(), io.StringIO()
             with redirect_stdout(out_ok), redirect_stderr(err_ok):
