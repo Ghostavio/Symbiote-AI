@@ -35,7 +35,7 @@ Detecte/escolha **uma** das opções abaixo (a skill tenta a local primeiro, dep
    ```json
    { "mcpServers": { "figma-dev-mode": { "url": "http://127.0.0.1:3845/mcp" } } }
    ```
-   Ferramentas típicas: `get_code`, `get_variable_defs` (tokens/variáveis), `get_image`/`get_screenshot`, `get_metadata`, `get_code_connect_map`. Operam sobre a **seleção atual** no Figma ou sobre um `nodeId`.
+   Ferramentas típicas: `get_design_context`, `get_variable_defs` (tokens/variáveis), `get_screenshot`, `get_metadata`, `get_code_connect_map`. Operam sobre a **seleção atual** no Figma ou sobre um `nodeId`.
 
 ### Opção B — Online (MCP hospedado da Figma) — recomendado se não usa o desktop
 
@@ -78,11 +78,11 @@ Confirme o escopo: uma tela, um fluxo (várias telas) ou um sistema inteiro? Par
 
 Para cada tela/frame no escopo, colete via MCP:
 
-1. **Imagem de referência** (`get_image`/`get_screenshot` ou `download_figma_images`) — para validação visual e para o usuário confirmar que está olhando o frame certo.
+1. **Imagem de referência** (`get_screenshot` ou `download_figma_images`) — para validação visual e para o usuário confirmar que está olhando o frame certo.
 2. **Estrutura e metadados** (`get_metadata` / `get_figma_data`) — hierarquia de nós, nomes de camadas, componentes e instâncias, variantes (estados: default/hover/disabled/loading/error/empty), auto-layout.
 3. **Conteúdo de texto** — todos os textos visíveis (labels, placeholders, mensagens, títulos, CTAs) — fonte de verdade para microcopy e i18n.
 4. **Tokens/variáveis** (`get_variable_defs`) — cores, tipografia, spacing, raios — para casar com o design system do projeto.
-5. **Código de referência** (`get_code`, se disponível) — representação da seleção; use como pista de estrutura, NÃO como implementação final.
+5. **Código de referência** (`get_design_context`, se disponível) — representação da seleção; use como pista de estrutura, NÃO como implementação final.
 6. **Interações/prototyping** — links de navegação entre frames, gestos, transições (quando expostos).
 7. **Anotações de Dev Mode / dev resources** — anotações, measurements e links que designers deixaram para devs.
 
@@ -117,6 +117,6 @@ Apresente o documento ao usuário para revisão. Após aprovação, invoque **`s
 ## Boas práticas
 
 - **Valide visualmente:** sempre traga o screenshot do frame e confirme com o usuário antes de extrair requisitos — evita levantar requisito da tela errada.
-- **Não trate `get_code` como implementação** — é pista de estrutura; a implementação segue os padrões do projeto (ver `templates/project-reference.template.md`).
+- **Não trate `get_design_context` como implementação** — é pista de estrutura; a implementação segue os padrões do projeto (ver `templates/project-reference.template.md`).
 - **Tokens → design system:** mapeie variáveis do Figma para os tokens/tema do projeto em vez de hardcodar valores.
 - **Segredos:** `FIGMA_API_KEY`/OAuth nunca entram em arquivo versionado — use variáveis de ambiente.

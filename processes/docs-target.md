@@ -32,7 +32,7 @@ NOTION_PARENT_PAGE_ID=<PAGE>
 
 ## Como publicar em cada plataforma
 
-- **Confluence** — via o **MCP oficial da Atlassian** (mesmo da skill `setup-jira`, opção A): criar/atualizar página (`createConfluencePage`/`updateConfluencePage`) no espaço `CONFLUENCE_SPACE_KEY`. Ótimo se você já usa Jira.
+- **Confluence** — via o **MCP oficial da Atlassian** (mesmo da skill `setup-jira`, opção A): criar/atualizar página (`createConfluenceContent`/`updateConfluenceContent`) no espaço `CONFLUENCE_SPACE_KEY`. Ótimo se você já usa Jira.
 - **Outline** — API REST (sem MCP). Auth `Authorization: Bearer $OUTLINE_API_KEY`; todos os endpoints são `POST` com body JSON. Principais:
   - Criar: `POST $OUTLINE_BASE_URL/documents.create` `{"collectionId","title","text"}` (text em markdown)
   - Atualizar: `POST .../documents.update` `{"id","text"}` · Buscar: `POST .../documents.search` `{"query"}`
