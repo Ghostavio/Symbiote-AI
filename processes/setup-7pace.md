@@ -179,17 +179,26 @@ Apresentar ao usuário:
 >
 > Depois do script, recarregue: `source ~/.zshrc` (ou abra novo terminal).
 
-**Windows (PowerShell 5.1+ ou 7.x)** (`scripts/setup-7pace.ps1`):
+**Windows (PowerShell 7 ou mais novo)** (`scripts/setup-7pace.ps1`):
 
-> Rode no PowerShell (no diretório do repo):
+> Rode com o `pwsh`, no diretório do repo:
 >
 > ```powershell
-> .\scripts\setup-7pace.ps1
+> pwsh -File .\scripts\setup-7pace.ps1
 > ```
+>
+> O script exige o PowerShell 7 ou mais novo. No Windows PowerShell 5.1, ele recusa
+> logo no começo e não grava nada. Para instalar o PowerShell 7, veja a
+> [página da Microsoft](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows).
 >
 > Equivalente do `.sh`: pede o token via `Read-Host -AsSecureString` (input oculto),
 > grava em `$HOME\.7pace.ps1` com ACL restrita ao seu usuário, e adiciona
-> `. $HOME\.7pace.ps1` no `$PROFILE`. Recarregue com `. $PROFILE` ou novo terminal.
+> `. $HOME\.7pace.ps1` no `$PROFILE` do PowerShell 7. Para usar o token, abra um
+> novo `pwsh`. Se a janela em que você rodou o script já é do `pwsh`, rode
+> `. $PROFILE` nela.
+>
+> O token é carregado pelo perfil do PowerShell 7. Numa janela do Windows PowerShell
+> 5.1, as variáveis `SEVENPACE_*` não aparecem: trabalhe no `pwsh`.
 >
 > Se você usa WSL ao invés do PowerShell nativo, rode o `.sh` dentro do WSL.
 
