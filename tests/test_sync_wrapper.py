@@ -96,7 +96,7 @@ esac
             return result, payloads
 
     def test_retry_only_clockify_reuses_the_original_payload(self):
-        failed, original = self.run_wrapper(clockify_status="500")
+        failed, original = self.run_wrapper(clockify_status="500", personalized=True)
         self.assertNotEqual(failed.returncode, 0)
         self.assertEqual(len(original), 2)
         self.assertEqual(original[0]["workItemId"], 42)
@@ -105,6 +105,12 @@ esac
         retried, payloads = self.run_wrapper("--provider", "clockify")
         self.assertEqual(retried.returncode, 0, retried.stderr)
         self.assertEqual(payloads, [original[1]])
+
+    def test_unconfigured_7pace_activity_stops_both_before_any_request(self):
+        result, payloads = self.run_wrapper("--activity-type", "Reunião")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("ID de atividade", result.stderr)
+        self.assertEqual(payloads, [])
 
     def test_both_providers_run_after_markers_are_replaced(self):
         # Regressão: com os marcadores trocados nos scripts, o 7pace aceita a
@@ -117,7 +123,7 @@ esac
         self.assertEqual(payloads[1]["description"], "42: Sessão original")
 
     def test_7pace_selection_skips_clockify(self):
-        result, payloads = self.run_wrapper("--provider", "7pace")
+        result, payloads = self.run_wrapper("--provider", "7pace", personalized=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(payloads), 1)
         self.assertEqual(payloads[0]["workItemId"], 42)
