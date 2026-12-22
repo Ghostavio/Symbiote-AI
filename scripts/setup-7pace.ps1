@@ -153,9 +153,23 @@ try {
         [System.IO.File]::Delete($secretFile)
         [System.IO.File]::Move($tempFile, $secretFile)
     }
+} catch {
+    # Falha na gravacao ou na troca de nome: diz em que estado o destino ficou e o motivo.
+    $reason = $_.Exception.GetBaseException().Message
+    if (Test-Path -LiteralPath $secretFile -PathType Leaf) {
+        $state = 'O arquivo anterior continua no lugar.'
+    } else {
+        $state = 'O destino ficou sem arquivo: rode o setup de novo.'
+    }
+    Write-Host "Falha ao gravar ${secretFile}. $state Motivo: $reason" -ForegroundColor Red
+    exit 1
 } finally {
     if (Test-Path -LiteralPath $tempFile) {
         Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
+        # Se o arquivo novo nao saiu, avisa onde ele ficou.
+        if (Test-Path -LiteralPath $tempFile) {
+            Write-Host "O arquivo ${tempFile} ficou na pasta e pode ter o token: apague-o." -ForegroundColor Red
+        }
     }
 }
 Write-Host "✓ Token gravado em $secretFile (ACL restrita a $userId)" -ForegroundColor Green

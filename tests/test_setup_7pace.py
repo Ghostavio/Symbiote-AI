@@ -29,6 +29,8 @@ PS_SINGLE_QUOTES = tuple(chr(code) for code in (0x27, 0x2018, 0x2019, 0x201A, 0x
 PS_ESCAPE = "[System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent"
 # Faixa que o setup-7pace.ps1 recusa no token e na base URL.
 PS_OUTSIDE_PRINTABLE_ASCII = r"[^\x20-\x7E]"
+# Aviso do setup-7pace.ps1 quando o arquivo novo não pôde ser apagado.
+PS_LEFTOVER_WARNING = "ficou na pasta e pode ter o token: apague-o."
 # Roda, para cada caso, as linhas do setup-7pace.ps1 que escapam os valores e
 # montam o conteúdo do arquivo, e confere com o analisador do PowerShell que o
 # conteúdo tem só as duas atribuições, cada uma com um literal entre aspas
@@ -473,11 +475,12 @@ class SevenPaceSetupTests(unittest.TestCase):
         self.assertLess(move_overwrite_pos, delete_pos)
         self.assertLess(delete_pos, move_pos)
 
-        # O bloco que grava e troca o nome não sai com exit, e o finally apaga
-        # o arquivo novo se a troca não aconteceu.
+        # O try que grava e troca o nome não sai com exit (quem sai é o catch),
+        # e o finally apaga o arquivo novo se a troca não aconteceu.
         try_pos = text.rindex("\ntry {\n", 0, write_pos)
+        catch_pos = text.index("\n} catch {\n", move_pos)
         finally_pos = text.index("\n} finally {\n", move_pos)
-        body = text[try_pos:finally_pos]
+        body = text[try_pos:catch_pos]
         self.assertNotIn("exit", body)
         self.assertNotIn("Assert-SafeSecretTarget", body)
         finally_block = text[finally_pos:text.index("\n}\n", finally_pos + 1)]
@@ -486,6 +489,42 @@ class SevenPaceSetupTests(unittest.TestCase):
         for line in text.splitlines():
             if "$tempFile" in line or "[System.IO.File]::" in line:
                 self.assertTrue(line.isascii(), line)
+
+    def test_powershell_rename_block_catches_the_failure_with_its_own_message(self):
+        text = PS1_SCRIPT.read_text(encoding="utf-8")
+        move_pos = text.index("[System.IO.File]::Move($tempFile, $secretFile)\n")
+        catch_pos = text.index("\n} catch {\n", move_pos)
+        finally_pos = text.index("\n} finally {\n", move_pos)
+        self.assertLess(catch_pos, finally_pos)
+        catch_block = text[catch_pos:finally_pos]
+        message_pos = catch_block.index('Write-Host "Falha ao gravar ${secretFile}. $state Motivo: $reason"')
+        self.assertIn("O arquivo anterior continua no lugar.", catch_block)
+        self.assertIn("O destino ficou sem arquivo: rode o setup de novo.", catch_block)
+        self.assertLess(message_pos, catch_block.index("\n    exit 1"))
+        # A mensagem nunca leva o conteúdo do arquivo nem o token.
+        for absent in ("$secretContent", "$tokenEscaped", "$token"):
+            self.assertNotIn(absent, catch_block)
+        # O arquivo não tem BOM e o PowerShell 5.1 o lê na codificação ANSI.
+        for line in catch_block.splitlines():
+            self.assertTrue(line.isascii(), line)
+
+    def test_powershell_rename_block_warns_when_the_new_file_stays(self):
+        text = PS1_SCRIPT.read_text(encoding="utf-8")
+        move_pos = text.index("[System.IO.File]::Move($tempFile, $secretFile)\n")
+        finally_pos = text.index("\n} finally {\n", move_pos)
+        finally_block = text[finally_pos:text.index("\n}\n", finally_pos + 1)]
+        remove_pos = finally_block.index("Remove-Item -LiteralPath $tempFile -Force")
+        # O aviso fica dentro de um segundo Test-Path, depois do Remove-Item.
+        second_check_pos = finally_block.index("if (Test-Path -LiteralPath $tempFile) {", remove_pos)
+        warning_pos = finally_block.index(
+            f'Write-Host "O arquivo ${{tempFile}} {PS_LEFTOVER_WARNING}"'
+        )
+        self.assertLess(second_check_pos, warning_pos)
+        self.assertNotIn("}", finally_block[second_check_pos:warning_pos])
+        for absent in ("$secretContent", "$token"):
+            self.assertNotIn(absent, finally_block)
+        for line in finally_block.splitlines():
+            self.assertTrue(line.isascii(), line)
 
     @unittest.skipUnless(shutil.which("pwsh"), "pwsh não está instalado")
     def test_powershell_rename_block_parses_as_expected(self):
@@ -648,12 +687,142 @@ Write-Output 'TROCA_OK'
                     )
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertIn(f"RAMO {expected_branch}", result.stdout)
+                    self.assertNotIn(PS_LEFTOVER_WARNING, result.stdout + result.stderr)
                     self.assertEqual(sorted(path.name for path in work.iterdir()), [".7pace.ps1"])
                     self.assertEqual(
                         target.read_text(encoding="utf-8-sig").rstrip("\r\n"), "conteudo-novo"
                     )
                     if old_inode is not None:
                         self.assertNotEqual(target.stat().st_ino, old_inode)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "pwsh não está instalado")
+    def test_powershell_rename_failure_shows_its_own_message_and_removes_the_new_file(self):
+        text = PS1_SCRIPT.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        temp_line = next(line for line in lines if line.startswith("$tempFile = "))
+        create_line = next(
+            line.strip() for line in lines if "[System.IO.FileMode]::CreateNew" in line
+        )
+        start = text.index("try {\n    Set-Content -LiteralPath $tempFile")
+        finally_pos = text.index("\n} finally {\n", start)
+        block = text[start:text.index("\n}\n", finally_pos + 1) + len("\n}\n")]
+
+        # Mostra na saída qual ramo chegou a rodar, sem mudar o que cada ramo faz.
+        overwrite_call = "[System.IO.File]::Move($tempFile, $secretFile, $true)"
+        delete_call = "[System.IO.File]::Delete($secretFile)"
+        get_method = (
+            "$moveWithOverwrite = [System.IO.File].GetMethod("
+            "'Move', [type[]]@([string], [string], [bool]))"
+        )
+        for piece in (overwrite_call, delete_call, get_method):
+            self.assertEqual(block.count(piece), 1, piece)
+        block = block.replace(
+            overwrite_call, "Write-Output 'RAMO move-com-overwrite'; " + overwrite_call
+        )
+        block = block.replace(delete_call, "Write-Output 'RAMO delete-e-move'; " + delete_call)
+        # O ramo do Windows PowerShell 5.1, forçado no pwsh.
+        forced_block = block.replace(get_method, "$moveWithOverwrite = $null")
+        # No ramo do 5.1, o Delete funciona e o Move parte de um nome que não
+        # existe: o destino fica sem arquivo.
+        plain_move = "[System.IO.File]::Move($tempFile, $secretFile)"
+        self.assertEqual(forced_block.count(plain_move), 1, plain_move)
+        move_fails_block = forced_block.replace(
+            plain_move, "[System.IO.File]::Move($tempFile + '.ausente', $secretFile)"
+        )
+        # Uma pasta no lugar do arquivo novo: o Set-Content falha antes da troca.
+        folder_as_new_file = "[void][System.IO.Directory]::CreateDirectory($tempFile)"
+        # Um Remove-Item falso, que falha sem interromper, deixa o arquivo novo na
+        # pasta em qualquer sistema e sem depender de permissão. Uma pasta com
+        # conteúdo não serve: sem -Recurse, o Remove-Item pede confirmação.
+        remove_fails = (
+            "function Remove-Item { [CmdletBinding()] "
+            "param([string]$LiteralPath, [switch]$Force) Write-Error 'apagar recusado' }\n"
+        )
+        prefix = (
+            "$ErrorActionPreference = 'Stop'\n"
+            "$secretFile = Join-Path $env:SETUP_7PACE_DIR '.7pace.ps1'\n"
+            "$secretContent = $env:SETUP_7PACE_CONTENT\n"
+            f"{temp_line}\n"
+        )
+        suffix = "Write-Output 'DEPOIS_DO_BLOCO'\n"
+        missing = "O destino ficou sem arquivo: rode o setup de novo."
+        kept = "O arquivo anterior continua no lugar."
+        # Nome, o que há no destino antes, linha que cria o arquivo novo, bloco,
+        # ramo que chega a rodar, estado que a mensagem informa, o que há no
+        # destino depois e se o arquivo novo fica na pasta.
+        cases = (
+            ("pasta no destino", "pasta", create_line, block, "move-com-overwrite", missing,
+             "pasta", False),
+            ("ramo do 5.1 com pasta no destino", "pasta", create_line, forced_block,
+             "delete-e-move", missing, "pasta", False),
+            ("gravação falha com destino existente", "arquivo", folder_as_new_file, block,
+             None, kept, "arquivo", False),
+            ("ramo do 5.1, gravação falha com destino existente", "arquivo", folder_as_new_file,
+             forced_block, None, kept, "arquivo", False),
+            ("ramo do 5.1, o Delete funciona e o Move falha", "arquivo", create_line,
+             move_fails_block, "delete-e-move", missing, None, False),
+            ("o arquivo novo não sai", "pasta", create_line, remove_fails + block,
+             "move-com-overwrite", missing, "pasta", True),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for index, case in enumerate(cases):
+                (name, target_kind, new_file_line, case_block, branch, state, target_after,
+                 new_file_stays) = case
+                with self.subTest(caso=name):
+                    work = Path(directory) / f"caso-{index}"
+                    work.mkdir()
+                    target = work / ".7pace.ps1"
+                    if target_kind == "pasta":
+                        target.mkdir()
+                    else:
+                        target.write_text("conteudo-antigo\n")
+                    checker = Path(directory) / f"falha-{index}.ps1"
+                    checker.write_text(
+                        prefix + new_file_line + "\n" + case_block + suffix, encoding="utf-8-sig"
+                    )
+                    result = subprocess.run(
+                        [shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-File", str(checker)],
+                        env={
+                            **os.environ,
+                            "SETUP_7PACE_DIR": str(work),
+                            "SETUP_7PACE_CONTENT": "valor-de-teste",
+                        },
+                        capture_output=True, text=True, timeout=60,
+                    )
+                    output = result.stdout + result.stderr
+                    self.assertEqual(result.returncode, 1, output)
+                    self.assertIn(f"Falha ao gravar {target}. {state} Motivo: ", result.stdout)
+                    self.assertNotIn("DEPOIS_DO_BLOCO", result.stdout)
+                    if branch:
+                        self.assertIn(f"RAMO {branch}", result.stdout)
+                    else:
+                        self.assertNotIn("RAMO ", result.stdout)
+                    for raw_error in ("Exception calling", "Line |", "At line"):
+                        self.assertNotIn(raw_error, output)
+                    self.assertNotIn("valor-de-teste", output)
+                    remaining = sorted(path.name for path in work.iterdir())
+                    if new_file_stays:
+                        # O arquivo novo ficou, e o aviso diz o caminho exato dele.
+                        self.assertEqual(result.stderr, "")
+                        leftovers = [n for n in remaining if n.startswith(".7pace.ps1.")]
+                        self.assertEqual(len(leftovers), 1, remaining)
+                        self.assertTrue((work / leftovers[0]).is_file())
+                        self.assertIn(
+                            f"O arquivo {work / leftovers[0]} {PS_LEFTOVER_WARNING}", result.stdout
+                        )
+                        remaining.remove(leftovers[0])
+                    else:
+                        # O finally roda depois do exit 1 do catch: não sobra
+                        # arquivo novo, e o aviso de arquivo que ficou não aparece.
+                        self.assertNotIn(PS_LEFTOVER_WARNING, output)
+                    if target_after is None:
+                        self.assertEqual(remaining, [])
+                    else:
+                        self.assertEqual(remaining, [".7pace.ps1"])
+                    if target_after == "pasta":
+                        self.assertEqual(list(target.iterdir()), [])
+                    elif target_after == "arquivo":
+                        self.assertEqual(target.read_text(), "conteudo-antigo\n")
 
     def ps1_content_block(self, text):
         # Do escape do token até o fim do here-string que monta o arquivo.
