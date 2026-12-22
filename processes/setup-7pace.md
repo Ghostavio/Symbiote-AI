@@ -194,11 +194,13 @@ Apresentar ao usuário:
 > Equivalente do `.sh`: pede o token via `Read-Host -AsSecureString` (input oculto),
 > grava em `$HOME\.7pace.ps1` com ACL restrita ao seu usuário, e adiciona
 > `. $HOME\.7pace.ps1` no `$PROFILE` do PowerShell 7. Para usar o token, abra um
-> novo `pwsh`. Se a janela em que você rodou o script já é do `pwsh`, rode
-> `. $PROFILE` nela.
+> novo `pwsh`. Se a janela usa o mesmo perfil do `pwsh`, rode `. $PROFILE` nela.
+> No console da extensão PowerShell do VS Code, que tem seu próprio perfil,
+> abra um terminal `pwsh` ou rode `. $HOME\.7pace.ps1` para carregar o token
+> só na sessão atual do PowerShell 7.
 >
-> O token é carregado pelo perfil do PowerShell 7. Numa janela do Windows PowerShell
-> 5.1, as variáveis `SEVENPACE_*` não aparecem: trabalhe no `pwsh`.
+> O Windows PowerShell 5.1 usa outro perfil. Trabalhe no `pwsh` para carregar
+> as variáveis `SEVENPACE_*` automaticamente.
 >
 > Se você usa WSL ao invés do PowerShell nativo, rode o `.sh` dentro do WSL.
 

@@ -97,7 +97,7 @@ Confira também que o diff não traz segredo, token, arquivo `.env` nem dado pes
 - Parte das revisões é feita por agentes de IA. Eles operam pela conta do mantenedor e assinam cada texto como **Agent** seguido do nome, por exemplo **Agent Codex** ou **Agent Gemini**.
 - Como saem da mesma conta do mantenedor, essas revisões aparecem como comentários, não como aprovação formal do GitHub. Nos PRs do repositório, um app de revisão automática também tem deixado comentários.
 - O merge é decisão do mantenedor. Um agente só mescla um PR cujo destino é o repositório oficial, e só com o sim dele, dado na conversa e a cada vez, como diz a [Política de automação neste repositório](#política-de-automação-neste-repositório).
-- O [CI](.github/workflows/ci.yml) roda o validador e os testes em Linux e macOS a cada PR e a cada push na `main`.
+- O [CI](.github/workflows/ci.yml) roda o validador e os testes em Linux e macOS a cada PR e a cada push na `main`. No Windows, verifica a recusa do `setup-7pace.ps1` no Windows PowerShell 5.1 e a configuração com dados fictícios no PowerShell 7.
 - Responda a cada achado da revisão. Se mudar algo, rode de novo os dois comandos.
 
 ## Política de automação neste repositório
@@ -231,7 +231,7 @@ Also check that the diff carries no secret, token, `.env` file, or personal data
 - Part of the reviews is done by AI agents. They operate through the maintainer's account and sign each text as **Agent** followed by the name, for example **Agent Codex** or **Agent Gemini**.
 - Because they come from the maintainer's own account, these reviews show up as comments, not as a formal GitHub approval. On this repository's pull requests, an automated review app has also been leaving comments.
 - Merging is the maintainer's decision. An agent merges only a pull request whose destination is the official repository, and only on the maintainer's yes, given in the conversation and each time, as [Automation policy in this repository](#automation-policy-in-this-repository) says.
-- [CI](.github/workflows/ci.yml) runs the validator and the tests on Linux and macOS on every pull request and on every push to `main`.
+- [CI](.github/workflows/ci.yml) runs the validator and the tests on Linux and macOS on every pull request and on every push to `main`. On Windows, it verifies that `setup-7pace.ps1` stops on Windows PowerShell 5.1 and completes setup with synthetic data on PowerShell 7.
 - Reply to each review finding. If you change something, run the two commands again.
 
 ## Automation policy in this repository
