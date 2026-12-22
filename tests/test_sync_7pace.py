@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -9,6 +10,21 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/sync-7pace.sh"
 INTERVAL_HELPER = Path(__file__).resolve().parents[1] / "scripts/time-entry-interval.py"
+
+# Valores fictícios para personalizar uma cópia do script como o passo 4
+# do processo integrar manda: trocar os marcadores também nos scripts.
+# O rótulo tem 64 caracteres, um a mais que o máximo de um rótulo de DNS:
+# se o curl de verdade rodasse por engano, o nome não resolveria.
+ORG_FICTICIA = "org-ficticia-" + "x" * 51
+URL_PERSONALIZADA = f"https://{ORG_FICTICIA}.timehub.7pace.com"
+ID_ATIVIDADE_FICTICIO = "00000000-0000-4000-8000-000000000001"
+MARCADOR_DO_KIT = re.compile(r"<[A-Z0-9_]+>")
+
+
+def personalizar(texto):
+    """Troca os marcadores do kit que aparecem nos scripts de registro de horas."""
+    texto = texto.replace("<SEVENPACE_ORG>", ORG_FICTICIA)
+    return re.sub(r"<7PACE_ACTIVITY_ID_[A-Z_]+>", ID_ATIVIDADE_FICTICIO, texto)
 
 
 class SevenPaceSyncTests(unittest.TestCase):
@@ -155,7 +171,13 @@ class SevenPaceSyncTests(unittest.TestCase):
 
     def test_live_run_rejects_missing_or_placeholder_base_url_before_curl(self):
         token = "token-sintetico-secreto"
-        for url in (None, "", "https://<SEVENPACE_ORG>.timehub.7pace.com"):
+        for url in (
+            None,
+            "",
+            "https://<SEVENPACE_ORG>.timehub.7pace.com",
+            "https://synthetic.invalid/<caminho",
+            "https://synthetic.invalid/caminho>",
+        ):
             with self.subTest(url=url):
                 extra = {"SEVENPACE_API_TOKEN": token}
                 if url is not None:
@@ -235,6 +257,63 @@ class SevenPaceSyncTests(unittest.TestCase):
                 args_file.read_text().splitlines()[-1],
                 "https://synthetic.invalid:8443/sub/api/rest/workLogs?api-version=3.2",
             )
+
+    def test_live_run_accepts_project_url_after_markers_are_replaced(self):
+        # Regressão: depois da personalização, o script não pode recusar a
+        # URL do projeto por compará-la com o texto do exemplo, que a
+        # personalização também troca.
+        self.assertGreater(len(ORG_FICTICIA), 63)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            script = scripts / SCRIPT.name
+            script.write_text(
+                personalizar(SCRIPT.read_text(encoding="utf-8")), encoding="utf-8"
+            )
+            self.assertNotRegex(script.read_text(encoding="utf-8"), MARCADOR_DO_KIT)
+            shutil.copyfile(INTERVAL_HELPER, scripts / INTERVAL_HELPER.name)
+            args_file = root / "curl-args.txt"
+            curl = scripts / "curl"
+            curl.write_text(
+                '#!/bin/sh\n'
+                'printf "%s\\n" "$@" > "$MOCK_ARGS"\n'
+                'cat >/dev/null\n'
+                'printf "%s\\n%s\\n" \'{"data":{"id":"entrada-sintetica"}}\' 201\n'
+            )
+            curl.chmod(0o755)
+            # Ambiente montado do zero: do ambiente de quem roda o teste, só o
+            # PATH chega ao script, com o curl falso na frente.
+            env = {
+                "PATH": f"{scripts}{os.pathsep}{os.environ['PATH']}",
+                "SEVENPACE_API_TOKEN": "token-sintetico",
+                "SEVENPACE_BASE_URL": URL_PERSONALIZADA,
+                "MOCK_ARGS": str(args_file),
+            }
+            result = subprocess.run(
+                [
+                    "/bin/bash", script,
+                    "--description", "Exemplo",
+                    "--start", "2026-01-14T14:00:00Z",
+                    "--end", "2026-01-14T15:00:00Z",
+                    "--work-item-id", "42",
+                    "--activity-type", "Reunião",
+                ],
+                env=env, stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, timeout=10,
+            )
+            curl_argv = (
+                args_file.read_text().splitlines() if args_file.exists() else []
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("não configurada", result.stderr)
+        self.assertEqual(
+            curl_argv[-1:],
+            [f"{URL_PERSONALIZADA}/api/rest/workLogs?api-version=3.2"],
+        )
+        body = json.loads(curl_argv[curl_argv.index("-d") + 1])
+        self.assertEqual(body["activityTypeId"], ID_ATIVIDADE_FICTICIO)
 
     def test_missing_option_value_or_flag_as_value_fails_before_curl(self):
         result = subprocess.run(
