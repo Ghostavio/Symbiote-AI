@@ -138,8 +138,11 @@ if ! $DRY_RUN; then
     exit 1
   fi
 
+  # Vazia, ou com < ou > de um marcador ainda não trocado, conta como não
+  # configurada. A conferência não compara com o texto do exemplo, porque a
+  # personalização do kit troca esse texto pela URL do projeto.
   SEVENPACE_BASE_URL="${SEVENPACE_BASE_URL:-}"
-  if [[ -z "$SEVENPACE_BASE_URL" || "$SEVENPACE_BASE_URL" == "https://<SEVENPACE_ORG>.timehub.7pace.com" ]]; then
+  if [[ -z "$SEVENPACE_BASE_URL" || "$SEVENPACE_BASE_URL" == *[\<\>]* ]]; then
     echo "[7pace] ERRO: SEVENPACE_BASE_URL não configurada (informe a URL HTTPS do seu tenant, sem o placeholder)." >&2
     echo "  Nada foi enviado." >&2
     exit 1
@@ -155,6 +158,14 @@ if ! $DRY_RUN; then
   if [[ ! "$SEVENPACE_BASE_URL" =~ $BASE_URL_RE ]]; then
     echo "[7pace] ERRO: SEVENPACE_BASE_URL inválida (use https://<host>[:porta][/caminho], sem placeholders, credenciais ou query)." >&2
     echo "  Nada foi enviado." >&2
+    exit 1
+  fi
+
+  # Só o tipo selecionado precisa estar configurado. O dry-run continua
+  # mostrando o marcador para ajudar a identificar o mapeamento que falta.
+  if [[ -z "$ACTIVITY_TYPE_ID" || "$ACTIVITY_TYPE_ID" == *[[:space:]\<\>]* ]]; then
+    echo "[7pace] Configure o ID de atividade do tipo selecionado em scripts/sync-7pace.sh." >&2
+    echo "  Use o ID do seu tenant, sem espaços ou marcadores. Nada foi enviado." >&2
     exit 1
   fi
 fi
