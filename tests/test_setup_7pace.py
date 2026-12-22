@@ -37,7 +37,7 @@ UTF8_BOM = b"\xef\xbb\xbf"
 PS_VERSION_REFUSAL = (
     "Este script precisa do PowerShell 7 ou mais novo, e esta sessão é do "
     "PowerShell {version}. Nada foi gravado. Rode com o pwsh: "
-    'pwsh -File "{path}"'
+    "pwsh -File '{path}'"
 )
 PS_REFUSAL_FALLBACK_PATH = ".\\scripts\\setup-7pace.ps1"
 PS_VERSION_CALL = (
@@ -531,10 +531,8 @@ class SevenPaceSetupTests(unittest.TestCase):
             + PS_REFUSAL_FALLBACK_PATH + "' }",
             function,
         )
-        # No código, as aspas em volta do caminho levam a crase de escape.
-        refusal = PS_VERSION_REFUSAL.replace('"', '`"').format(
-            version="$Version", path="$ScriptPath"
-        )
+        self.assertIn(f"$escapedPath = {PS_ESCAPE}($ScriptPath)", function)
+        refusal = PS_VERSION_REFUSAL.format(version="$Version", path="$escapedPath")
         self.assertIn('Write-Host "' + refusal + '" -ForegroundColor Red', function)
         self.assertIn("exit 1", function)
 
@@ -545,7 +543,7 @@ class SevenPaceSetupTests(unittest.TestCase):
         text = PS1_SCRIPT.read_text(encoding="utf-8-sig")
         ending = (
             "Write-Host 'Para usar o token, abra um novo PowerShell 7 (pwsh).'\n"
-            "Write-Host 'Se esta janela já é do pwsh, rode:'\n"
+            "Write-Host 'Se esta janela usa o mesmo perfil do pwsh, rode:'\n"
             'Write-Host "  . `$PROFILE"\n'
             "Write-Host ''\n"
             "Write-Host 'Depois valide, no pwsh:'\n"
@@ -558,8 +556,8 @@ class SevenPaceSetupTests(unittest.TestCase):
         guide = (SCRIPT.parents[1] / "processes/setup-7pace.md").read_text(encoding="utf-8")
         prose = " ".join(line.lstrip("> ").strip() for line in guide.splitlines())
         self.assertIn(
-            "Para usar o token, abra um novo `pwsh`. Se a janela em que você rodou o "
-            "script já é do `pwsh`, rode `. $PROFILE` nela.",
+            "Para usar o token, abra um novo `pwsh`. Se a janela usa o mesmo perfil "
+            "do `pwsh`, rode `. $PROFILE` nela.",
             prose,
         )
         self.assertNotIn("Recarregue com", prose)
@@ -569,7 +567,7 @@ class SevenPaceSetupTests(unittest.TestCase):
         function = self.ps1_block(
             PS1_SCRIPT.read_text(encoding="utf-8-sig"), "function Assert-PowerShell7 {"
         )
-        typed_path = "C:\\Meus projetos\\kit\\scripts\\setup-7pace.ps1"
+        typed_path = "C:\\Meus projetos\\$kit`x d''água\\scripts\\setup-7pace.ps1"
         # Marca o caso em que a recusa mostra o caminho do próprio arquivo de
         # teste, que muda de máquina para máquina.
         own_path = object()
@@ -609,10 +607,11 @@ class SevenPaceSetupTests(unittest.TestCase):
                         # O caminho exato varia (pasta temporária, links da pasta):
                         # basta ser absoluto e terminar no nome do arquivo.
                         head, tail = PS_VERSION_REFUSAL.format(version=refused, path="\n").split("\n")
-                        match = re.search(re.escape(head) + '([^"\\n]+)' + re.escape(tail), result.stdout)
+                        match = re.search(re.escape(head) + r"([^\n]+)" + re.escape(tail), result.stdout)
                         self.assertIsNotNone(match, result.stdout)
-                        self.assertTrue(Path(match.group(1)).is_absolute(), match.group(1))
-                        self.assertEqual(Path(match.group(1)).name, checker.name)
+                        path = Path(match.group(1).replace("''", "'"))
+                        self.assertTrue(path.is_absolute(), path)
+                        self.assertEqual(path.name, checker.name)
                     else:
                         self.assertIn(
                             PS_VERSION_REFUSAL.format(version=refused, path=shown_path), result.stdout
@@ -824,7 +823,11 @@ $parseTokens = $null
 $parseErrors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($env:SCRIPT_TO_PARSE, [ref]$parseTokens, [ref]$parseErrors)
 if ($parseErrors.Count -gt 0) { Write-Output 'ERRO_DE_SINTAXE'; exit 1 }
-$tries = @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.TryStatementAst] -and $null -ne $node.Finally }, $true))
+$tries = @($ast.FindAll({
+    param($node)
+    $node -is [System.Management.Automation.Language.TryStatementAst] -and
+        $null -ne $node.Finally -and $node.Body.Extent.Text.Contains('Set-Content -LiteralPath $tempFile')
+}, $true))
 if ($tries.Count -ne 1) { Write-Output "TRY_FINALLY $($tries.Count)"; exit 1 }
 $body = $tries[0].Body
 $bodyText = $body.Extent.Text
@@ -1174,7 +1177,7 @@ Write-Output 'TROCA_OK'
     def test_powershell_setup_uses_the_language_escape_for_both_values(self):
         text = PS1_SCRIPT.read_text(encoding="utf-8-sig")
         lines = text.splitlines()
-        escape_lines = [line for line in lines if PS_ESCAPE in line]
+        escape_lines = [line for line in self.ps1_content_block(text).splitlines() if PS_ESCAPE in line]
         self.assertEqual(
             escape_lines,
             [f"$tokenEscaped = {PS_ESCAPE}($token)", f"$baseUrlEscaped = {PS_ESCAPE}($baseUrl)"],

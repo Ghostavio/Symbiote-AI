@@ -37,12 +37,17 @@ function Assert-PowerShell7 {
     param($Version, [string]$ScriptPath)
     if ($Version.Major -lt 7) {
         if ([string]::IsNullOrEmpty($ScriptPath)) { $ScriptPath = '.\scripts\setup-7pace.ps1' }
-        Write-Host "Este script precisa do PowerShell 7 ou mais novo, e esta sessão é do PowerShell $Version. Nada foi gravado. Rode com o pwsh: pwsh -File `"$ScriptPath`"" -ForegroundColor Red
+        $escapedPath = [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($ScriptPath)
+        Write-Host "Este script precisa do PowerShell 7 ou mais novo, e esta sessão é do PowerShell $Version. Nada foi gravado. Rode com o pwsh: pwsh -File '$escapedPath'" -ForegroundColor Red
         exit 1
     }
 }
 
 Assert-PowerShell7 -Version $PSVersionTable.PSVersion -ScriptPath $PSCommandPath
+if (-not $IsWindows) {
+    Write-Host 'Este script exige o Windows. No macOS, Linux ou WSL, use ./scripts/setup-7pace.sh.' -ForegroundColor Red
+    exit 1
+}
 
 $secretFile = Join-Path $HOME '.7pace.ps1'
 $baseUrlDefault = 'https://<SEVENPACE_ORG>.timehub.7pace.com'
@@ -66,13 +71,6 @@ Assert-SafeSecretTarget -Path $secretFile
 
 # --- Localizar $PROFILE ---
 $profilePath = $PROFILE.CurrentUserCurrentHost
-$profileDir = Split-Path -Parent $profilePath
-if (-not (Test-Path $profileDir)) {
-    New-Item -ItemType Directory -Path $profileDir -Force | Out-Null
-}
-if (-not (Test-Path $profilePath)) {
-    New-Item -ItemType File -Path $profilePath -Force | Out-Null
-}
 
 Write-Host '🔑 Setup 7pace Timetracker (Windows)' -ForegroundColor Cyan
 Write-Host ''
@@ -90,8 +88,11 @@ Write-Host ''
 # --- Pedir token (SecureString → texto, sem ficar no histórico) ---
 $secureToken = Read-Host -AsSecureString -Prompt 'Cole seu token do 7pace (input oculto)'
 $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
-$token = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
-[System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+try {
+    $token = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+} finally {
+    [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+}
 
 if ([string]::IsNullOrWhiteSpace($token)) {
     Write-Host '✗ Token vazio — abortando.' -ForegroundColor Red
@@ -108,7 +109,9 @@ if ($token -cmatch '[^\x20-\x7E]') {
 }
 
 $baseUrl = Read-Host -Prompt "Base URL [$baseUrlDefault]"
-if ([string]::IsNullOrWhiteSpace($baseUrl)) { $baseUrl = $baseUrlDefault }
+# Enter ou só espaços ASCII aceitam o padrão. Tabulação e outros controles
+# precisam chegar à validação, mesmo quando aparecem sozinhos.
+if (-not $baseUrl -or $baseUrl -cmatch '\A +\z') { $baseUrl = $baseUrlDefault }
 if ($baseUrl -match '[\r\n]') {
     Write-Host '✗ Base URL contém quebra de linha (CR ou LF) — abortando.' -ForegroundColor Red
     exit 1
@@ -116,6 +119,15 @@ if ($baseUrl -match '[\r\n]') {
 if ($baseUrl -cmatch '[^\x20-\x7E]') {
     Write-Host 'Base URL recusada: tem caractere de controle ou fora do ASCII. Nada foi gravado.' -ForegroundColor Red
     exit 1
+}
+
+# Só cria o perfil depois de validar as duas entradas.
+$profileDir = Split-Path -Parent $profilePath
+if (-not (Test-Path -LiteralPath $profileDir)) {
+    New-Item -ItemType Directory -Path $profileDir -Force | Out-Null
+}
+if (-not (Test-Path -LiteralPath $profilePath)) {
+    New-Item -ItemType File -Path $profilePath | Out-Null
 }
 
 # --- Gravar $HOME\.7pace.ps1 ---
@@ -204,14 +216,14 @@ Write-Host "✓ Token gravado em $secretFile (ACL restrita a $userId)" -Foregrou
 
 # --- Adicionar dot-source ao $PROFILE (idempotente) ---
 $sourceLine = '. $HOME\.7pace.ps1'
-$profileContent = Get-Content -Path $profilePath -Raw -ErrorAction SilentlyContinue
+$profileContent = Get-Content -LiteralPath $profilePath -Raw
 
 if ($profileContent -and $profileContent -match '\.7pace\.ps1') {
     Write-Host "✓ `$PROFILE já dá source no $secretFile — não duplicado" -ForegroundColor Green
 } else {
-    Add-Content -Path $profilePath -Value ''
-    Add-Content -Path $profilePath -Value '# 7pace Timetracker — configurado por setup-7pace.ps1'
-    Add-Content -Path $profilePath -Value $sourceLine
+    Add-Content -LiteralPath $profilePath -Value ''
+    Add-Content -LiteralPath $profilePath -Value '# 7pace Timetracker — configurado por setup-7pace.ps1'
+    Add-Content -LiteralPath $profilePath -Value $sourceLine
     Write-Host "✓ Adicionada linha '$sourceLine' em $profilePath" -ForegroundColor Green
 }
 
@@ -225,7 +237,7 @@ $secureToken.Dispose()
 Write-Host ''
 Write-Host '─────────────────────────────────────────────'
 Write-Host 'Para usar o token, abra um novo PowerShell 7 (pwsh).'
-Write-Host 'Se esta janela já é do pwsh, rode:'
+Write-Host 'Se esta janela usa o mesmo perfil do pwsh, rode:'
 Write-Host "  . `$PROFILE"
 Write-Host ''
 Write-Host 'Depois valide, no pwsh:'
