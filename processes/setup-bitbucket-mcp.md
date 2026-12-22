@@ -172,6 +172,7 @@ Prefira sempre o transporte **Streamable HTTP** nativo de cada cliente (sem brid
 O Atlassian Rovo MCP (`/v2/mcp`) é o mesmo provedor oficial de **Jira** ([`setup-jira.md`](setup-jira.md)) e **Confluence** ([`docs-target.md`](docs-target.md)):
 
 - No estado atual do kit, o [`setup-jira.md`](setup-jira.md) registra uma entrada separada (`atlassian`) no mesmo `/v2/mcp`; quem usa Jira/Confluence e Bitbucket Cloud mantém uma entrada própria para o Bitbucket Cloud (ou consolida as três capacidades numa entrada só, conforme as permissões da organização).
+- **Alternativa no Antigravity + Atlassian Cloud (`twg`):** quem usa o plugin oficial **Atlassian Teamwork Graph CLI (`atlassian-twg-cli`)** (Opção C em [`setup-jira.md`](setup-jira.md#opção-c--atlassian-teamwork-graph-cli-twg--antigravity-e-atlassian-cloud)) pode habilitar o Bitbucket Cloud pelo comando `twg setup bitbucket` no terminal e usar a skill `twg-engineering-work` para contexto de repositórios e PRs. A Política de automação (abrir PR sob confirmação; aprovar, mesclar e deploy só com a pessoa) continua igual.
 - Mesmo compartilhando provedor ou conector, **registre linhas separadas por capacidade e operação** na seção **Integrações por Capacidade** de `.claude/PROJECT_REFERENCE.md`: permissão no Jira ou Confluence não implica permissão de PR ou pipeline no Bitbucket Cloud.
 
 ---
@@ -301,7 +302,7 @@ Valide primeiro operações **somente leitura** e avance para escrita apenas se 
 2. **PR e diff (leitura):** consulte PRs abertos e leia um diff (`getBitbucketRepoPullRequestDiff`).
 3. **Pipelines (leitura):** consulte execuções recentes (`listBitbucketRepoPipelines`) e inspecione steps/logs, quando o projeto usar Bitbucket Pipelines.
 4. **Criação/comentário de PR (escrita controlada):** somente quando houver uma entrega validada e confirmação explícita do usuário (ou plano aprovado), teste abertura ou comentário em PR e confirme o vínculo com o item do board (ex.: Jira). Aprovar e mesclar ficam com a pessoa.
-5. **Registro na referência do projeto:** anote em `.claude/PROJECT_REFERENCE.md` (seção **Integrações por Capacidade**) workspace, repositório, cliente de IA, conector (`Atlassian Rovo MCP v2` ou `REST 2.0`), modo de autenticação (`OAuth 2.1` ou `API token`), escopos, alternativa e a evidência real obtida no ambiente (separando leitura, escrita e CI).
+5. **Registro na referência do projeto:** anote em `.claude/PROJECT_REFERENCE.md` (seção **Integrações por Capacidade**) workspace, repositório, cliente de IA, conector (`Atlassian Rovo MCP v2`, `Atlassian TWG CLI (twg)` ou `REST 2.0`), modo de autenticação (`OAuth 2.1`, `OAuth via twg` ou `API token`), escopos, alternativa e a evidência real obtida no ambiente (separando leitura, escrita e CI).
 
 ---
 

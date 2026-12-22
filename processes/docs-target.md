@@ -23,7 +23,7 @@ Defina `DOC_TARGET` (e o destino) — perguntado pela skill `integrar` (passo 2.
 ```bash
 DOC_TARGET=repo            # repo | confluence | outline | notion
 # Para external, conforme a plataforma:
-CONFLUENCE_SPACE_KEY=<SPACE>          # via MCP Atlassian (ver setup-jira, opção A)
+CONFLUENCE_SPACE_KEY=<SPACE>          # via MCP Atlassian ou twg (ver setup-jira, opção A ou C)
 OUTLINE_BASE_URL=https://app.getoutline.com/api  # ou a URL da sua instância self-hosted
 OUTLINE_COLLECTION_ID=<COLLECTION>
 NOTION_PARENT_PAGE_ID=<PAGE>
@@ -32,7 +32,7 @@ NOTION_PARENT_PAGE_ID=<PAGE>
 
 ## Como publicar em cada plataforma
 
-- **Confluence** — via o **MCP oficial da Atlassian** (mesmo da skill `setup-jira`, opção A): criar/atualizar página (`createConfluenceContent`/`updateConfluenceContent`) no espaço `CONFLUENCE_SPACE_KEY`. O `createConfluenceContent` não recebe a chave do espaço: pede o id numérico do espaço ou o id da página pai. Antes de criar, resolva a chave para o id com `getConfluenceSpace` (via `discover` e depois `executeRead`). Ótimo se você já usa Jira.
+- **Confluence** — via o **MCP oficial da Atlassian** (mesmo da skill `setup-jira`, opção A): criar/atualizar página (`createConfluenceContent`/`updateConfluenceContent`) no espaço `CONFLUENCE_SPACE_KEY`. O `createConfluenceContent` não recebe a chave do espaço: pede o id numérico do espaço ou o id da página pai. Antes de criar, resolva a chave para o id com `getConfluenceSpace` (via `discover` e depois `executeRead`). Em **Antigravity + Atlassian Cloud**, quem usa o plugin **Atlassian Teamwork Graph CLI (`twg`)** (opção C em [`setup-jira.md`](setup-jira.md#opção-c--atlassian-teamwork-graph-cli-twg--antigravity-e-atlassian-cloud)) também pode ler, criar e atualizar páginas pela skill `twg-confluence`, mantendo a mesma confirmação da Política de automação. Ótimo se você já usa Jira.
 - **Outline** — API REST (sem MCP). Auth `Authorization: Bearer $OUTLINE_API_KEY`; todos os endpoints são `POST` com body JSON. Principais:
   - Criar: `POST $OUTLINE_BASE_URL/documents.create` `{"collectionId","title","text"}` (text em markdown)
   - Atualizar: `POST .../documents.update` `{"id","text"}` · Buscar: `POST .../documents.search` `{"query"}`
