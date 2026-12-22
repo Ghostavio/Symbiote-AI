@@ -153,9 +153,39 @@ try {
         [System.IO.File]::Delete($secretFile)
         [System.IO.File]::Move($tempFile, $secretFile)
     }
+} catch {
+    # Falha ao gravar ou ao trocar o nome: diz em que estado o destino ficou e o motivo.
+    $reason = $_.Exception.GetBaseException().Message
+    # Se o Test-Path falha com erro (sem acesso, por exemplo), a mensagem sai
+    # mesmo assim, com o motivo da falha original.
+    try {
+        if (Test-Path -LiteralPath $secretFile -PathType Leaf) {
+            $state = 'O arquivo anterior continua no lugar.'
+        } elseif (Test-Path -LiteralPath $secretFile -PathType Container) {
+            $state = 'O destino virou uma pasta: tire-a do caminho e rode o setup de novo.'
+        } else {
+            $state = 'O destino ficou sem arquivo: rode o setup de novo.'
+        }
+    } catch {
+        $state = 'Sem como conferir em que estado o destino ficou: confira-o antes de rodar o setup de novo.'
+    }
+    Write-Host "Falha ao gravar ${secretFile}. $state Motivo: $reason" -ForegroundColor Red
+    exit 1
 } finally {
-    if (Test-Path -LiteralPath $tempFile) {
-        Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
+    # Apaga o arquivo novo, se ele ainda existe, e avisa o caminho dele se ele
+    # ficou ou se o Remove-Item ou o Test-Path falham com erro (sem acesso, ou
+    # uma pasta com arquivos dentro, que o Remove-Item sem -Recurse recusa
+    # quando roda sem interagir).
+    try {
+        Remove-Item -LiteralPath $tempFile -Force -ErrorAction Ignore
+        $tempLeft = Test-Path -LiteralPath $tempFile
+    } catch {
+        $tempLeft = $null
+    }
+    if ($null -eq $tempLeft) {
+        Write-Host "Sem como conferir se o arquivo ${tempFile} saiu da pasta. Ele pode ter o token: se existir, apague-o." -ForegroundColor Red
+    } elseif ($tempLeft) {
+        Write-Host "O arquivo ${tempFile} ficou na pasta e pode ter o token: apague-o." -ForegroundColor Red
     }
 }
 Write-Host "✓ Token gravado em $secretFile (ACL restrita a $userId)" -ForegroundColor Green
