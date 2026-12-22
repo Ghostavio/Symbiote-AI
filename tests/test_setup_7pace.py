@@ -29,6 +29,20 @@ PS_SINGLE_QUOTES = tuple(chr(code) for code in (0x27, 0x2018, 0x2019, 0x201A, 0x
 PS_ESCAPE = "[System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent"
 # Faixa que o setup-7pace.ps1 recusa no token e na base URL.
 PS_OUTSIDE_PRINTABLE_ASCII = r"[^\x20-\x7E]"
+# O setup-7pace.ps1 é salvo em UTF-8 com BOM, e os testes o leem com utf-8-sig.
+UTF8_BOM = b"\xef\xbb\xbf"
+# Recusa do setup-7pace.ps1 quando a versão do PowerShell é anterior à 7, e a
+# chamada que a faz logo no começo do script. O comando da recusa leva o
+# caminho do próprio script, entre aspas; sem caminho, o da raiz do repositório.
+PS_VERSION_REFUSAL = (
+    "Este script precisa do PowerShell 7 ou mais novo, e esta sessão é do "
+    "PowerShell {version}. Nada foi gravado. Rode com o pwsh: "
+    'pwsh -File "{path}"'
+)
+PS_REFUSAL_FALLBACK_PATH = ".\\scripts\\setup-7pace.ps1"
+PS_VERSION_CALL = (
+    "Assert-PowerShell7 -Version $PSVersionTable.PSVersion -ScriptPath $PSCommandPath"
+)
 # Aviso do setup-7pace.ps1 quando o arquivo novo não pôde ser apagado.
 PS_LEFTOVER_WARNING = "ficou na pasta e pode ter o token: apague-o."
 # Aviso do setup-7pace.ps1 quando não dá para conferir que o arquivo novo saiu.
@@ -39,7 +53,7 @@ PS_UNCHECKED_WARNING = (
 # Estados do destino que a mensagem de falha da gravação informa.
 PS_STATE_KEPT = "O arquivo anterior continua no lugar."
 PS_STATE_FOLDER = "O destino virou uma pasta: tire-a do caminho e rode o setup de novo."
-PS_STATE_MISSING = "O destino ficou sem arquivo: rode o setup de novo."
+PS_STATE_MISSING = "O destino continua sem arquivo: rode o setup de novo."
 PS_STATE_UNCHECKED = (
     "Sem como conferir em que estado o destino ficou: "
     "confira-o antes de rodar o setup de novo."
@@ -433,7 +447,7 @@ class SevenPaceSetupTests(unittest.TestCase):
 
     def test_powershell_setup_guards_reparse_points_and_restricts_acl_before_writing_secret(self):
         ps1_path = SCRIPT.with_suffix(".ps1")
-        text = ps1_path.read_text(encoding="utf-8")
+        text = ps1_path.read_text(encoding="utf-8-sig")
         self.assertIn("Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue", text)
         self.assertIn("ReparsePoint", text)
         self.assertIn("PSIsContainer", text)
@@ -482,8 +496,196 @@ class SevenPaceSetupTests(unittest.TestCase):
                 self.assertNotEqual(bad_parse.returncode, 0)
                 self.assertNotIn("PARSE_OK", bad_parse.stdout)
 
+    def test_powershell_setup_is_utf8_with_a_single_bom(self):
+        # Com o BOM, o Windows PowerShell 5.1 lê o arquivo como UTF-8 e chega à
+        # recusa da versão. Sem ele, lê na página de código do sistema, e
+        # caracteres como U+2014 e U+2713 viram aspas que quebram a sintaxe.
+        raw = PS1_SCRIPT.read_bytes()
+        self.assertTrue(raw.startswith(UTF8_BOM), raw[:3])
+        text = raw[len(UTF8_BOM):].decode("utf-8")
+        self.assertNotIn(chr(0xFEFF), text)
+
+    def test_powershell_setup_refuses_old_powershell_before_anything_else(self):
+        text = PS1_SCRIPT.read_text(encoding="utf-8-sig")
+        code = [
+            line for line in text.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+        # Um #Requires -Version 7 faria o 5.1 recusar com a mensagem dele, antes desta.
+        self.assertNotRegex(text, r"(?im)^\s*#requires\b")
+        function_start = code.index("function Assert-PowerShell7 {")
+        function_end = code.index("}", function_start)
+        # Entre o param() e a recusa, só o $ErrorActionPreference e a função:
+        # nada antes dela toca o disco ou o $PROFILE.
+        self.assertEqual(
+            code[code.index("param()") + 1:function_start], ["$ErrorActionPreference = 'Stop'"]
+        )
+        self.assertEqual(code[function_end + 1], PS_VERSION_CALL)
+        self.assertEqual(code.count(PS_VERSION_CALL), 1)
+        function = "\n".join(code[function_start:function_end + 1])
+        self.assertIn("param($Version, [string]$ScriptPath)", function)
+        self.assertIn("if ($Version.Major -lt 7) {", function)
+        # Sem caminho, o comando da recusa usa o caminho a partir da raiz do repositório.
+        self.assertIn(
+            "if ([string]::IsNullOrEmpty($ScriptPath)) { $ScriptPath = '"
+            + PS_REFUSAL_FALLBACK_PATH + "' }",
+            function,
+        )
+        # No código, as aspas em volta do caminho levam a crase de escape.
+        refusal = PS_VERSION_REFUSAL.replace('"', '`"').format(
+            version="$Version", path="$ScriptPath"
+        )
+        self.assertIn('Write-Host "' + refusal + '" -ForegroundColor Red', function)
+        self.assertIn("exit 1", function)
+
+    def test_powershell_setup_ends_telling_to_open_a_new_pwsh(self):
+        # O token entra pelo perfil do PowerShell 7. O script pode ter sido
+        # chamado com pwsh -File de uma janela de outro shell, onde o . $PROFILE
+        # carregaria outro perfil: a orientação começa pela janela nova do pwsh.
+        text = PS1_SCRIPT.read_text(encoding="utf-8-sig")
+        ending = (
+            "Write-Host 'Para usar o token, abra um novo PowerShell 7 (pwsh).'\n"
+            "Write-Host 'Se esta janela já é do pwsh, rode:'\n"
+            'Write-Host "  . `$PROFILE"\n'
+            "Write-Host ''\n"
+            "Write-Host 'Depois valide, no pwsh:'\n"
+            "Write-Host \"  if (`$env:SEVENPACE_API_TOKEN) { 'OK' }\"\n"
+        )
+        self.assertEqual(text.count(ending), 1)
+        self.assertNotIn("Para ativar nesta sessão", text)
+        self.assertNotIn("Ou abra um novo", text)
+        # O guia dá a mesma orientação.
+        guide = (SCRIPT.parents[1] / "processes/setup-7pace.md").read_text(encoding="utf-8")
+        prose = " ".join(line.lstrip("> ").strip() for line in guide.splitlines())
+        self.assertIn(
+            "Para usar o token, abra um novo `pwsh`. Se a janela em que você rodou o "
+            "script já é do `pwsh`, rode `. $PROFILE` nela.",
+            prose,
+        )
+        self.assertNotIn("Recarregue com", prose)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "pwsh não está instalado")
+    def test_powershell_version_refusal_runs(self):
+        function = self.ps1_block(
+            PS1_SCRIPT.read_text(encoding="utf-8-sig"), "function Assert-PowerShell7 {"
+        )
+        typed_path = "C:\\Meus projetos\\kit\\scripts\\setup-7pace.ps1"
+        # Marca o caso em que a recusa mostra o caminho do próprio arquivo de
+        # teste, que muda de máquina para máquina.
+        own_path = object()
+        # Versão e caminho passados à função, e versão e caminho que a recusa
+        # mostra (versão None: o script segue). A última versão é a do pwsh que
+        # roda o teste, do tipo que o PowerShell 7 usa.
+        cases = (
+            ("[version]'5.1.22621.4391'", f"-ScriptPath '{typed_path}'", "5.1.22621.4391", typed_path),
+            ("[version]'5.1.22621.4391'", "-ScriptPath $PSCommandPath", "5.1.22621.4391", own_path),
+            ("[version]'6.2.7'", "-ScriptPath ''", "6.2.7", PS_REFUSAL_FALLBACK_PATH),
+            ("[version]'5.1'", "", "5.1", PS_REFUSAL_FALLBACK_PATH),
+            ("[version]'7.0.0'", "-ScriptPath $PSCommandPath", None, None),
+            ("$PSVersionTable.PSVersion", "-ScriptPath $PSCommandPath", None, None),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for index, (version, path_argument, refused, shown_path) in enumerate(cases):
+                with self.subTest(versao=version, caminho=path_argument):
+                    checker = Path(directory) / f"versao-{index}.ps1"
+                    checker.write_text(
+                        "$ErrorActionPreference = 'Stop'\n" + function
+                        + f"Assert-PowerShell7 -Version ({version}) {path_argument}\n"
+                        + "Write-Output 'SEGUIU'\n",
+                        encoding="utf-8-sig",
+                    )
+                    result = subprocess.run(
+                        [shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-File", str(checker)],
+                        capture_output=True, text=True, encoding="utf-8", timeout=60,
+                    )
+                    self.assertEqual(result.stderr, "")
+                    if not refused:
+                        self.assertEqual(result.returncode, 0, result.stdout)
+                        self.assertEqual(result.stdout.strip(), "SEGUIU")
+                        continue
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    self.assertNotIn("SEGUIU", result.stdout)
+                    if shown_path is own_path:
+                        # O caminho exato varia (pasta temporária, links da pasta):
+                        # basta ser absoluto e terminar no nome do arquivo.
+                        head, tail = PS_VERSION_REFUSAL.format(version=refused, path="\n").split("\n")
+                        match = re.search(re.escape(head) + '([^"\\n]+)' + re.escape(tail), result.stdout)
+                        self.assertIsNotNone(match, result.stdout)
+                        self.assertTrue(Path(match.group(1)).is_absolute(), match.group(1))
+                        self.assertEqual(Path(match.group(1)).name, checker.name)
+                    else:
+                        self.assertIn(
+                            PS_VERSION_REFUSAL.format(version=refused, path=shown_path), result.stdout
+                        )
+            # Sem arquivo (o $PSCommandPath fica vazio, como num trecho colado no
+            # terminal), a recusa mostra o caminho a partir da raiz do repositório.
+            with self.subTest(versao="sem arquivo"):
+                only_function = Path(directory) / "so-a-funcao.ps1"
+                only_function.write_text(function, encoding="utf-8-sig")
+                quoted = str(only_function).replace("'", "''")
+                result = subprocess.run(
+                    [shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-Command",
+                     f"$ErrorActionPreference = 'Stop'; . '{quoted}'; "
+                     "Assert-PowerShell7 -Version ([version]'5.1') -ScriptPath $PSCommandPath; "
+                     "Write-Output 'SEGUIU'"],
+                    capture_output=True, text=True, encoding="utf-8", timeout=60,
+                )
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(
+                    PS_VERSION_REFUSAL.format(version="5.1", path=PS_REFUSAL_FALLBACK_PATH),
+                    result.stdout,
+                )
+                self.assertNotIn("SEGUIU", result.stdout)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "pwsh não está instalado")
+    def test_powershell_setup_lets_powershell_51_read_it_up_to_the_refusal(self):
+        # O Windows PowerShell 5.1 lê o arquivo inteiro antes de rodar a
+        # primeira linha: com sintaxe que só o 7 entende, ele falha na leitura
+        # e nunca chega à recusa da versão. Só o 7 entende os tokens de
+        # ternário, ??, ??=, ?., ?[], && e ||, o & de segundo plano, o bloco
+        # clean e o escape `u{...} das aspas duplas, que o 5.1 lê como texto.
+        # O PowerShell trata o #Requires, o using e o bloco param antes da
+        # primeira linha: um #Requires -Version 7 faria o 5.1 recusar com a
+        # mensagem dele, um using pode falhar na leitura, e um parâmetro pode
+        # parar o script antes da recusa. Por isso: sem #Requires, sem using e
+        # com o bloco param vazio.
+        # Depois, confere que a recusa é a primeira coisa que roda depois do
+        # $ErrorActionPreference.
+        check = r"""
+$ErrorActionPreference = 'Stop'
+$tokens = $null
+$parseErrors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:SCRIPT_TO_PARSE, [ref]$tokens, [ref]$parseErrors)
+if ($parseErrors.Count -gt 0) { Write-Output 'ERRO_DE_SINTAXE'; exit 1 }
+$onlyIn7 = @('QuestionMark', 'QuestionQuestion', 'QuestionQuestionEquals', 'QuestionDot', 'QuestionLBracket', 'AndAnd', 'OrOr')
+foreach ($token in $tokens) {
+    if ($onlyIn7 -contains [string]$token.Kind) { Write-Output "SO_DO_7 $($token.Kind) linha $($token.Extent.StartLineNumber)"; exit 1 }
+    if (($token.Kind -eq 'StringExpandable' -or $token.Kind -eq 'HereStringExpandable') -and $token.Text.Contains('`u{')) { Write-Output "ESCAPE_U linha $($token.Extent.StartLineNumber)"; exit 1 }
+}
+$background = @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.PipelineAst] -and $node.Background }, $true))
+if ($background.Count -ne 0) { Write-Output 'SEGUNDO_PLANO'; exit 1 }
+$clean = @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.ScriptBlockAst] -and $null -ne $node.CleanBlock }, $true))
+if ($clean.Count -ne 0) { Write-Output 'BLOCO_CLEAN'; exit 1 }
+if ($null -ne $ast.ScriptRequirements) { Write-Output 'TEM_REQUIRES'; exit 1 }
+if ($ast.UsingStatements.Count -ne 0) { Write-Output 'TEM_USING'; exit 1 }
+if ($null -eq $ast.ParamBlock -or $ast.ParamBlock.Parameters.Count -ne 0) { Write-Output 'PARAM_NAO_VAZIO'; exit 1 }
+$statements = @($ast.EndBlock.Statements)
+if ($statements[0].Extent.Text -ne "`$ErrorActionPreference = 'Stop'") { Write-Output 'PRIMEIRO_NAO_E_O_STOP'; exit 1 }
+if ($statements[1] -isnot [System.Management.Automation.Language.FunctionDefinitionAst] -or $statements[1].Name -ne 'Assert-PowerShell7') { Write-Output 'SEGUNDO_NAO_E_A_FUNCAO'; exit 1 }
+if ($statements[2].Extent.Text -ne '<<CHAMADA>>') { Write-Output 'TERCEIRO_NAO_E_A_RECUSA'; exit 1 }
+Write-Output 'LEITURA_DO_51_OK'
+""".replace("<<CHAMADA>>", PS_VERSION_CALL)
+        result = subprocess.run(
+            [shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-Command", check],
+            env={**os.environ, "SCRIPT_TO_PARSE": str(PS1_SCRIPT)},
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("LEITURA_DO_51_OK", result.stdout)
+
     def test_powershell_setup_writes_a_new_file_and_renames_it_over_the_target(self):
-        text = PS1_SCRIPT.read_text(encoding="utf-8")
+        text = PS1_SCRIPT.read_text(encoding="utf-8-sig")
         # Arquivo novo na mesma pasta do destino, criado só se o nome não existe.
         self.assertIn(
             "$tempFile = Join-Path ([System.IO.Path]::GetDirectoryName($secretFile))", text
@@ -501,34 +703,37 @@ class SevenPaceSetupTests(unittest.TestCase):
         ):
             self.assertNotIn(absent, code)
 
+        # O script exige PowerShell 7: a troca usa o File.Move com overwrite
+        # direto, sem procurar o método nem apagar o destino antes.
+        for absent in (
+            "GetMethod(",
+            "$moveWithOverwrite",
+            "[System.IO.File]::Delete(",
+            "[System.IO.File]::Move($tempFile, $secretFile)",
+        ):
+            self.assertNotIn(absent, code)
+
         acl_pos = text.index("Set-Acl -LiteralPath $tempFile -AclObject $acl")
         write_pos = text.index("Set-Content -LiteralPath $tempFile -Value $secretContent")
-        overload_pos = text.index(
-            "[System.IO.File].GetMethod('Move', [type[]]@([string], [string], [bool]))"
-        )
-        move_overwrite_pos = text.index("[System.IO.File]::Move($tempFile, $secretFile, $true)")
-        delete_pos = text.index("[System.IO.File]::Delete($secretFile)")
-        move_pos = text.index("[System.IO.File]::Move($tempFile, $secretFile)\n")
+        move_pos = text.index("[System.IO.File]::Move($tempFile, $secretFile, $true)")
         self.assertLess(acl_pos, write_pos)
-        self.assertLess(write_pos, overload_pos)
-        self.assertLess(overload_pos, move_overwrite_pos)
-        self.assertLess(move_overwrite_pos, delete_pos)
-        self.assertLess(delete_pos, move_pos)
+        self.assertLess(write_pos, move_pos)
 
-        # O try que grava e troca o nome não sai com exit (quem sai é o catch),
-        # e o finally apaga o arquivo novo se a troca não aconteceu.
+        # O try que grava e troca o nome tem só a gravação e a troca: não sai
+        # com exit (quem sai é o catch), e o finally apaga o arquivo novo se a
+        # troca não aconteceu.
         try_pos = text.rindex("\ntry {\n", 0, write_pos)
         catch_pos = text.index("\n} catch {\n", move_pos)
         finally_pos = text.index("\n} finally {\n", move_pos)
-        body = text[try_pos:catch_pos]
-        self.assertNotIn("exit", body)
-        self.assertNotIn("Assert-SafeSecretTarget", body)
+        self.assertEqual(
+            text[try_pos:catch_pos],
+            "\ntry {\n"
+            "    Set-Content -LiteralPath $tempFile -Value $secretContent -Encoding UTF8"
+            " -NoNewline:$false\n"
+            "    [System.IO.File]::Move($tempFile, $secretFile, $true)",
+        )
         finally_block = text[finally_pos:text.index("\n}\n", finally_pos + 1)]
         self.assertIn("Remove-Item -LiteralPath $tempFile -Force", finally_block)
-
-        for line in text.splitlines():
-            if "$tempFile" in line or "[System.IO.File]::" in line:
-                self.assertTrue(line.isascii(), line)
 
     def assert_queries_inside_their_own_try(self, block):
         # Sem acesso ao caminho, o Test-Path falha com erro, e o 'Stop' do script
@@ -545,8 +750,8 @@ class SevenPaceSetupTests(unittest.TestCase):
             self.assertTrue(inner_try < query < inner_catch, block)
 
     def test_powershell_rename_block_catches_the_failure_with_its_own_message(self):
-        text = PS1_SCRIPT.read_text(encoding="utf-8")
-        move_pos = text.index("[System.IO.File]::Move($tempFile, $secretFile)\n")
+        text = PS1_SCRIPT.read_text(encoding="utf-8-sig")
+        move_pos = text.index("[System.IO.File]::Move($tempFile, $secretFile, $true)\n")
         catch_pos = text.index("\n} catch {\n", move_pos)
         finally_pos = text.index("\n} finally {\n", move_pos)
         self.assertLess(catch_pos, finally_pos)
@@ -577,13 +782,10 @@ class SevenPaceSetupTests(unittest.TestCase):
         # A mensagem nunca leva o conteúdo do arquivo nem o token.
         for absent in ("$secretContent", "$tokenEscaped", "$token"):
             self.assertNotIn(absent, catch_block)
-        # O arquivo não tem BOM e o PowerShell 5.1 o lê na codificação ANSI.
-        for line in catch_block.splitlines():
-            self.assertTrue(line.isascii(), line)
 
     def test_powershell_rename_block_warns_when_the_new_file_stays(self):
-        text = PS1_SCRIPT.read_text(encoding="utf-8")
-        move_pos = text.index("[System.IO.File]::Move($tempFile, $secretFile)\n")
+        text = PS1_SCRIPT.read_text(encoding="utf-8-sig")
+        move_pos = text.index("[System.IO.File]::Move($tempFile, $secretFile, $true)\n")
         finally_pos = text.index("\n} finally {\n", move_pos)
         finally_block = text[finally_pos:text.index("\n}\n", finally_pos + 1)]
         # O Remove-Item e a consulta ficam no mesmo try interno, nessa ordem: um
@@ -613,8 +815,6 @@ class SevenPaceSetupTests(unittest.TestCase):
         self.assertLess(unchecked_pos, warning_pos)
         for absent in ("$secretContent", "$token"):
             self.assertNotIn(absent, finally_block)
-        for line in finally_block.splitlines():
-            self.assertTrue(line.isascii(), line)
 
     @unittest.skipUnless(shutil.which("pwsh"), "pwsh não está instalado")
     def test_powershell_rename_block_parses_as_expected(self):
@@ -628,9 +828,10 @@ $tries = @($ast.FindAll({ param($node) $node -is [System.Management.Automation.L
 if ($tries.Count -ne 1) { Write-Output "TRY_FINALLY $($tries.Count)"; exit 1 }
 $body = $tries[0].Body
 $bodyText = $body.Extent.Text
-foreach ($needed in @('Set-Content -LiteralPath $tempFile', '[System.IO.File]::Move($tempFile, $secretFile, $true)', '[System.IO.File]::Delete($secretFile)')) {
+foreach ($needed in @('Set-Content -LiteralPath $tempFile', '[System.IO.File]::Move($tempFile, $secretFile, $true)')) {
     if (-not $bodyText.Contains($needed)) { Write-Output "FALTA_NO_TRY $needed"; exit 1 }
 }
+if ($body.Statements.Count -ne 2) { Write-Output "TRY_COM_MAIS_QUE_GRAVAR_E_TROCAR $($body.Statements.Count)"; exit 1 }
 $exits = @($body.FindAll({ param($node) $node -is [System.Management.Automation.Language.ExitStatementAst] }, $true))
 if ($exits.Count -ne 0) { Write-Output 'EXIT_NO_TRY'; exit 1 }
 $asserts = @($body.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Assert-SafeSecretTarget' }, $true))
@@ -664,17 +865,16 @@ Write-Output 'TROCA_OK'
         ]
 
     def test_powershell_setup_refuses_values_outside_printable_ascii(self):
-        text = PS1_SCRIPT.read_text(encoding="utf-8")
+        text = PS1_SCRIPT.read_text(encoding="utf-8-sig")
         temp_pos = text.index("$tempFile = ")
         for check in self.ps1_ascii_checks(text):
             self.assertLess(text.index(check), temp_pos)
             self.assertIn("Nada foi gravado.", check)
             self.assertIn("exit 1", check)
-            self.assertTrue(check.isascii(), check)
 
     @unittest.skipUnless(shutil.which("pwsh"), "pwsh não está instalado")
     def test_powershell_refusal_outside_printable_ascii_runs(self):
-        checks = "".join(self.ps1_ascii_checks(PS1_SCRIPT.read_text(encoding="utf-8")))
+        checks = "".join(self.ps1_ascii_checks(PS1_SCRIPT.read_text(encoding="utf-8-sig")))
         checker_text = (
             "$ErrorActionPreference = 'Stop'\n"
             "$case = $env:SETUP_7PACE_CASES | ConvertFrom-Json\n"
@@ -718,7 +918,7 @@ Write-Output 'TROCA_OK'
     def ps1_rename_block(self):
         # Do setup-7pace.ps1: a linha que dá nome ao arquivo novo, a que o cria
         # e o bloco try/catch/finally que grava e troca o nome.
-        text = PS1_SCRIPT.read_text(encoding="utf-8")
+        text = PS1_SCRIPT.read_text(encoding="utf-8-sig")
         lines = text.splitlines()
         temp_line = next(line for line in lines if line.startswith("$tempFile = "))
         create_line = next(
@@ -743,38 +943,18 @@ Write-Output 'TROCA_OK'
     @unittest.skipUnless(shutil.which("pwsh"), "pwsh não está instalado")
     def test_powershell_rename_block_runs_in_a_temporary_folder(self):
         temp_line, create_line, block = self.ps1_rename_block()
-
-        # Marca qual ramo rodou, sem mudar o que cada ramo faz.
-        overwrite_call = "[System.IO.File]::Move($tempFile, $secretFile, $true)"
-        delete_call = "[System.IO.File]::Delete($secretFile)"
-        get_method = (
-            "$moveWithOverwrite = [System.IO.File].GetMethod("
-            "'Move', [type[]]@([string], [string], [bool]))"
-        )
-        for piece in (overwrite_call, delete_call, get_method):
-            self.assertEqual(block.count(piece), 1, piece)
-        block = block.replace(overwrite_call, "$branch = 'move-com-overwrite'; " + overwrite_call)
-        block = block.replace(delete_call, "$branch = 'delete-e-move'; " + delete_call)
-        # O ramo do Windows PowerShell 5.1, forçado no pwsh.
-        forced_block = block.replace(get_method, "$moveWithOverwrite = $null")
         prefix = (
             "$ErrorActionPreference = 'Stop'\n"
             "$secretFile = Join-Path $env:SETUP_7PACE_DIR '.7pace.ps1'\n"
             "$secretContent = $env:SETUP_7PACE_CONTENT\n"
-            "$branch = 'nenhum'\n"
             f"{temp_line}\n{create_line}\n"
             "$Error.Clear()\n"
         )
-        # A gravação que dá certo não deixa erro nenhum no $Error.
-        suffix = 'Write-Output "RAMO $branch"\nWrite-Output "ERROS $($Error.Count)"\n'
-        cases = (
-            ("destino ausente", False, block, "move-com-overwrite"),
-            ("destino existente", True, block, "move-com-overwrite"),
-            ("ramo do 5.1 com destino existente", True, forced_block, "delete-e-move"),
-            ("ramo do 5.1 com destino ausente", False, forced_block, "delete-e-move"),
-        )
+        # A gravação que dá certo segue adiante e não deixa erro no $Error.
+        suffix = "Write-Output 'DEPOIS_DO_BLOCO'\nWrite-Output \"ERROS $($Error.Count)\"\n"
+        cases = (("destino ausente", False), ("destino existente", True))
         with tempfile.TemporaryDirectory() as directory:
-            for index, (name, existing, case_block, expected_branch) in enumerate(cases):
+            for index, (name, existing) in enumerate(cases):
                 with self.subTest(caso=name):
                     work = Path(directory) / f"caso-{index}"
                     work.mkdir()
@@ -784,7 +964,7 @@ Write-Output 'TROCA_OK'
                         target.write_text("conteudo-antigo\n")
                         old_inode = target.stat().st_ino
                     checker = Path(directory) / f"troca-{index}.ps1"
-                    checker.write_text(prefix + case_block + suffix, encoding="utf-8-sig")
+                    checker.write_text(prefix + block + suffix, encoding="utf-8-sig")
                     result = subprocess.run(
                         [shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-File", str(checker)],
                         env={
@@ -795,8 +975,7 @@ Write-Output 'TROCA_OK'
                         capture_output=True, text=True, timeout=60,
                     )
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertIn(f"RAMO {expected_branch}", result.stdout)
-                    self.assertIn("ERROS 0\n", result.stdout)
+                    self.assertIn("DEPOIS_DO_BLOCO\nERROS 0\n", result.stdout)
                     self.assertNotIn(PS_LEFTOVER_WARNING, result.stdout + result.stderr)
                     self.assertNotIn("Sem como conferir", result.stdout + result.stderr)
                     self.assertEqual(sorted(path.name for path in work.iterdir()), [".7pace.ps1"])
@@ -810,27 +989,14 @@ Write-Output 'TROCA_OK'
     def test_powershell_rename_failure_shows_its_own_message_and_removes_the_new_file(self):
         temp_line, create_line, block = self.ps1_rename_block()
 
-        # Mostra na saída qual ramo chegou a rodar, sem mudar o que cada ramo faz.
-        overwrite_call = "[System.IO.File]::Move($tempFile, $secretFile, $true)"
-        delete_call = "[System.IO.File]::Delete($secretFile)"
-        get_method = (
-            "$moveWithOverwrite = [System.IO.File].GetMethod("
-            "'Move', [type[]]@([string], [string], [bool]))"
-        )
-        for piece in (overwrite_call, delete_call, get_method):
-            self.assertEqual(block.count(piece), 1, piece)
-        block = block.replace(
-            overwrite_call, "Write-Output 'RAMO move-com-overwrite'; " + overwrite_call
-        )
-        block = block.replace(delete_call, "Write-Output 'RAMO delete-e-move'; " + delete_call)
-        # O ramo do Windows PowerShell 5.1, forçado no pwsh.
-        forced_block = block.replace(get_method, "$moveWithOverwrite = $null")
-        # No ramo do 5.1, o Delete funciona e o Move parte de um nome que não
-        # existe: o destino fica sem arquivo.
-        plain_move = "[System.IO.File]::Move($tempFile, $secretFile)"
-        self.assertEqual(forced_block.count(plain_move), 1, plain_move)
-        move_fails_block = forced_block.replace(
-            plain_move, "[System.IO.File]::Move($tempFile + '.ausente', $secretFile)"
+        # Mostra na saída se a troca de nome chegou a rodar, sem mudar o que ela faz.
+        move_call = "[System.IO.File]::Move($tempFile, $secretFile, $true)"
+        self.assertEqual(block.count(move_call), 1, move_call)
+        block = block.replace(move_call, "Write-Output 'TROCA_CHAMADA'; " + move_call)
+        # A troca falha com o arquivo anterior no destino: a origem dela passa a
+        # ser um nome que não existe.
+        move_fails_block = block.replace(
+            move_call, "[System.IO.File]::Move($tempFile + '.ausente', $secretFile, $true)"
         )
         prefix = (
             "$ErrorActionPreference = 'Stop'\n"
@@ -840,33 +1006,32 @@ Write-Output 'TROCA_OK'
         )
         suffix = "Write-Output 'DEPOIS_DO_BLOCO'\n"
         # Nome, o que há no destino antes, linha que cria o arquivo novo, bloco,
-        # ramo que chega a rodar, estado que a mensagem informa, o que há no
-        # destino depois e se o arquivo novo fica na pasta.
+        # se a troca de nome chega a rodar, estado que a mensagem informa, o que
+        # há no destino depois e se o arquivo novo fica na pasta.
         cases = (
-            ("pasta no destino", "pasta", create_line, block, "move-com-overwrite",
+            ("pasta no destino", "pasta", create_line, block, True,
              PS_STATE_FOLDER, "pasta", False),
-            ("ramo do 5.1 com pasta no destino", "pasta", create_line, forced_block,
-             "delete-e-move", PS_STATE_FOLDER, "pasta", False),
             ("gravação falha com destino existente", "arquivo", PS_FOLDER_AS_NEW_FILE, block,
-             None, PS_STATE_KEPT, "arquivo", False),
-            ("ramo do 5.1, gravação falha com destino existente", "arquivo",
-             PS_FOLDER_AS_NEW_FILE, forced_block, None, PS_STATE_KEPT, "arquivo", False),
-            ("ramo do 5.1, o Delete funciona e o Move falha", "arquivo", create_line,
-             move_fails_block, "delete-e-move", PS_STATE_MISSING, None, False),
+             False, PS_STATE_KEPT, "arquivo", False),
+            ("a troca falha com destino existente", "arquivo", create_line, move_fails_block,
+             True, PS_STATE_KEPT, "arquivo", False),
+            # Primeira instalação: o destino não existia, e a gravação falha.
+            ("gravação falha sem destino antes", None, PS_FOLDER_AS_NEW_FILE, block,
+             False, PS_STATE_MISSING, None, False),
             ("o arquivo novo não sai", "pasta", create_line, PS_REMOVE_ITEM_FAILS + block,
-             "move-com-overwrite", PS_STATE_FOLDER, "pasta", True),
+             True, PS_STATE_FOLDER, "pasta", True),
         )
         with tempfile.TemporaryDirectory() as directory:
             for index, case in enumerate(cases):
-                (name, target_kind, new_file_line, case_block, branch, state, target_after,
-                 new_file_stays) = case
+                (name, target_kind, new_file_line, case_block, move_reached, state,
+                 target_after, new_file_stays) = case
                 with self.subTest(caso=name):
                     work = Path(directory) / f"caso-{index}"
                     work.mkdir()
                     target = work / ".7pace.ps1"
                     if target_kind == "pasta":
                         target.mkdir()
-                    else:
+                    elif target_kind == "arquivo":
                         target.write_text("conteudo-antigo\n")
                     checker = Path(directory) / f"falha-{index}.ps1"
                     checker.write_text(
@@ -879,10 +1044,7 @@ Write-Output 'TROCA_OK'
                     # Nenhuma consulta falhou: nada de aviso sem conferir.
                     self.assertNotIn("Sem como conferir", output)
                     self.assertNotIn("DEPOIS_DO_BLOCO", result.stdout)
-                    if branch:
-                        self.assertIn(f"RAMO {branch}", result.stdout)
-                    else:
-                        self.assertNotIn("RAMO ", result.stdout)
+                    self.assertEqual("TROCA_CHAMADA" in result.stdout, move_reached, result.stdout)
                     for raw_error in ("Exception calling", "Line |", "At line"):
                         self.assertNotIn(raw_error, output)
                     self.assertNotIn("valor-de-teste", output)
@@ -1010,7 +1172,7 @@ Write-Output 'TROCA_OK'
         return text[start:end]
 
     def test_powershell_setup_uses_the_language_escape_for_both_values(self):
-        text = PS1_SCRIPT.read_text(encoding="utf-8")
+        text = PS1_SCRIPT.read_text(encoding="utf-8-sig")
         lines = text.splitlines()
         escape_lines = [line for line in lines if PS_ESCAPE in line]
         self.assertEqual(
@@ -1018,10 +1180,6 @@ Write-Output 'TROCA_OK'
             [f"$tokenEscaped = {PS_ESCAPE}($token)", f"$baseUrlEscaped = {PS_ESCAPE}($baseUrl)"],
         )
         self.assertEqual([line for line in lines if "-replace \"'\"" in line], [])
-        # O arquivo não tem BOM e o PowerShell 5.1 o lê na codificação ANSI:
-        # as linhas do escape ficam só em ASCII.
-        for line in escape_lines:
-            self.assertTrue(line.isascii(), line)
 
         block = self.ps1_content_block(text)
         self.assertIn("`$env:SEVENPACE_API_TOKEN = '$tokenEscaped'", block)
@@ -1029,7 +1187,7 @@ Write-Output 'TROCA_OK'
 
     @unittest.skipUnless(shutil.which("pwsh"), "pwsh não está instalado")
     def test_powershell_secret_content_keeps_each_single_quote_form_inside_its_literal(self):
-        block = self.ps1_content_block(PS1_SCRIPT.read_text(encoding="utf-8"))
+        block = self.ps1_content_block(PS1_SCRIPT.read_text(encoding="utf-8-sig"))
         cases = [
             {
                 "token": f"a{quote}b",

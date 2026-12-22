@@ -1,4 +1,4 @@
-# =============================================================
+﻿# =============================================================
 # setup-7pace.ps1 — Configura SEVENPACE_API_TOKEN e SEVENPACE_BASE_URL
 # armazenando o token em $HOME\.7pace.ps1 (fora do $PROFILE).
 #
@@ -10,17 +10,39 @@
 #     nos programas abertos dela, inclusive a ferramenta de IA.
 #     Ver processes/setup-7pace.md.
 #
-# Como rodar:
-#   .\scripts\setup-7pace.ps1
+# Como rodar, no diretório do repositório:
+#   pwsh -File .\scripts\setup-7pace.ps1
 #
-# Em PowerShell 5.1+ ou 7.x. Funciona em Windows nativo, não em WSL
-# (use o setup-7pace.sh dentro do WSL).
+# Exige PowerShell 7 ou mais novo (pwsh). Funciona em Windows nativo, não
+# em WSL (use o setup-7pace.sh dentro do WSL). No Windows PowerShell 5.1,
+# o script recusa logo no começo e não mexe em nada.
+#
+# Este arquivo é salvo em UTF-8 com BOM. Sem o BOM, o Windows PowerShell
+# 5.1 lê o arquivo na página de código do sistema, alguns caracteres viram
+# aspas, e o script nem chega à recusa. Pelo mesmo motivo, o arquivo
+# inteiro fica com sintaxe que o 5.1 entende: sem ternário, sem ?? ou ?.
+# e sem && ou || entre comandos.
 # =============================================================
 
 [CmdletBinding()]
 param()
 
 $ErrorActionPreference = 'Stop'
+
+# Recusa versão anterior ao PowerShell 7 antes de mexer no disco ou no $PROFILE.
+# O comando da mensagem leva o caminho deste arquivo. Sem caminho (o script
+# rodou sem arquivo, por exemplo colado no terminal), usa o caminho a partir
+# da raiz do repositório.
+function Assert-PowerShell7 {
+    param($Version, [string]$ScriptPath)
+    if ($Version.Major -lt 7) {
+        if ([string]::IsNullOrEmpty($ScriptPath)) { $ScriptPath = '.\scripts\setup-7pace.ps1' }
+        Write-Host "Este script precisa do PowerShell 7 ou mais novo, e esta sessão é do PowerShell $Version. Nada foi gravado. Rode com o pwsh: pwsh -File `"$ScriptPath`"" -ForegroundColor Red
+        exit 1
+    }
+}
+
+Assert-PowerShell7 -Version $PSVersionTable.PSVersion -ScriptPath $PSCommandPath
 
 $secretFile = Join-Path $HOME '.7pace.ps1'
 $baseUrlDefault = 'https://<SEVENPACE_ORG>.timehub.7pace.com'
@@ -137,22 +159,12 @@ try {
 }
 
 # --- Gravar o token no arquivo novo e trocar o nome por cima do destino ---
-# O arquivo novo leva a ACL dele. No PowerShell 7 (.NET Core 3.0+), o
-# File.Move com overwrite troca o arquivo de uma vez. No Windows
-# PowerShell 5.1 (.NET Framework) esse Move falta: o destino sai com
-# File.Delete e o arquivo novo entra no lugar. Os dois recusam uma pasta
-# no destino, onde o Move-Item poria o arquivo dentro dela.
-# No Windows PowerShell 5.1, se o Move falhar depois do Delete, o destino
-# fica sem arquivo nenhum e o setup precisa ser rodado de novo.
+# O arquivo novo leva a ACL dele. O File.Move com overwrite troca o arquivo
+# de uma vez e recusa uma pasta no destino, onde o Move-Item poria o
+# arquivo dentro dela.
 try {
     Set-Content -LiteralPath $tempFile -Value $secretContent -Encoding UTF8 -NoNewline:$false
-    $moveWithOverwrite = [System.IO.File].GetMethod('Move', [type[]]@([string], [string], [bool]))
-    if ($null -ne $moveWithOverwrite) {
-        [System.IO.File]::Move($tempFile, $secretFile, $true)
-    } else {
-        [System.IO.File]::Delete($secretFile)
-        [System.IO.File]::Move($tempFile, $secretFile)
-    }
+    [System.IO.File]::Move($tempFile, $secretFile, $true)
 } catch {
     # Falha ao gravar ou ao trocar o nome: diz em que estado o destino ficou e o motivo.
     $reason = $_.Exception.GetBaseException().Message
@@ -164,7 +176,7 @@ try {
         } elseif (Test-Path -LiteralPath $secretFile -PathType Container) {
             $state = 'O destino virou uma pasta: tire-a do caminho e rode o setup de novo.'
         } else {
-            $state = 'O destino ficou sem arquivo: rode o setup de novo.'
+            $state = 'O destino continua sem arquivo: rode o setup de novo.'
         }
     } catch {
         $state = 'Sem como conferir em que estado o destino ficou: confira-o antes de rodar o setup de novo.'
@@ -212,9 +224,10 @@ $secureToken.Dispose()
 
 Write-Host ''
 Write-Host '─────────────────────────────────────────────'
-Write-Host 'Para ativar nesta sessão:'
+Write-Host 'Para usar o token, abra um novo PowerShell 7 (pwsh).'
+Write-Host 'Se esta janela já é do pwsh, rode:'
 Write-Host "  . `$PROFILE"
 Write-Host ''
-Write-Host 'Ou abra um novo PowerShell. Depois valide:'
+Write-Host 'Depois valide, no pwsh:'
 Write-Host "  if (`$env:SEVENPACE_API_TOKEN) { 'OK' }"
 Write-Host '─────────────────────────────────────────────'
