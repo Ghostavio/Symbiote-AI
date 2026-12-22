@@ -61,6 +61,47 @@ check_secret_file_target() {
   fi
 }
 
+# Opção do mv que troca o nome por cima de um link para pasta, em vez de
+# pôr o arquivo dentro dela: -T no mv do GNU, -h no mv do macOS.
+MV_TARGET_OPT=""
+if mv --version >/dev/null 2>&1; then
+  MV_TARGET_OPT="-T"
+elif $IS_MACOS; then
+  MV_TARGET_OPT="-h"
+fi
+
+# O arquivo novo que ainda não tomou o nome do $SECRET_FILE. Se o script
+# parar antes da troca, o trap o apaga.
+SECRET_TMP=""
+remove_secret_tmp() {
+  if [[ -n "$SECRET_TMP" && -f "$SECRET_TMP" ]]; then
+    rm -f -- "$SECRET_TMP"
+  fi
+}
+trap remove_secret_tmp EXIT
+
+# Grava a entrada padrão num arquivo novo na pasta do $SECRET_FILE, com
+# permissão 600 antes do conteúdo, e só então troca o nome por cima dele.
+# Depois da troca, confere que o $SECRET_FILE é um arquivo regular, e não
+# link nem pasta; se não for, apaga o arquivo novo que o mv tenha posto
+# dentro da pasta e sai com erro.
+write_secret_file() {
+  local inside_folder
+  check_secret_file_target
+  SECRET_TMP="$(mktemp "$SECRET_FILE.XXXXXX")"
+  chmod 600 "$SECRET_TMP"
+  cat > "$SECRET_TMP"
+  check_secret_file_target
+  inside_folder="$SECRET_FILE/${SECRET_TMP##*/}"
+  mv -f ${MV_TARGET_OPT:+"$MV_TARGET_OPT"} -- "$SECRET_TMP" "$SECRET_FILE"
+  SECRET_TMP=""
+  if [[ ! -f "$SECRET_FILE" || -L "$SECRET_FILE" ]]; then
+    rm -f -- "$inside_folder" || true
+    echo "✗ $SECRET_FILE não é um arquivo regular depois da troca de nome — nada foi gravado nele, abortando." >&2
+    exit 1
+  fi
+}
+
 check_secret_file_target
 
 echo "🔑 Setup 7pace Timetracker"
@@ -124,17 +165,12 @@ case "$STORAGE_MODE" in
       echo "✗ Falha ao gravar no Keychain, abortando." >&2
       exit 1
     fi
-    check_secret_file_target
-    if [[ -f "$SECRET_FILE" ]]; then
-      chmod 600 "$SECRET_FILE"
-    fi
-    cat > "$SECRET_FILE" <<EOF
+    write_secret_file <<EOF
 # 7pace Timetracker — token no macOS Keychain (gerado por setup-7pace.sh)
 # Este arquivo NÃO contém o token: apenas o comando que o recupera.
 export SEVENPACE_API_TOKEN=\$(security find-generic-password -s '$KEYCHAIN_SERVICE' -a "\$USER" -w 2>/dev/null)
 export SEVENPACE_BASE_URL=$BASE_URL_QUOTED
 EOF
-    chmod 600 "$SECRET_FILE"
     echo "✓ $SECRET_FILE gravado (referencia o Keychain, não contém o token)"
     ;;
   file)
@@ -149,18 +185,13 @@ EOF
       echo "✗ Token contém quebra de linha (CR), abortando." >&2
       exit 1
     fi
-    check_secret_file_target
-    if [[ -f "$SECRET_FILE" ]]; then
-      chmod 600 "$SECRET_FILE"
-    fi
     TOKEN_QUOTED="$(quote_single "$TOKEN")"
-    cat > "$SECRET_FILE" <<EOF
+    write_secret_file <<EOF
 # 7pace Timetracker — gerado por scripts/setup-7pace.sh
 # NÃO commitar. NÃO compartilhar. NÃO abrir em IDE com AI.
 export SEVENPACE_API_TOKEN=$TOKEN_QUOTED
 export SEVENPACE_BASE_URL=$BASE_URL_QUOTED
 EOF
-    chmod 600 "$SECRET_FILE"
     echo "✓ Token gravado em $SECRET_FILE (permissão 600)"
     ;;
 esac

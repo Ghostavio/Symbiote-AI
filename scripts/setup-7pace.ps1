@@ -79,6 +79,11 @@ if ($token -match '[\r\n]') {
     Write-Host '✗ Token contém quebra de linha (CR ou LF) — abortando.' -ForegroundColor Red
     exit 1
 }
+# Recusa caractere de controle ou fora do ASCII: aceita apenas de U+0020 a U+007E.
+if ($token -cmatch '[^\x20-\x7E]') {
+    Write-Host 'Token recusado: tem caractere de controle ou fora do ASCII. Nada foi gravado.' -ForegroundColor Red
+    exit 1
+}
 
 $baseUrl = Read-Host -Prompt "Base URL [$baseUrlDefault]"
 if ([string]::IsNullOrWhiteSpace($baseUrl)) { $baseUrl = $baseUrlDefault }
@@ -86,11 +91,16 @@ if ($baseUrl -match '[\r\n]') {
     Write-Host '✗ Base URL contém quebra de linha (CR ou LF) — abortando.' -ForegroundColor Red
     exit 1
 }
+if ($baseUrl -cmatch '[^\x20-\x7E]') {
+    Write-Host 'Base URL recusada: tem caractere de controle ou fora do ASCII. Nada foi gravado.' -ForegroundColor Red
+    exit 1
+}
 
 # --- Gravar $HOME\.7pace.ps1 ---
-# Escapar aspas simples para literal PowerShell
-$tokenEscaped = $token -replace "'", "''"
-$baseUrlEscaped = $baseUrl -replace "'", "''"
+# Escapar os valores para literal entre aspas simples com o escape do
+# PowerShell, que cobre todas as formas de aspa simples da linguagem.
+$tokenEscaped = [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($token)
+$baseUrlEscaped = [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($baseUrl)
 
 $secretContent = @"
 # 7pace Timetracker — gerado por scripts/setup-7pace.ps1
@@ -99,14 +109,14 @@ $secretContent = @"
 `$env:SEVENPACE_BASE_URL = '$baseUrlEscaped'
 "@
 
-# --- Criar arquivo vazio (se novo) e restringir ACL ANTES de gravar o token ---
+# --- Criar um arquivo novo na mesma pasta e restringir ACL ANTES de gravar o token ---
 Assert-SafeSecretTarget -Path $secretFile
-$existedBefore = $null -ne (Get-Item -LiteralPath $secretFile -Force -ErrorAction SilentlyContinue)
+$tempFile = Join-Path ([System.IO.Path]::GetDirectoryName($secretFile)) ('.7pace.ps1.' + [System.IO.Path]::GetRandomFileName())
+$tempCreated = $false
 try {
-    if (-not $existedBefore) {
-        Set-Content -LiteralPath $secretFile -Value '' -Encoding UTF8 -NoNewline
-    }
-    $acl = Get-Acl -LiteralPath $secretFile
+    [System.IO.File]::Open($tempFile, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None).Dispose()
+    $tempCreated = $true
+    $acl = Get-Acl -LiteralPath $tempFile
     $acl.SetAccessRuleProtection($true, $false)  # remove herança
     foreach ($existingRule in @($acl.Access)) {
         [void]$acl.RemoveAccessRule($existingRule)
@@ -117,17 +127,37 @@ try {
         'FullControl',
         'Allow')
     $acl.AddAccessRule($rule)
-    Set-Acl -LiteralPath $secretFile -AclObject $acl
+    Set-Acl -LiteralPath $tempFile -AclObject $acl
 } catch {
-    if (-not $existedBefore -and ($null -ne (Get-Item -LiteralPath $secretFile -Force -ErrorAction SilentlyContinue))) {
-        Remove-Item -LiteralPath $secretFile -Force -ErrorAction SilentlyContinue
+    if ($tempCreated) {
+        Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
     }
     Write-Host "✗ Não foi possível restringir ACL de $secretFile — nada foi gravado: $_" -ForegroundColor Red
     exit 1
 }
 
-Assert-SafeSecretTarget -Path $secretFile
-Set-Content -LiteralPath $secretFile -Value $secretContent -Encoding UTF8 -NoNewline:$false
+# --- Gravar o token no arquivo novo e trocar o nome por cima do destino ---
+# O arquivo novo leva a ACL dele. No PowerShell 7 (.NET Core 3.0+), o
+# File.Move com overwrite troca o arquivo de uma vez. No Windows
+# PowerShell 5.1 (.NET Framework) esse Move falta: o destino sai com
+# File.Delete e o arquivo novo entra no lugar. Os dois recusam uma pasta
+# no destino, onde o Move-Item poria o arquivo dentro dela.
+# No Windows PowerShell 5.1, se o Move falhar depois do Delete, o destino
+# fica sem arquivo nenhum e o setup precisa ser rodado de novo.
+try {
+    Set-Content -LiteralPath $tempFile -Value $secretContent -Encoding UTF8 -NoNewline:$false
+    $moveWithOverwrite = [System.IO.File].GetMethod('Move', [type[]]@([string], [string], [bool]))
+    if ($null -ne $moveWithOverwrite) {
+        [System.IO.File]::Move($tempFile, $secretFile, $true)
+    } else {
+        [System.IO.File]::Delete($secretFile)
+        [System.IO.File]::Move($tempFile, $secretFile)
+    }
+} finally {
+    if (Test-Path -LiteralPath $tempFile) {
+        Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
+    }
+}
 Write-Host "✓ Token gravado em $secretFile (ACL restrita a $userId)" -ForegroundColor Green
 
 # --- Adicionar dot-source ao $PROFILE (idempotente) ---
