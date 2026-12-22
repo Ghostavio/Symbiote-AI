@@ -160,6 +160,14 @@ if ! $DRY_RUN; then
     echo "  Nada foi enviado." >&2
     exit 1
   fi
+
+  # Só o tipo selecionado precisa estar configurado. O dry-run continua
+  # mostrando o marcador para ajudar a identificar o mapeamento que falta.
+  if [[ -z "$ACTIVITY_TYPE_ID" || "$ACTIVITY_TYPE_ID" == *[[:space:]\<\>]* ]]; then
+    echo "[7pace] Configure o ID de atividade do tipo selecionado em scripts/sync-7pace.sh." >&2
+    echo "  Use o ID do seu tenant, sem espaços ou marcadores. Nada foi enviado." >&2
+    exit 1
+  fi
 fi
 
 BODY=$(WORK_ITEM_ID="$WORK_ITEM_ID" DURATION_SECONDS="$DURATION_SECONDS" \

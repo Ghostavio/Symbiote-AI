@@ -27,14 +27,25 @@ def personalizar(texto):
     return re.sub(r"<7PACE_ACTIVITY_ID_[A-Z_]+>", ID_ATIVIDADE_FICTICIO, texto)
 
 
+def copy_script(scripts, development_id=None):
+    """Permite configurar um único tipo, como num projeto com mapeamento parcial."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    if development_id is not None:
+        text = text.replace("<7PACE_ACTIVITY_ID_DESENVOLVIMENTO>", development_id)
+    script = scripts / SCRIPT.name
+    script.write_text(text, encoding="utf-8")
+    shutil.copyfile(INTERVAL_HELPER, scripts / INTERVAL_HELPER.name)
+    return script
+
+
 class SevenPaceSyncTests(unittest.TestCase):
-    def run_sync(self, *flags, legacy_env=None, extra_env=None, start="2026-01-14T14:00:00Z", end="2026-01-14T15:00:00Z"):
+    def run_sync(self, *flags, legacy_env=None, extra_env=None, development_id=None,
+                 start="2026-01-14T14:00:00Z", end="2026-01-14T15:00:00Z"):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             scripts = root / "scripts"
             scripts.mkdir()
-            script = shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
-            shutil.copyfile(INTERVAL_HELPER, scripts / INTERVAL_HELPER.name)
+            script = copy_script(scripts, development_id)
             curl = scripts / "curl"
             curl.write_text('#!/bin/sh\nprintf "%s\\n" "curl chamado" >&2\nexit 99\n')
             curl.chmod(0o755)
@@ -42,11 +53,7 @@ class SevenPaceSyncTests(unittest.TestCase):
                 env_file = root / ".claude/integrations/timetracking/.env"
                 env_file.parent.mkdir(parents=True)
                 env_file.write_text(legacy_env)
-            env = {
-                name: value for name, value in os.environ.items()
-                if not name.startswith("SEVENPACE_")
-            }
-            env["PATH"] = f"{scripts}{os.pathsep}{env['PATH']}"
+            env = {"PATH": f"{scripts}{os.pathsep}{os.environ['PATH']}"}
             env.update(extra_env or {})
             return subprocess.run(
                 [
@@ -108,14 +115,34 @@ class SevenPaceSyncTests(unittest.TestCase):
                 self.assertNotIn("token-sintetico", result.stdout + result.stderr)
                 self.assertNotIn("Injetado", result.stdout + result.stderr)
 
+    def test_live_run_rejects_unconfigured_selected_activity_before_curl(self):
+        env = {
+            "SEVENPACE_API_TOKEN": "token-sintetico",
+            "SEVENPACE_BASE_URL": "https://synthetic.invalid",
+        }
+        for development_id, activity in (
+            (None, "Desenvolvimento"),
+            ("", "Desenvolvimento"),
+            (" ", "Desenvolvimento"),
+            ("id parcial", "Desenvolvimento"),
+            (ID_ATIVIDADE_FICTICIO, "Reunião"),
+        ):
+            with self.subTest(development_id=development_id, activity=activity):
+                result = self.run_sync(
+                    "--activity-type", activity, extra_env=env, development_id=development_id,
+                )
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("ID de atividade", result.stderr)
+                self.assertNotIn("curl chamado", result.stderr)
+                self.assertNotIn(env["SEVENPACE_API_TOKEN"], result.stdout + result.stderr)
+
     def test_live_run_sends_token_header_through_stdin_not_argv(self):
         token = "token-sintetico-de-teste"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             scripts = root / "scripts"
             scripts.mkdir()
-            script = shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
-            shutil.copyfile(INTERVAL_HELPER, scripts / INTERVAL_HELPER.name)
+            script = copy_script(scripts, ID_ATIVIDADE_FICTICIO)
             args_file = root / "curl-args.txt"
             stdin_file = root / "curl-stdin.txt"
             curl = scripts / "curl"
@@ -127,16 +154,12 @@ class SevenPaceSyncTests(unittest.TestCase):
             )
             curl.chmod(0o755)
             env = {
-                name: value for name, value in os.environ.items()
-                if not name.startswith("SEVENPACE_")
-            }
-            env.update({
-                "PATH": f"{scripts}{os.pathsep}{env['PATH']}",
+                "PATH": f"{scripts}{os.pathsep}{os.environ['PATH']}",
                 "SEVENPACE_API_TOKEN": token,
                 "SEVENPACE_BASE_URL": "https://synthetic.invalid",
                 "MOCK_ARGS": str(args_file),
                 "MOCK_STDIN": str(stdin_file),
-            })
+            }
             result = subprocess.run(
                 [
                     "/bin/bash", script,
@@ -220,8 +243,7 @@ class SevenPaceSyncTests(unittest.TestCase):
             root = Path(directory)
             scripts = root / "scripts"
             scripts.mkdir()
-            script = shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
-            shutil.copyfile(INTERVAL_HELPER, scripts / INTERVAL_HELPER.name)
+            script = copy_script(scripts, ID_ATIVIDADE_FICTICIO)
             args_file = root / "curl-args.txt"
             curl = scripts / "curl"
             curl.write_text(
@@ -232,15 +254,11 @@ class SevenPaceSyncTests(unittest.TestCase):
             )
             curl.chmod(0o755)
             env = {
-                name: value for name, value in os.environ.items()
-                if not name.startswith("SEVENPACE_")
-            }
-            env.update({
-                "PATH": f"{scripts}{os.pathsep}{env['PATH']}",
+                "PATH": f"{scripts}{os.pathsep}{os.environ['PATH']}",
                 "SEVENPACE_API_TOKEN": "token-sintetico",
                 "SEVENPACE_BASE_URL": "https://synthetic.invalid:8443/sub/",
                 "MOCK_ARGS": str(args_file),
-            })
+            }
             result = subprocess.run(
                 [
                     "/bin/bash", script,
@@ -318,6 +336,7 @@ class SevenPaceSyncTests(unittest.TestCase):
     def test_missing_option_value_or_flag_as_value_fails_before_curl(self):
         result = subprocess.run(
             ["/bin/bash", str(SCRIPT), "--description"],
+            env={"PATH": os.environ["PATH"]},
             capture_output=True, text=True, timeout=10,
         )
         self.assertEqual(result.returncode, 1)
@@ -328,20 +347,15 @@ class SevenPaceSyncTests(unittest.TestCase):
             root = Path(directory)
             scripts = root / "scripts"
             scripts.mkdir()
-            script = shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
-            shutil.copyfile(INTERVAL_HELPER, scripts / INTERVAL_HELPER.name)
+            script = copy_script(scripts, ID_ATIVIDADE_FICTICIO)
             curl = scripts / "curl"
             curl.write_text('#!/bin/sh\nprintf "%s\\n" "curl chamado" >&2\nexit 99\n')
             curl.chmod(0o755)
             env = {
-                name: value for name, value in os.environ.items()
-                if not name.startswith("SEVENPACE_")
-            }
-            env.update({
-                "PATH": f"{scripts}{os.pathsep}{env['PATH']}",
+                "PATH": f"{scripts}{os.pathsep}{os.environ['PATH']}",
                 "SEVENPACE_API_TOKEN": "token-sintetico",
                 "SEVENPACE_BASE_URL": "https://synthetic.invalid",
-            })
+            }
             flag_as_val = subprocess.run(
                 [
                     "/bin/bash", script,

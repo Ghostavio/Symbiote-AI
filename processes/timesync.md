@@ -70,7 +70,9 @@ Respeite como cada provedor representa vínculo com o tracker:
 
 ### 5. Tipos de atividade e horas faturáveis
 
-Use os tipos de atividade registrados na referência do projeto. No 7pace, os nomes aceitos por `--activity-type` ficam no bloco de Activity Type IDs de `scripts/sync-7pace.sh` e precisam ser mapeados para os IDs do seu tenant (`<7PACE_ACTIVITY_ID_*>`). Um nome fora dessa lista cai no ID de `Desenvolvimento`, sem aviso. O adaptador do Clockify envia todos os lançamentos como faturáveis (`billable: true`). Se um tipo de atividade do projeto não estiver nessa lista, ou se o projeto não faturar essas horas, avise o usuário e não sincronize até o adaptador ser ajustado. Ajustar o adaptador muda um script: faça isso só a pedido do usuário, fora da sincronização.
+Use os tipos de atividade registrados na referência do projeto. No 7pace, os nomes aceitos por `--activity-type` ficam no bloco de Activity Type IDs de `scripts/sync-7pace.sh` e precisam ser mapeados para os IDs do seu tenant (`<7PACE_ACTIVITY_ID_*>`). Um nome fora dessa lista cai no ID de `Desenvolvimento`, sem aviso. Confira o tipo e o ID no `--dry-run`. Se o ID selecionado estiver vazio, contiver espaços ou ainda trouxer um marcador, o script interrompe o envio antes de chamar o 7pace. No fluxo com os dois provedores, o Clockify também fica pendente.
+
+O adaptador do Clockify envia todos os lançamentos como faturáveis (`billable: true`). Se um tipo de atividade do projeto não estiver nessa lista, ou se o projeto não faturar essas horas, avise o usuário e não sincronize até o adaptador ser ajustado. Ajustar o adaptador muda um script. Faça isso só a pedido do usuário, fora da sincronização.
 
 ### 6. Segredos fora da conversa com a IA
 

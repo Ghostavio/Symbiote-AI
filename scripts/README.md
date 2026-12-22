@@ -38,7 +38,9 @@ O que o roteiro não garante: depois do setup, o token fica exportado no ambient
    **Opção D (`.env` legado)**, deprecada e mantida pra retrocompat:
    `.claude/integrations/timetracking/.env` ainda funciona como fallback, mas migrar para env vars exportados é recomendado. Ao migrar, tire do arquivo só as linhas `SEVENPACE_*`: as `CLOCKIFY_*` do mesmo arquivo continuam valendo para o Clockify (ver "Migração de `.env` legado" no [`setup-7pace`](../processes/setup-7pace.md)).
 
-3. **Recarregar shell:** `source ~/.zshrc` (ou abra novo terminal)
+3. Exporte também `SEVENPACE_BASE_URL` com o endereço HTTPS do seu tenant. O envio exige essa variável mesmo quando a URL do projeto já aparece no script. O `.env` legado só é lido quando o token não está exportado.
+
+4. Recarregue o shell com `source ~/.zshrc` ou abra um novo terminal.
 
 ### Uso
 
@@ -75,7 +77,9 @@ grep -q '[^[:space:]]' "<pasta>/descricao.txt" && ./scripts/sync-7pace.sh \
 
 ### Activity Types disponíveis
 
-Nomes de exemplo: ajuste à taxonomia do seu tenant e registre-os na seção Registro de Horas da referência do projeto.
+Mapeie os tipos que usa no bloco `Activity Type IDs` de `scripts/sync-7pace.sh` e registre-os na seção Registro de Horas da referência do projeto. Os nomes da tabela são exemplos. Veja [como obter os IDs do seu tenant](../processes/setup-7pace.md).
+
+Na simulação, `--dry-run` mostra o ID ou o marcador que falta substituir. No envio, um ID vazio, com espaços ou com `<` ou `>` interrompe a operação antes da primeira requisição. A verificação vale só para o tipo selecionado. O uso isolado do Clockify continua independente do 7pace.
 
 | Nome              | Descrição                              |
 | ----------------- | -------------------------------------- |
