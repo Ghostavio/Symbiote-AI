@@ -3,16 +3,34 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
+TESTS_DIR = Path(__file__).resolve().parent
+if str(TESTS_DIR) not in sys.path:
+    sys.path.insert(0, str(TESTS_DIR))
 
-ROOT = Path(__file__).resolve().parents[1]
+from test_sync_7pace import (  # noqa: E402
+    ID_ATIVIDADE_FICTICIO, MARCADOR_DO_KIT, URL_PERSONALIZADA, personalizar,
+)
+
+
+ROOT = TESTS_DIR.parent
 INTEGRATION = Path(".claude/integrations/timetracking")
 
 
 class SyncWrapperTests(unittest.TestCase):
-    def run_wrapper(self, *flags, clockify_status="201", clockify_token="synthetic"):
+    def run_wrapper(
+        self, *flags, clockify_status="201", clockify_token="synthetic",
+        personalized=False,
+    ):
+        """Roda o wrapper numa cópia dos scripts, com um curl falso.
+
+        Com personalized=True, a cópia tem os marcadores do kit trocados, e a
+        URL do 7pace é a URL personalizada.
+        """
+        sevenpace_url = URL_PERSONALIZADA if personalized else "https://synthetic.invalid"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for path in (
@@ -23,6 +41,10 @@ class SyncWrapperTests(unittest.TestCase):
             ):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / path, root / path)
+                if personalized:
+                    text = personalizar((root / path).read_text(encoding="utf-8"))
+                    self.assertNotRegex(text, MARCADOR_DO_KIT)
+                    (root / path).write_text(text, encoding="utf-8")
             curl = root / "curl"
             curl.write_text(
                 """#!/bin/bash
@@ -35,7 +57,7 @@ done
 printf '%s\\n' "$body" >> "$REQUESTS"
 case "$1" in
   https://api.clockify.me/*) printf '{"id":"clockify"}\\n%s\\n' "$CLOCKIFY_STATUS" ;;
-  https://synthetic.invalid/*) printf '{"data":{"id":"7pace"}}\\n201\\n' ;;
+  "$MOCK_7PACE_URL"/*) printf '{"data":{"id":"7pace"}}\\n201\\n' ;;
   *) exit 99 ;;
 esac
 """,
@@ -59,7 +81,8 @@ esac
                     "CLOCKIFY_API_TOKEN": clockify_token,
                     "CLOCKIFY_WORKSPACE_ID": "synthetic",
                     "SEVENPACE_API_TOKEN": "synthetic",
-                    "SEVENPACE_BASE_URL": "https://synthetic.invalid",
+                    "SEVENPACE_BASE_URL": sevenpace_url,
+                    "MOCK_7PACE_URL": sevenpace_url,
                 },
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
@@ -82,6 +105,16 @@ esac
         retried, payloads = self.run_wrapper("--provider", "clockify")
         self.assertEqual(retried.returncode, 0, retried.stderr)
         self.assertEqual(payloads, [original[1]])
+
+    def test_both_providers_run_after_markers_are_replaced(self):
+        # Regressão: com os marcadores trocados nos scripts, o 7pace aceita a
+        # URL do projeto, e o wrapper segue para o Clockify.
+        result, payloads = self.run_wrapper(personalized=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(payloads), 2)
+        self.assertEqual(payloads[0]["workItemId"], 42)
+        self.assertEqual(payloads[0]["activityTypeId"], ID_ATIVIDADE_FICTICIO)
+        self.assertEqual(payloads[1]["description"], "42: Sessão original")
 
     def test_7pace_selection_skips_clockify(self):
         result, payloads = self.run_wrapper("--provider", "7pace")
