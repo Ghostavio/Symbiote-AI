@@ -119,7 +119,7 @@ Para não clonar o kit você mesmo, use a instalação de uma linha. Ela deixa u
 
 ```bash
 # Plano: deixa o kit na máquina e mostra o que faria, sem gravar nada no projeto
-curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/v0.5.0/install.sh | sh -s -- /caminho/do/projeto
+curl -fsSL https://raw.githubusercontent.com/Ghostavio/Symbiote-AI/v0.6.0/install.sh | sh -s -- /caminho/do/projeto
 ```
 
 Configure as integrações à medida que precisar delas. Para as que usam arquivos `.env`, parta dos `.env.example` e mantenha os segredos fora do Git. Use a skill de setup correspondente, como `setup-azure-mcp`, `setup-jira`, `setup-7pace` ou `setup-sonarqube-mcp`. Numa máquina nova, o `full-setup` instala ferramentas e plugins e configura só as integrações que o projeto declarou na referência do projeto. Quando nada estiver declarado, ele pergunta.

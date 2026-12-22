@@ -6,6 +6,30 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ## [Não lançado]
 
+## [0.6.0] — 2026-12-21
+
+### Adicionado
+- **Adaptador de stack .NET (`adapters/stacks/dotnet/`):** convenções para ASP.NET Core Web API, checklist para o `phase-code-review`, preset de editor para C# e quatro skills opcionais (`dotnet-gen-entity`, `dotnet-gen-controller`, `dotnet-gen-service` e `dotnet-gen-test`), que só entram no projeto quando o adaptador é acoplado. O `integrar` passa a detectar projetos .NET (#59, #64).
+
+### Alterado
+- **Nomes de chamadas MCP em dia:** a matriz de ferramentas e os processos usam os nomes atuais do MCP do Azure DevOps (uma ferramenta por assunto, com o parâmetro `action`), do Atlassian Rovo MCP v2 e do MCP do Figma. Quem usa o MCP do Azure DevOps numa versão anterior à 2.9.0 atualiza o servidor. O `setup-jira` configura o endpoint `/v2/mcp`; quem usa o v1 troca o endereço e autentica de novo. A matriz avisa que `analyze_code_snippet`, do SonarQube, está depreciada (#61).
+- **Matriz e setups em dia com as ferramentas:** a matriz registra os subagentes nativos de Gemini CLI, Codex, Cursor e VS Code + Copilot, o `AGENTS.md` e as Agent Skills no Copilot e no Cursor, e a instalação do Superpowers no Antigravity. O servidor local do Figma passa a `/mcp`, por Streamable HTTP: quem o registrou em `/sse` troca o registro. O exemplo do SonarQube no `phase-code-review` passa `language` e `scope` como texto, o `AGENTS.md` cita a imagem `sonarsource/sonarqube-mcp`, e o `setup-azure-mcp` fala do servidor remoto que a Microsoft recomenda (#63).
+- **Instalador lê só o clone do kit:** o `install-kit.py` e o `install.sh` tiram do ambiente mais seis variáveis do git antes de chamar o git (`GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_GRAFT_FILE`, `GIT_SHALLOW_FILE`, `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS` e `GIT_CONFIG_COUNT`) e leem o estado do histórico e a origin só na configuração do próprio clone; o `install.sh` busca as versões pelo endereço de `SYMBIOTE_AI_REPO`. Quem passava proxy, certificado ou `insteadOf` ao `install.sh` por `GIT_CONFIG_COUNT` ou `GIT_CONFIG_PARAMETERS` passa a defini-los na configuração global do git; quando o clone ou a busca falha, o script diz isso (#53).
+- **Checagem de escopo lê só o repositório conferido:** o `check-scope.py` tira do ambiente as mesmas variáveis do git que o instalador. Quem passava configuração por `GIT_CONFIG_COUNT` ou `GIT_CONFIG_PARAMETERS`, como o `safe.directory` num contêiner, passa a defini-la na configuração global do git. Nos exemplos do `phase-code-review`, a base da fase é o hash do commit, e o log da suíte vai para um arquivo criado pelo `mktemp` (#58).
+- **Lista de comandos liberados do Claude Code:** o `.claude/settings.json` do kit passa a liberar só o `git status` e deixa de liberar explicitamente `git diff` e `git log`. Um projeto que já tem o arquivo o mantém: para adotar a lista nova, funda à mão a diferença que o modo de atualizar mostra (#55).
+- **Texto por arquivo na checagem de escopo, nas horas e na consulta WIQL:** os exemplos do `check-scope.py --secao`, do `--description` dos scripts de horas e do `az boards query --wiql` leem o texto de arquivos gravados pela ferramenta de edição numa pasta criada por `mktemp -d` e só rodam se o arquivo existe e tem texto; na retomada do timesync, a descrição da sessão original é gravada de novo antes da limpeza (#54).
+- **Referência do projeto mais direta:** o modelo `.claude/PROJECT_REFERENCE.md` e o template dele deixam de abrir com uma ordem em maiúsculas e de repetir regras. O aviso do topo diz quando ler o arquivo e por quê, e a seção "Antes de agir" fica só com a regra que manda seguir a política de automação. A política não muda (#56).
+- **Regras com o motivo, sem maiúsculas:** os processos `integrar`, `simbiose`, `full-setup` e `spec-builder`, o `templates/spec-template.md` e a regra do Cursor sobre a referência do projeto trocam as ordens em maiúsculas por texto normal, com o motivo. As aprovações e os limites não mudam (#57).
+
+### Segurança
+- **Scripts de registro de horas mais rígidos:** o `sync-7pace.sh` só envia o token a um endereço `https://` bem formado, e o `sync-clockify.sh` recusa um `CLOCKIFY_WORKSPACE_ID` com algo além de letras, dígitos, `_` e `-`. Os dois recusam valor de opção que começa com `--` e chamam o `curl` só com HTTPS, com TLS 1.2 ou mais novo e sem ler o `.curlrc`: proxy ou certificado configurado só nesse arquivo deixa de valer neles (#62).
+- **Arquivo do token do `setup-7pace`:** o `setup-7pace.sh` e o `setup-7pace.ps1` recusam link simbólico ou junção no lugar do arquivo do token e gravam o token num arquivo novo, com a permissão 600 ou a ACL restrita antes do conteúdo, que só então toma o lugar do anterior. O `setup-7pace.ps1` recusa token ou base URL com caractere de controle ou fora do ASCII (#62, #65).
+
+### Qualidade e testes
+- **Validador confere as skills dos adaptadores e a versão do corte:** o `scripts/validate-kit.py` recusa, no corpo das skills declaradas em `files.skills`, link para arquivo local, que quebraria quando a skill é copiada para `processes/` no projeto. Confere também que o CHANGELOG, o `install.sh`, os manifestos em `.claude-plugin/` e o comando de uma linha dos dois READMEs apontam para a mesma versão e, com `--release-tag vX.Y.Z`, que essa versão é a tag do corte (#60).
+- **Frontmatter:** o validador lê blocos de várias linhas e textos entre aspas no frontmatter, reprova YAML vazio, malformado ou com recuo desigual e recusa `<` e `>` na `description` de processos, skills, regras do Cursor e skills de adaptadores (#59).
+- **Testes novos:** a suíte ganha testes das variáveis do git que o instalador e a checagem de escopo tiram do ambiente, da lista de comandos liberados, da referência do projeto, das aprovações e dos limites dos processos, dos exemplos de shell que leem texto de arquivo e dos scripts de registro de horas (#53 a #58, #62, #65).
+
 ## [0.5.0] — 2026-12-10
 
 ### Adicionado
@@ -123,7 +147,8 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 ### Adicionado
 - Baseline público inicial do kit (então *AI Workflow Kit*) com processos canônicos, wrappers para Claude Code, Cursor, Codex e Copilot, templates e scripts de time tracking para iniciar o ciclo de auto-aprimoramento.
 
-[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.5.0...HEAD
+[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.2.0...v0.3.0
