@@ -272,13 +272,13 @@ Rode, na ordem abaixo, só os itens que o Passo 1 marcou. Para os demais, anote 
 - **GitHub:** confirme o login com `gh auth status`. Sem login, rode `gh auth login`.
 - **GitLab (GitLab.com ou Self-Managed):** invoque a skill [`setup-gitlab-mcp`](setup-gitlab-mcp.md). Ela configura o MCP oficial (`/api/v4/mcp`, Streamable HTTP a partir da 18.6) quando disponível na edição/versão da instância ou orienta a alternativa via `glab` (`glab auth status` / `glab auth login`, com `--hostname <host>` em Self-Managed) ou API REST v4.
 - **Azure Repos:** invoque a skill `setup-azure-mcp`. Se o board também for Azure DevOps, rode a skill uma vez só, no item 5.2.
-- **Bitbucket Cloud:** invoque a skill [`setup-bitbucket-mcp`](setup-bitbucket-mcp.md) (Atlassian Rovo MCP v2 em entrada própria — mesmo provedor de Jira e Confluence em `setup-jira` e `docs-target`; ou API REST 2.0 como alternativa). Em **Antigravity + Atlassian Cloud**, quem optar pelo plugin **Atlassian Teamwork Graph CLI (`atlassian-twg-cli`)** pode configurar `/twg-setup` (Opção C em [`setup-jira.md`](setup-jira.md#opção-c--atlassian-teamwork-graph-cli-twg--antigravity-e-atlassian-cloud)) + `twg setup bitbucket` uma única vez para cobrir Bitbucket Cloud, Jira e Confluence, mantendo linhas separadas por capacidade na referência do projeto. **Bitbucket Data Center** não é coberto pelo Rovo MCP nem pelo `twg` (possui servidor MCP próprio na 10.5+, fora do escopo do kit).
+- **Bitbucket Cloud:** invoque a skill [`setup-bitbucket-mcp`](setup-bitbucket-mcp.md) (Atlassian Rovo MCP v2 em entrada própria — mesmo provedor de Jira e Confluence em `setup-jira` e `docs-target`; ou API REST 2.0 como alternativa). Em **Antigravity + Atlassian Cloud**, quem optar pelo plugin **Atlassian Teamwork Graph CLI (`atlassian-twg-cli`)** configura `/twg-setup` (Opção C em [`setup-jira.md`](setup-jira.md#opção-c--atlassian-teamwork-graph-cli-twg--antigravity-e-atlassian-cloud)) para Jira/Confluence e roda `twg setup bitbucket` (que configura um token separado do Bitbucket), mantendo linhas separadas por capacidade na referência do projeto. **Bitbucket Data Center** não é coberto pelo Rovo MCP nem pelo `twg` (possui servidor MCP próprio na 10.5+, fora do escopo do kit).
 - **Outro host Git (ex.: Bitbucket Data Center):** siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre na referência do projeto o caminho disponível (MCP, CLI, API ou operação manual).
 
 #### 5.2 Board
 
 - **Azure DevOps:** invoque a skill `setup-azure-mcp`. Ela configura o MCP do Azure DevOps na ferramenta de IA em uso, conforme o guia oficial, autentica pelo navegador e testa a conexão.
-- **Jira:** invoque a skill `setup-jira` (Rovo MCP `/v2/mcp`, `mcp-atlassian`, ou — em **Antigravity + Atlassian Cloud** — o plugin `atlassian-twg-cli` via `/twg-setup`, que não precisa ser repetido se já foi configurado no item 5.1).
+- **Jira:** invoque a skill `setup-jira` (Rovo MCP `/v2/mcp`, `mcp-atlassian`, ou — em **Antigravity + Atlassian Cloud** — o plugin `atlassian-twg-cli` via `/twg-setup`; se já concluiu o `/twg-setup` no item 5.1, não precisa repetir o login OAuth de Jira/Confluence).
 - **Linear:** invoque a skill [`setup-linear`](setup-linear.md). Ela configura o Linear Remote MCP (`https://mcp.linear.app/mcp` ou `/mcp/readonly`) no formato nativo da ferramenta em uso, autentica via OAuth 2.1 e valida a leitura do roadmap e dos estados.
 - **GitHub Projects ou GitHub Issues:** invoque a skill [`setup-github-projects`](setup-github-projects.md). Confirme o login com `gh auth status` mesmo quando o host Git não for GitHub (o item 5.1 só faz esse login quando o host é GitHub) e siga apenas o modo declarado na referência do projeto (somente Issues, somente Projects v2 com escopo `project`/`read:project`, ou combinado).
 - **Outro board:** siga o [contrato de integração](../docs/integracoes.md#contrato-de-integração) e registre na referência do projeto o caminho disponível (MCP, CLI, API ou operação manual).
@@ -317,7 +317,7 @@ Jornada, rituais, tipos de atividade e horas faturáveis não fazem parte do set
 #### 5.5 Documentação
 
 - **Repositório:** nada a configurar.
-- **Confluence, Outline ou Notion:** invoque a skill `docs-target` (para **Confluence Cloud**, quem já configurou o Rovo MCP ou o plugin `atlassian-twg-cli` / `twg` nos itens 5.1–5.2 reutiliza a mesma autenticação e apenas valida o espaço e as permissões de escrita).
+- **Confluence, Outline ou Notion:** invoque a skill `docs-target` (para **Confluence Cloud**, quem já configurou o Rovo MCP ou concluiu o OAuth de `/twg-setup` nos itens 5.1–5.2 reutiliza a mesma autenticação e apenas valida o espaço e as permissões de escrita).
 
 ---
 

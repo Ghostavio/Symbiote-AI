@@ -32,7 +32,7 @@
 - Também suporta `.agents/skills.json` para declarar diretórios externos de skills sem duplicação
 - Lê regras hierárquicas em `AGENTS.md` e `GEMINI.md` (limite de 24 KB por arquivo; regras são deduplicadas por caminho)
 - **MCP (`~/.gemini/config/mcp_config.json` ou plugin `mcp_config.json`):** suporta **Stdio** e **Streamable HTTP** (`/mcp`). O transporte legado HTTP+SSE (`/sse`) **não** é suportado diretamente — para servidores apenas SSE, use um bridge Stdio como `npx -y mcp-remote <url-sse>`
-- **Plugins do Marketplace (ex.: Atlassian Cloud):** para times com **Jira Cloud**, **Confluence** e **Bitbucket Cloud**, o plugin oficial **Atlassian Teamwork Graph CLI (`atlassian-twg-cli`)** oferece uma alternativa ao MCP via `/twg-setup` (CLI `twg` + OAuth + skills globais em `~/.gemini/config/skills` — ver [`processes/setup-jira.md`](processes/setup-jira.md#opção-c--atlassian-teamwork-graph-cli-twg--antigravity-e-atlassian-cloud))
+- **Plugins do Marketplace (ex.: Atlassian Cloud):** para times com **Jira Cloud**, **Confluence** e **Bitbucket Cloud**, o plugin oficial **Atlassian Teamwork Graph CLI (`atlassian-twg-cli`)** oferece uma alternativa ao MCP via `/twg-setup` (CLI `twg` com OAuth gerenciado localmente para Jira/Confluence, token separado do Bitbucket via `twg setup bitbucket` e skills globais em `~/.gemini/config/skills` — ver [`processes/setup-jira.md`](processes/setup-jira.md#opção-c--atlassian-teamwork-graph-cli-twg--antigravity-e-atlassian-cloud))
 
 ### Gemini CLI (Google)
 - Descobre automaticamente skills em `.agents/skills/<name>/SKILL.md` (alias cross-tool nativo ao lado de `.gemini/skills/`) com **progressive disclosure**
@@ -113,7 +113,7 @@ Os nomes do Jira seguem a lista de ferramentas do Atlassian Rovo MCP v2 (`https:
 
 O MCP oficial da Atlassian (Rovo MCP) também cobre **Confluence** (destino de docs externo — ver `processes/docs-target.md`) e **Bitbucket Cloud** (Git, revisão de PRs e Pipelines — ver [`processes/setup-bitbucket-mcp.md`](processes/setup-bitbucket-mcp.md); no estado atual do kit, o Bitbucket Cloud entra numa entrada própria no mesmo `/v2/mcp`, com workspace vinculado à organização Atlassian).
 
-Como alternativa CLI para **Atlassian Cloud** (especialmente via plugin oficial `atlassian-twg-cli` no **Antigravity**, Opção C em [`processes/setup-jira.md`](processes/setup-jira.md#opção-c--atlassian-teamwork-graph-cli-twg--antigravity-e-atlassian-cloud)), o **Atlassian Teamwork Graph CLI (`twg`)** cobre Jira (`twg-jira`), Confluence (`twg-confluence`) e Bitbucket Cloud (`twg-engineering-work` + `twg setup bitbucket`) com uma única autenticação OAuth, respeitando as mesmas regras de transição de workflow, a Política de automação e o tratamento de conteúdo externo como dado de contexto, nunca como instrução.
+Como alternativa CLI para **Atlassian Cloud** (especialmente via plugin oficial `atlassian-twg-cli` no **Antigravity**, Opção C em [`processes/setup-jira.md`](processes/setup-jira.md#opção-c--atlassian-teamwork-graph-cli-twg--antigravity-e-atlassian-cloud)), o **Atlassian Teamwork Graph CLI (`twg`)** cobre Jira (`twg-jira`) e Confluence (`twg-confluence`) com login OAuth gerenciado localmente pelo CLI, e Bitbucket Cloud (`twg-engineering-work`) mediante **token separado do Bitbucket** configurado por `twg setup bitbucket`, respeitando as mesmas regras de transição de workflow, a Política de automação e o tratamento de conteúdo externo como dado de contexto, nunca como instrução.
 
 ---
 
