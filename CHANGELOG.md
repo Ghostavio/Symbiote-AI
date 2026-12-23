@@ -6,6 +6,38 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ## [Não lançado]
 
+## [0.6.0] — 2026-12-22
+
+### Adicionado
+- **O adaptador `stacks/dotnet` traz suporte a ASP.NET Core Web API.** Inclui convenções, checklist de revisão, configurações de editor para C# e quatro skills opcionais para gerar entidades, controladores, serviços e testes. O `integrar` reconhece projetos .NET. As skills `dotnet-gen-entity`, `dotnet-gen-controller`, `dotnet-gen-service` e `dotnet-gen-test` entram no projeto só quando o adaptador é escolhido (#59, #64).
+
+### Ao atualizar
+- **No Windows, o `setup-7pace.ps1` exige PowerShell 7 ou mais novo.** Rode `pwsh -File .\scripts\setup-7pace.ps1` na raiz do projeto e abra um novo `pwsh` para carregar as variáveis. O Windows PowerShell 5.1 usa outro perfil. Nele, o script explica como prosseguir e encerra sem gravar nada. No macOS, Linux e WSL, use `scripts/setup-7pace.sh` (#69, #70).
+- **O envio ao 7pace exige `SEVENPACE_BASE_URL`.** Exporte a URL HTTPS do seu tenant juntamente com `SEVENPACE_API_TOKEN`. Na v0.5.0 o script podia usar a URL padrão após a personalização. O `.env` legado só é lido quando o token não está exportado (#62, #68).
+- **Confira os scripts personalizados do 7pace.** O instalador preserva arquivos em conflito. Se o plano indicar conflito em `scripts/setup-7pace.sh`, `scripts/setup-7pace.ps1` ou `scripts/sync-7pace.sh`, compare cada arquivo com o da nova versão e incorpore as correções mantendo a URL do tenant e os IDs de atividade do projeto. Salve o `.ps1` em UTF-8 com BOM. Confira o tipo e o ID com `--dry-run` antes do envio (#65, #67, #68, #69, #70, #71).
+- **A lista de permissões do kit para o Claude Code passa a liberar apenas `git status`.** Se o instalador marcar `.claude/settings.json` como `fusao_pendente`, o arquivo existente será mantido. Para adotar o novo padrão, compare o arquivo do projeto com o do kit e retire as permissões de `git diff` e `git log`, preservando as demais regras do projeto (#55).
+- **Revise a configuração do Git e do curl.** Se o instalador ou o `check-scope.py` recebiam opções como proxy, certificado ou `safe.directory` via `GIT_CONFIG_COUNT` ou `GIT_CONFIG_PARAMETERS`, passe essas opções para a configuração global do Git. Os scripts de horas ignoram o `.curlrc`. Verifique se o proxy e os certificados de que o projeto precisa estão disponíveis sem esse arquivo (#53, #58, #62).
+- **Atualize os servidores MCP configurados no projeto.** Para Azure DevOps, use a versão 2.9.0 ou mais nova. No Jira, troque o endpoint v1 pelo `/v2/mcp` do Atlassian Rovo MCP e autentique novamente. No servidor local do Figma, migre de `/sse` para `/mcp` com Streamable HTTP (#61, #63).
+
+### Corrigido
+- O `sync-7pace.sh` volta a aceitar a URL do próprio projeto depois da substituição dos marcadores. O script interrompe o envio antes da requisição se o ID da atividade selecionada estiver vazio, tiver espaços ou contiver `<` ou `>`. A simulação continua mostrando o marcador. O Clockify usado sozinho independe desse mapeamento (#68, #71).
+- Se a gravação do token ou a troca de arquivo falhar no Windows, o setup informa o motivo e o estado do destino e sai com código 1. Se não conseguir confirmar a limpeza do arquivo temporário, avisa o caminho. O comando sugerido para abrir o `pwsh` preserva caracteres especiais no nome da pasta (#67, #69, #70).
+
+### Segurança
+- O instalador e o `check-scope.py` isolam a leitura do histórico de mais seis variáveis do Git, incluindo `GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_GRAFT_FILE`, `GIT_SHALLOW_FILE` e `GIT_CONFIG`. O instalador consulta a configuração local do clone e o `install.sh` busca versões no endereço de `SYMBIOTE_AI_REPO` (#53, #58).
+- Os scripts de envio para 7pace e Clockify exigem HTTPS com TLS 1.2 ou mais novo e recusam valores de opção iniciados por `--`. O 7pace valida a URL e o Clockify limita `CLOCKIFY_WORKSPACE_ID` a letras, números, `_` e `-` (#62).
+- O setup do 7pace recusa links simbólicos e junções no lugar do arquivo do token. Antes de gravar o conteúdo, restringe as permissões do arquivo novo ao usuário. No Windows, a troca dispensa a exclusão prévia do arquivo anterior. O PowerShell recusa caracteres de controle e valores fora do ASCII na entrada do token e da URL (#62, #65, #69, #70).
+
+### Alterado
+- A matriz de ferramentas e os processos atualizam as chamadas MCP, a configuração de agentes no Gemini CLI, Codex, Cursor e VS Code com Copilot e a instalação do Superpowers no Antigravity. A matriz sinaliza a depreciação de `analyze_code_snippet` do SonarQube e os exemplos de revisão usam `language` e `scope` como texto (#61, #63).
+- Os exemplos de checagem de escopo, registro de horas e consultas WIQL passam textos por arquivos temporários. O `phase-code-review` usa o hash do commit como base e grava o log dos testes em arquivo criado pelo `mktemp` (#54, #58).
+- A referência do projeto, os processos de integração e especificação e os modelos explicam as regras de forma mais direta. As aprovações e os limites de automação permanecem os mesmos (#56, #57).
+
+### Qualidade e testes
+- O validador confere links locais nas skills dos adaptadores e detecta erros no frontmatter, incluindo YAML vazio, recuo inconsistente e os caracteres `<` e `>` em descrições. A leitura de comentários, textos multilinha e blocos de código em listas ganhou testes de regressão (#59, #60).
+- O comando `python3 -B scripts/validate-kit.py --release-tag vX.Y.Z` confere a versão e os links do changelog, o instalador, o plugin, o marketplace e os dois READMEs antes de publicar a tag (#60).
+- O CI passa a executar o setup do 7pace com dados fictícios em Windows, incluindo a recusa no Windows PowerShell 5.1 e a gravação, a troca de arquivo e as permissões no PowerShell 7 (#70).
+
 ## [0.5.0] — 2026-12-10
 
 ### Adicionado
@@ -123,7 +155,8 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 ### Adicionado
 - Baseline público inicial do kit (então *AI Workflow Kit*) com processos canônicos, wrappers para Claude Code, Cursor, Codex e Copilot, templates e scripts de time tracking para iniciar o ciclo de auto-aprimoramento.
 
-[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.5.0...HEAD
+[Não lançado]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Ghostavio/Symbiote-AI/compare/v0.2.0...v0.3.0
