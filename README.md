@@ -164,6 +164,8 @@ O instalador troca só os arquivos que o projeto não mexeu, provados pelo regis
 | `spec-builder` | Constrói a especificação de uma feature a partir do template |
 | `create-work-item` | Cria ou vincula item no board configurado no projeto |
 | `phase-code-review` | Code review com análise e testes proporcionais ao risco, com correções quando autorizadas |
+| `equipe-de-agentes` | Organiza vários agentes de IA no mesmo repositório: papéis, canal, votos e fila de merge |
+| `conselho` | Compara caminhos técnicos: respostas independentes, uma volta de debate e registro da decisão |
 | `timesync` | Registra horas em uma ou mais ferramentas de controle de tempo configuradas no projeto |
 | `docs-target` | Define se a doc vai pro repo ou pra plataforma externa (Confluence/Outline/Notion) |
 | `setup-azure-mcp` / `setup-jira` / `setup-linear` / `setup-github-projects` | Configura o tracker/board (Azure DevOps, Jira/Atlassian, Linear ou GitHub Projects/Issues) |
@@ -209,10 +211,10 @@ Symbiote-AI/
 ├── adapters/                     ← adaptadores opcionais (stacks/angular, stacks/react, stacks/laravel, stacks/svelte, stacks/dotnet, cloud/cloudflare, cloud/aws, observability/opentelemetry)
 ├── i18n/                         ← manifesto multilíngue (i18n.json) e guias traduzidos (ex.: en/)
 ├── templates/                    ← spec-template, story.template, project-reference (template), convencoes-work-items.exemplo
-├── docs/                         ← workflow, discovery (modelo a preencher), e2e, integracoes, processo-work-items, aprendizados
+├── docs/                         ← workflow, discovery (modelo a preencher), e2e, integracoes, processo-work-items, aprendizados, equipe-de-agentes
 ├── wiki/                         ← fonte das páginas do Wiki do GitHub, revisadas por PR (o Wiki é só um espelho)
-├── scripts/                      ← validador (`validate-kit.py`), instalador (`install-kit.py` e `install-manifest.json`), checagem de escopo (`check-scope.py`), conferidor do Wiki (`check-wiki.py`) e timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
-└── tests/                        ← testes automatizados do validador, do instalador, da checagem de escopo, do conferidor e do workflow do Wiki, dos adaptadores, do i18n e dos scripts de timesync
+├── scripts/                      ← validador (`validate-kit.py`), instalador (`install-kit.py` e `install-manifest.json`), checagem de escopo (`check-scope.py`), canal entre agentes (`agent-channel.py`), conferidor do Wiki (`check-wiki.py`) e timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
+└── tests/                        ← testes automatizados do validador, do instalador, da checagem de escopo, do canal entre agentes, do conferidor e do workflow do Wiki, dos adaptadores, do i18n e dos scripts de timesync
 ```
 
 ## Ferramentas e integrações
@@ -258,6 +260,7 @@ Este kit é uma síntese leve e neutra de ferramenta. Ele se inspira em — e co
 
 - **[Superpowers](https://github.com/obra/superpowers)** — pacote multi-plataforma de skills de processo (brainstorming, TDD, debugging, planning, code review). Os processos canônicos invocam `superpowers:*` diretamente.
 - **[BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD)** (MIT) — framework agêntico de dev ágil com planejamento *scale-adaptive* e agentes especializados. O kit já incorpora seus pilares: porte de fluxo por complexidade (Express vs Completo + roteamento de esforço/modelo) e **task com contexto embutido** ([`templates/story.template.md`](templates/story.template.md), inspirado no *story-file* do BMAD). Combinação útil: faça o planejamento pesado nas *web bundles* do BMAD (Gemini/ChatGPT) e traga os artefatos para o `spec-builder`.
+- **[council](https://github.com/t3dotgg/tstack/blob/main/skills/council/SKILL.md)**, do repositório `t3dotgg/tstack` (MIT): skill em que três modelos de fornecedores diferentes revisam em rodadas. O processo [`conselho`](processes/conselho.md) adapta parte das ideias dela, com texto próprio.
 - **Spec-workflow (kfc)**: fluxo de spec orientado a documentos (requirements, design, tasks), com subagentes da extensão Kiro for Claude Code. Não vem no kit; ver *Componentes opcionais de terceiros*.
 
 > O kit reúne procedimentos em Markdown, adaptadores opcionais e scripts, adaptáveis via `simbiose`. Ver também [`CHANGELOG.md`](CHANGELOG.md).

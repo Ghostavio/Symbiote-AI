@@ -28,6 +28,8 @@ When the user requests one of these by name, open the corresponding canonical an
 | `create-work-item`        | [processes/create-work-item.md](../processes/create-work-item.md) | Criar ou vincular um item no board configurado no projeto |
 | `spec-builder`            | [processes/spec-builder.md](../processes/spec-builder.md)     | Construir especificação de feature                                                       |
 | `phase-code-review`  | [processes/phase-code-review.md](../processes/phase-code-review.md) | Revisão proporcional ao risco, com verificações locais e correções quando autorizadas                                  |
+| `equipe-de-agentes`  | [processes/equipe-de-agentes.md](../processes/equipe-de-agentes.md) | Organizar vários agentes de IA no mesmo repositório: papéis, canal, votos e fila de merge |
+| `conselho`           | [processes/conselho.md](../processes/conselho.md) | Decidir entre caminhos técnicos: respostas independentes, uma volta de debate e registro da decisão |
 | `timesync`                | [processes/timesync.md](../processes/timesync.md)             | Registrar horas em uma ou mais ferramentas de controle de tempo configuradas no projeto |
 | `setup-azure-mcp`         | [processes/setup-azure-mcp.md](../processes/setup-azure-mcp.md) | Configurar MCP do Azure DevOps                                                           |
 | `setup-sonarqube-mcp`     | [processes/setup-sonarqube-mcp.md](../processes/setup-sonarqube-mcp.md) | Configurar MCP do SonarQube (via Docker)                                                |

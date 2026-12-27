@@ -1,4 +1,4 @@
-# Scripts: registro de horas no 7pace, instalação do kit, checagem de escopo e conferidor do Wiki
+# Scripts: registro de horas no 7pace, instalação do kit, checagem de escopo, canal entre agentes e conferidor do Wiki
 
 ## sync-7pace.sh
 
@@ -377,6 +377,80 @@ Antes de chamar o git, o script tira do ambiente as mesmas variáveis do git que
 | 130 | interrompido com Ctrl-C |
 
 Com `--json`, a saída traz `secoes`, `lista`, `mudados`, `na_lista`, `fora_da_lista`, `nao_tocados`, `avisos`, `lista_encontrada`, `motivo` e `codigo_saida`. Um erro de uso com `--json` também sai em JSON, com o campo `erro`. O JSON sai em UTF-8, com os acentos como estão, qualquer que seja a codificação do terminal, como a cp1252 de um console do Windows.
+
+## Canal entre agentes (`agent-channel.py`)
+
+O `agent-channel.py` é a ferramenta do processo [`equipe-de-agentes`](../processes/equipe-de-agentes.md): troca mensagens por arquivos entre agentes de IA que trabalham no mesmo repositório e faz a fila dos comandos pesados. Vai para o projeto que adota o kit. Roda com Python 3, só com a biblioteca padrão, sem rede. É novo: tem testes, mas ainda não rodou numa equipe de verdade.
+
+### Uso
+
+```bash
+# Criar o canal, ou acrescentar um agente a um canal que já existe
+python3 scripts/agent-channel.py init ana beto
+
+# Mandar uma tarefa, com o texto num arquivo; imprime o caminho da mensagem
+python3 scripts/agent-channel.py enviar --de ana --para beto --tipo tarefa --assunto tela-de-login --corpo "<pasta>/pedido.md"
+
+# Esperar mensagem por até 100 segundos; imprime o caminho de cada uma
+python3 scripts/agent-channel.py esperar beto --segundos 100
+
+# Marcar como lida, com o caminho que o esperar imprimiu
+python3 scripts/agent-channel.py lida "<caminho da mensagem>"
+
+# Fechar o pedido
+python3 scripts/agent-channel.py enviar --de beto --para ana --tipo entrega --assunto tela-de-login --responde 20260114-140000-tarefa-tela-de-login --corpo "<pasta>/entrega.md"
+
+# Ver o que ainda falta responder, por exemplo ao abrir a sessão
+python3 scripts/agent-channel.py abertas beto
+
+# Rodar um teste ou um build na fila da máquina
+python3 scripts/agent-channel.py pesado -- npm test
+```
+
+Sem `--corpo`, o texto vem da entrada padrão. A saída padrão traz só caminhos, um por linha, e os recados vão para o erro padrão. No `pesado`, a saída padrão é a do comando.
+
+O `esperar` termina na primeira mensagem ou no fim do prazo. Para vigiar a pasta, o agente o roda de novo a cada volta.
+
+### Onde fica o canal
+
+- O padrão é `.canal/`, na raiz do repositório. Num worktree, vale a raiz do repositório principal, para todos usarem o mesmo canal. Fora do git, vale a pasta atual.
+- O worktree só tem o script se o ramo dele já tiver o commit do script. Num ramo mais antigo, chame-o pelo caminho completo do repositório principal: o canal é o mesmo.
+- Quando o repositório principal não tem uma pasta `.git`, um worktree não sabe onde ele fica. É o caso do repositório `bare`, do submódulo e do `git init --separate-git-dir`. O script recusa e pede `--canal <pasta>`, depois do nome do comando. Use a mesma pasta em todos os agentes.
+- O `init` põe a pasta no `.git/info/exclude`. Fora do git, ele avisa que não há o que excluir.
+- Cada ferramenta precisa de permissão para gravar nessa pasta, e todas rodam com a mesma conta do sistema.
+
+### Mensagens
+
+- **Nome e id:** `<AAAAMMDD-HHMMSS>-<tipo>-<assunto>.md`, na hora local. O `id` do cabeçalho é o nome sem `.md`. Se o nome já existe, solto ou em `lidas/`, a mensagem nova ganha `-2`, `-3` e assim por diante. Nada é sobrescrito.
+- **Publicação:** o arquivo é escrito num temporário da mesma pasta e entra com um hard link: aparece inteiro ou não aparece. Um sistema de arquivos sem hard link, como o exFAT, dá erro. Se o processo for morto no meio, pode sobrar um `.rascunho-*.tmp`, que nenhum comando lê.
+- **Nomes:** agente e assunto usam letras minúsculas sem acento, números e hífen. O remetente é obrigatório e nunca é adivinhado.
+- **Mais de um pedido na mesma resposta:** repita o `--responde`. Cada id sai numa linha `Responde: <id>`, no começo do corpo. Valem também as linhas que já vierem escritas no começo do texto. Mais abaixo, `Responde:` é só texto. Um corpo que só tem essas linhas é recusado.
+- **Resposta que não fecha:** o script envia, avisa no erro padrão e diz que o pedido continua aberto. Acontece sem id, com um id que o remetente não recebeu, com o tipo errado ou quando a resposta vai para quem não pediu.
+- **`abertas`** lista os pedidos sem fecho, soltos ou em `lidas/`: ler não é responder. O mesmo pedido mandado a dois agentes fecha um por vez.
+
+O script não executa nada do que está numa mensagem e não prova quem a mandou: quem grava na pasta escreve o nome que quiser. Uma mensagem não vale como a autorização da pessoa. Não ponha segredo no canal.
+
+### A fila do `pesado`
+
+- Roda um comando por vez, por ordem de chegada. Quem espera lê no erro padrão quantos estão na frente, e que é espera, não falha.
+- A fila fica na pasta do canal. Para dividir a máquina entre dois projetos, passe a mesma `--fila <pasta>` nos dois.
+- Se um processo morre, à espera ou com a trava, a fila anda. Se morre só o script e o comando continua, a fila espera o comando terminar.
+- Se só o script morrer e o comando tiver deixado um serviço no ar, o serviço segura a fila, mesmo depois do fim do comando. Encerre o serviço. Para achar quem segura: `lsof .canal/fila/*.senha`.
+- Um `kill` no script é repassado ao comando e a tudo o que ele iniciou, e a fila só anda quando o último sair. Isso usa o `ps`: sem ele, o sinal chega só ao comando, e o script avisa. Um serviço que já se soltou do comando não recebe o sinal nem segura a fila.
+- Um `pesado` dentro de outro, na mesma fila, roda direto.
+- O comando não passa pelo shell. Para usar `&&` ou `|`, chame `sh -c` ou um script.
+- **No Windows,** o código usa a trava do próprio sistema, mas ainda não foi testado lá. Uma diferença é conhecida: se só o script morrer, a fila anda mesmo com o comando ainda rodando.
+
+### Códigos de saída
+
+| Código | Quando |
+| --- | --- |
+| 0 | feito; no `esperar`, há mensagem não lida |
+| 2 | erro de uso, ou falha ao ler ou gravar |
+| 3 | só no `esperar`: o prazo acabou sem mensagem nova |
+| 130 | interrompido com Ctrl-C |
+
+No `pesado`, o código é o do comando, ou 128 mais o número do sinal que o encerrou. Uma falha do próprio script sai com 2 e uma linha `Erro:` ou `error:` no erro padrão.
 
 ## Conferidor do Wiki (`check-wiki.py`)
 
