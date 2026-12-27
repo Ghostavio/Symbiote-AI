@@ -164,6 +164,8 @@ The installer replaces only the files the project did not touch, as proven by th
 | `spec-builder` | Builds a feature specification from the standard template |
 | `create-work-item` | Creates or links a work item on the project's configured board |
 | `phase-code-review` | Risk-proportional code review with static analysis and tests, applying fixes only when authorized |
+| `equipe-de-agentes` | Organizes several AI agents in one repository: roles, message channel, votes, and merge queue |
+| `conselho` | Compares technical options: independent answers, one debate round, and a decision record |
 | `timesync` | Logs hours to one or more time-tracking tools configured for the project |
 | `docs-target` | Configures whether process docs live in-repo or in an external platform (Confluence/Outline/Notion) |
 | `setup-azure-mcp` / `setup-jira` / `setup-linear` / `setup-github-projects` | Configures the tracker/board (Azure DevOps, Jira/Atlassian, Linear, or GitHub Projects/Issues) |
@@ -209,10 +211,10 @@ Symbiote-AI/
 ├── adapters/                     ← optional adapters (stacks/angular, stacks/react, stacks/laravel, stacks/svelte, stacks/dotnet, cloud/cloudflare, cloud/aws, observability/opentelemetry)
 ├── i18n/                         ← multilingual manifest (i18n.json) and translated guides (e.g. en/)
 ├── templates/                    ← spec-template, story.template, project-reference (template), work-item conventions example
-├── docs/                         ← workflow, discovery (template), e2e, integracoes, work-items process, lessons learned
+├── docs/                         ← workflow, discovery (template), e2e, integracoes, work-items process, lessons learned, equipe-de-agentes (agent team)
 ├── wiki/                         ← source of the GitHub Wiki pages, reviewed by pull request (the Wiki is only a mirror; pt-BR)
-├── scripts/                      ← validator (`validate-kit.py`), installer (`install-kit.py` and `install-manifest.json`), scope check (`check-scope.py`), Wiki checker (`check-wiki.py`), and timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
-└── tests/                        ← automated tests for the validator, installer, scope check, Wiki checker and workflow, adapters, i18n, and timesync scripts
+├── scripts/                      ← validator (`validate-kit.py`), installer (`install-kit.py` and `install-manifest.json`), scope check (`check-scope.py`), agent channel (`agent-channel.py`), Wiki checker (`check-wiki.py`), and timesync (`time-entry-interval.py`, `sync-7pace.sh`, `setup-7pace.*`)
+└── tests/                        ← automated tests for the validator, installer, scope check, agent channel, Wiki checker and workflow, adapters, i18n, and timesync scripts
 ```
 
 ## Tools and integrations
@@ -258,6 +260,7 @@ This kit is a lightweight, tool-neutral synthesis inspired by — and composable
 
 - **[Superpowers](https://github.com/obra/superpowers)** — cross-platform process skill pack (brainstorming, TDD, debugging, planning, code review). Canonical procedures invoke `superpowers:*` directly.
 - **[BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD)** (MIT) — agentic agile dev framework with *scale-adaptive* planning and specialized agents. This kit incorporates its pillars: complexity-based flow sizing (Express vs. Full + effort/model routing) and **context-embedded tasks** ([`templates/story.template.md`](templates/story.template.md), inspired by BMAD's *story-file*). Useful pairing: do heavy planning in BMAD web bundles and feed the resulting artifacts into `spec-builder`.
+- **[council](https://github.com/t3dotgg/tstack/blob/main/skills/council/SKILL.md)**, from the `t3dotgg/tstack` repository (MIT): a skill in which three models from different providers review in rounds. The [`conselho`](processes/conselho.md) process adapts some of its ideas, in its own words.
 - **Spec-workflow (kfc)**: document-driven spec workflow (requirements, design, tasks) using subagents from the Kiro for Claude Code extension. Not bundled; see *Optional third-party components*.
 
 > The kit brings together Markdown procedures, optional adapters, and scripts tailored via `simbiose`. See also [`CHANGELOG.md`](CHANGELOG.md).
