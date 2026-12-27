@@ -121,11 +121,15 @@ def channel_path(option: str | None) -> Path:
     here = Path.cwd()
     if option:
         return (here / option).resolve()
-    found = git_lines(here, "rev-parse", "--show-toplevel", "--git-common-dir")
+    found = git_lines(here, "rev-parse", "--show-toplevel", "--git-common-dir", "--git-dir")
     if not found:
         return here / ".canal"
     common = (here / found[1]).resolve()
-    return (common.parent if common.name == ".git" else Path(found[0])) / ".canal"
+    if common.name == ".git":
+        return common.parent / ".canal"
+    if (here / found[2]).resolve() != common:  # cada worktree criaria o próprio canal, sem ninguém notar
+        raise UsageError("o git não diz onde fica o repositório principal deste worktree; diga a pasta do canal com --canal")
+    return Path(found[0]) / ".canal"
 
 
 def inboxes(channel: Path) -> dict[str, Path]:
@@ -351,16 +355,55 @@ def ahead(queue: Path, number: int) -> int:
     return alive
 
 
+def running() -> dict[int, int]:
+    """O pai de cada processo vivo, pelo ps do POSIX. Vazio se o ps não existe ou não responde."""
+    try:
+        result = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,stat="], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    rows = (line.split() for line in result.stdout.splitlines())
+    return {int(pid): int(parent) for pid, parent, state, *_ in rows if not state.startswith("Z")}
+
+
+def family(root: int) -> list[int]:
+    """O processo e tudo o que nasceu dele, os pais antes dos filhos."""
+    parents, found = running(), [root]
+    if not parents:
+        say("AVISO: sem o ps, o pedido para encerrar só chega ao comando. Confira se algo que ele iniciou ficou rodando")
+    for current in found:  # a lista cresce durante a volta
+        found += [pid for pid, parent in parents.items() if parent == current]
+    return found
+
+
 def run_command(command: list[str], queue: Path, handle=None) -> int:
     # O comando herda a trava: se só este script morrer, a fila espera o comando terminar.
     keep = {"pass_fds": (handle.fileno(),)} if fcntl and handle else {}
-    child = subprocess.Popen(command, env={**os.environ, HELD_VAR: str(queue)}, **keep)
-    for name in ("SIGTERM", "SIGHUP"):
+    asked: list[int] = []  # sinais que chegaram e ainda não foram repassados
+    stopped: set[int] = set()
+    child = None
+
+    def forward(number: int) -> None:
+        # Um shell que recebe o sinal morre e deixa o build rodando. Por isso o sinal vai a todos,
+        # e primeiro ao pai: ao contrário, ele veria o filho cair e passaria ao comando seguinte.
+        for pid in family(child.pid):
+            stopped.add(pid)
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                child.send_signal(number) if pid == child.pid else os.kill(pid, number)
+
+    def on_signal(number, _frame) -> None:
+        forward(number) if child else asked.append(number)
+
+    for name in ("SIGTERM", "SIGHUP"):  # antes de o comando nascer: um sinal na hora errada o deixaria sozinho
         if hasattr(signal, name):
-            signal.signal(getattr(signal, name), lambda number, _frame: child.send_signal(number))
+            signal.signal(getattr(signal, name), on_signal)
+    child = subprocess.Popen(command, env={**os.environ, HELD_VAR: str(queue)}, **keep)
     while True:
         try:
+            while asked:
+                forward(asked.pop(0))
             code = child.wait()
+            while stopped & running().keys():  # a fila só anda quando o último deles sair
+                time.sleep(INTERVAL)
             return code if code >= 0 else 128 - code
         except KeyboardInterrupt:
             pass  # o Ctrl-C também chegou ao comando, e é ele quem decide como sair

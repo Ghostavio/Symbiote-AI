@@ -415,7 +415,7 @@ O `esperar` termina na primeira mensagem ou no fim do prazo. Para vigiar a pasta
 
 - O padrão é `.canal/`, na raiz do repositório. Num worktree, vale a raiz do repositório principal, para todos usarem o mesmo canal. Fora do git, vale a pasta atual.
 - O worktree só tem o script se o ramo dele já tiver o commit do script. Num ramo mais antigo, chame-o pelo caminho completo do repositório principal: o canal é o mesmo.
-- Num submódulo, ou num repositório `bare` com worktrees, cada pasta de trabalho teria o próprio canal. Use `--canal <pasta>`, depois do nome do comando, em todos os agentes.
+- Quando o repositório principal não tem uma pasta `.git`, um worktree não sabe onde ele fica. É o caso do repositório `bare`, do submódulo e do `git init --separate-git-dir`. O script recusa e pede `--canal <pasta>`, depois do nome do comando. Use a mesma pasta em todos os agentes.
 - O `init` põe a pasta no `.git/info/exclude`. Fora do git, ele avisa que não há o que excluir.
 - Cada ferramenta precisa de permissão para gravar nessa pasta, e todas rodam com a mesma conta do sistema.
 
@@ -436,7 +436,8 @@ O script não executa nada do que está numa mensagem e não prova quem a mandou
 - A fila fica na pasta do canal. Para dividir a máquina entre dois projetos, passe a mesma `--fila <pasta>` nos dois.
 - Se um processo morre, à espera ou com a trava, a fila anda. Se morre só o script e o comando continua, a fila espera o comando terminar.
 - Se só o script morrer e o comando tiver deixado um serviço no ar, o serviço segura a fila, mesmo depois do fim do comando. Encerre o serviço. Para achar quem segura: `lsof .canal/fila/*.senha`.
-- Um `kill` no script é repassado ao comando. Um `pesado` dentro de outro, na mesma fila, roda direto.
+- Um `kill` no script é repassado ao comando e a tudo o que ele iniciou, e a fila só anda quando o último sair. Isso usa o `ps`: sem ele, o sinal chega só ao comando, e o script avisa. Um serviço que já se soltou do comando não recebe o sinal nem segura a fila.
+- Um `pesado` dentro de outro, na mesma fila, roda direto.
 - O comando não passa pelo shell. Para usar `&&` ou `|`, chame `sh -c` ou um script.
 - **No Windows,** o código usa a trava do próprio sistema, mas ainda não foi testado lá. Uma diferença é conhecida: se só o script morrer, a fila anda mesmo com o comando ainda rodando.
 

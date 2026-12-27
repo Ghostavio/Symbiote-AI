@@ -196,6 +196,23 @@ class InitTests(ChannelCase):
         self.assertTrue((root / ".canal" / "para-beto").is_dir())
         self.assertFalse((self.tmp / "frente" / ".canal").exists())
 
+    def test_a_worktree_that_cannot_find_the_main_one_asks_for_the_folder(self):
+        # Sem uma pasta .git no principal, cada worktree criaria o próprio canal, sem avisar.
+        linked, main = self.tmp / "ligado", self.tmp / "principal"
+        git(self.tmp, "init", "-q", "--separate-git-dir", str(self.tmp / "dados"), str(main))
+        git(main, "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-q", "--allow-empty", "-m", "a")
+        git(main, "worktree", "add", "-q", str(linked))
+        with contextlib.chdir(main):
+            self.assertEqual(run_cli("init", "ana", "bia")[:2], (0, f"{main / '.canal'}\n"))
+        with contextlib.chdir(linked):
+            for args in (("init", "ana"), ("esperar", "ana", "--segundos", "0")):
+                with self.subTest(args=args):
+                    code, out, err = run_cli(*args)
+                    self.assertEqual((code, out), (2, ""))
+                    self.assertIn("--canal", err)
+            self.assertEqual(run_cli("esperar", "ana", "--segundos", "0", "--canal", main / ".canal")[0], 3)
+        self.assertFalse((linked / ".canal").exists())
+
     def test_outside_git_the_channel_is_in_the_current_folder(self):
         child = self.start("init", "ana", cwd=self.tmp)
         self.assertEqual((Path(child.communicate(timeout=10)[0].decode().strip()), child.returncode), (self.tmp / ".canal", 0))
@@ -491,7 +508,8 @@ class HeavyTests(ChannelCase):
         child = self.heavy(
             f"import os, time\nopen({str(self.tmp / name)!r}, 'w').write(str(os.getpid()))\n"
             f"while os.path.exists({str(self.tmp)!r}) and not os.path.exists({str(release)!r}): time.sleep(0.01)", **popen)
-        wait_until((self.tmp / name).exists, f"{name} começar")
+        started = self.tmp / name  # o arquivo existe um instante antes de ter o número dentro
+        wait_until(lambda: started.exists() and started.read_text(), f"{name} começar")
         return child, release
 
     def note(self, text):
@@ -611,10 +629,42 @@ class HeavyTests(ChannelCase):
                 self.assertEqual(self.tickets(), 0)
 
     @unittest.skipUnless(POSIX, "sinais do POSIX")
+    def test_a_stop_request_reaches_what_the_command_started_before_freeing_the_queue(self):
+        ready, clean = self.tmp / "pronto", self.tmp / "limpo"
+        build = (
+            f"import signal, time\ndef end(*_):\n    time.sleep(0.4)\n    open({str(clean)!r}, 'w').close()\n"
+            f"    raise SystemExit\nsignal.signal(signal.SIGTERM, end)\nopen({str(ready)!r}, 'w').close()\n"
+            "for _ in range(800): time.sleep(0.01)")  # sonos curtos: o sinal que chega antes de um sono longo se perde
+        # O Popen do Python fecha os descritores: o neto não herda a trava, e só a espera segura a fila.
+        owner = self.heavy(f"import subprocess; subprocess.call({[sys.executable, '-c', build]!r})")
+        wait_until(ready.exists, "o neto começar")
+        owner.terminate()
+        self.assertEqual(owner.wait(timeout=10), 128 + signal.SIGTERM)
+        self.assertTrue(clean.exists(), "a fila andou com o neto ainda rodando")
+        self.assertEqual(self.tickets(), 0)
+
+    @unittest.skipUnless(POSIX, "sinais do POSIX")
+    def test_a_stop_request_while_the_command_is_being_born_still_ends_it(self):
+        real, born = subprocess.Popen, []
+
+        def popen(command, **options):
+            child = real(command, **options)
+            if "-A" not in command:  # o ps passa direto
+                born.append(child)
+                os.kill(os.getpid(), signal.SIGTERM)
+            return child
+
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.getsignal(signal.SIGTERM))
+        self.addCleanup(signal.signal, signal.SIGHUP, signal.getsignal(signal.SIGHUP))
+        with mock.patch.object(channel.subprocess, "Popen", popen):
+            code = channel.run_command([sys.executable, "-c", "import time; time.sleep(20)"], self.queue)
+        self.assertEqual((code, len(born), born[0].poll()), (128 + signal.SIGTERM, 1, -signal.SIGTERM))
+
+    @unittest.skipUnless(POSIX, "sinais do POSIX")
     def test_on_ctrl_c_the_script_waits_for_the_command_to_clean_up(self):
         ready = self.tmp / "pronto"
         child = self.heavy(
-            f"import time\ntry:\n    open({str(ready)!r}, 'w').close()\n    time.sleep(20)\n"
+            f"import time\ntry:\n    open({str(ready)!r}, 'w').close()\n    for _ in range(2000): time.sleep(0.01)\n"
             "except KeyboardInterrupt:\n    time.sleep(0.4)\n    raise SystemExit(9)", start_new_session=True)
         wait_until(ready.exists, "o comando começar")
         os.killpg(child.pid, signal.SIGINT)
